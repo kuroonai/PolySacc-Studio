@@ -34,3 +34,34 @@ def atomic_weight(element: str) -> float:
             f"no atomic weight for element {element!r}; add it to "
             "polysacc.core.elements with its source"
         ) from None
+
+
+# Van der Waals radii in angstrom, used for solvent-exposure tests only.
+# Source: Bondi, J. Phys. Chem. 1964, 68, 441 (doi:10.1021/j100785a001);
+# Ca from Mantina et al., J. Phys. Chem. A 2009, 113, 5806
+# (doi:10.1021/jp8111556), which extends Bondi's set.
+VDW_RADII: dict[str, float] = {
+    "H": 1.20,
+    "C": 1.70,
+    "N": 1.55,
+    "O": 1.52,
+    "F": 1.47,
+    "Na": 2.27,
+    "Mg": 1.73,
+    "P": 1.80,
+    "S": 1.80,
+    "Cl": 1.75,
+    "K": 2.75,
+    "Ca": 2.31,
+}
+
+
+def vdw_radius(element: str) -> float:
+    """Return the van der Waals radius of ``element`` in angstrom."""
+    try:
+        return VDW_RADII[element]
+    except KeyError:
+        raise KeyError(
+            f"no van der Waals radius for element {element!r}; add it to "
+            "polysacc.core.elements with its source"
+        ) from None

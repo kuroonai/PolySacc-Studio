@@ -16,6 +16,7 @@ ALLOWED = {
     "core": set(),
     "defs": {"core"},
     "build": {"core", "defs"},
+    "chem": {"core", "defs"},
     "io": {"core"},
     "validate": {"core", "defs"},
 }

@@ -46,3 +46,17 @@ def test_kabsch_recovers_rigid_motion():
 def test_unit_rejects_zero():
     with pytest.raises(ValueError):
         unit(np.zeros(3))
+
+
+def test_place_atoms_matches_place_atom():
+    from polysacc.core.geometry import place_atoms
+
+    a, b, c = np.array([0.3, 1.0, 0.0]), np.array([0.0, 0.0, 0.2]), np.array([1.4, 0.1, 0.0])
+    torsions = np.array([-170.0, -60.0, 0.0, 35.5, 180.0])
+    many = place_atoms(a, b, c, 1.43, 112.0, torsions)
+    for row, torsion in zip(many, torsions):
+        assert np.allclose(row, place_atom(a, b, c, 1.43, 112.0, float(torsion)))
+    # references may differ per placement
+    moved = place_atoms(a, b, many, 1.1, 109.5, torsions)
+    for row, ref, torsion in zip(moved, many, torsions):
+        assert np.allclose(row, place_atom(a, b, ref, 1.1, 109.5, float(torsion)))

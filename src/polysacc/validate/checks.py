@@ -16,8 +16,10 @@ def check_residues(system: System, registry: Registry) -> list[str]:
 
     An atom of the definition may be absent only where a bond to another
     residue explains it: a site hydrogen whose oxygen is linked, or a whole
-    site (oxygen and hydrogen) whose carbon is linked. Returns a list of
-    problems; an empty list means every residue is complete.
+    site (oxygen and hydrogen) whose carbon is linked. A modification
+    recorded on a site must have removed and added exactly the atoms its
+    definition lists. Returns a list of problems; an empty list means every
+    residue is complete.
     """
     problems: list[str] = []
     outside: set[int] = set()
@@ -30,10 +32,30 @@ def check_residues(system: System, registry: Registry) -> list[str]:
         definition = registry.residue(str(system.res_defs[res]))
         atoms = range(int(starts[res]), int(starts[res + 1]))
         present = {str(system.names[a]): a for a in atoms}
-        extra = set(present) - set(definition.atom_names)
+        added: set[str] = set()
+        replaced: set[str] = set()
+        for label, mod_id in system.res_mods[res].items():
+            if label not in definition.sites:
+                problems.append(f"residue {res + 1} ({definition.id}): no site {label}")
+                continue
+            modification = registry.modification(mod_id)
+            added.update(modification.atom_names(label))
+            replaced.update(modification.removed_names(definition, label))
+        lost = added - set(present)
+        if lost:
+            problems.append(
+                f"residue {res + 1} ({definition.id}): modification atoms missing {sorted(lost)}"
+            )
+        kept = replaced & set(present)
+        if kept:
+            problems.append(
+                f"residue {res + 1} ({definition.id}): atoms a modification replaces are "
+                f"still present {sorted(kept)}"
+            )
+        extra = set(present) - set(definition.atom_names) - added
         if extra:
             problems.append(f"residue {res + 1} ({definition.id}): unknown atoms {sorted(extra)}")
-        allowed: set[str] = set()
+        allowed: set[str] = set(replaced)
         for site in definition.sites.values():
             if site.oxygen in present and present[site.oxygen] in outside:
                 allowed.add(site.hydrogen)

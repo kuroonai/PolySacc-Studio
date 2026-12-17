@@ -57,6 +57,41 @@ def place_atom(
     return np.asarray(c + local[0] * bc + local[1] * m + local[2] * n, dtype=float)
 
 
+def _cross(u: Array, v: Array) -> Array:
+    return np.stack(
+        [
+            u[..., 1] * v[..., 2] - u[..., 2] * v[..., 1],
+            u[..., 2] * v[..., 0] - u[..., 0] * v[..., 2],
+            u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0],
+        ],
+        axis=-1,
+    )
+
+
+def place_atoms(
+    a: Array, b: Array, c: Array, distance: float, angle_deg: float, torsion_deg: Array
+) -> Array:
+    """Many placements at once; same convention as :func:`place_atom`.
+
+    ``a``, ``b`` and ``c`` have shape (3,) or (k, 3) and ``torsion_deg`` shape
+    (k,). Returns k positions.
+    """
+    phi = np.radians(np.asarray(torsion_deg, dtype=float))
+    a, b, c = (np.broadcast_to(np.asarray(p, dtype=float), (phi.shape[0], 3)) for p in (a, b, c))
+    theta = np.radians(angle_deg)
+    bc = c - b
+    bc = bc / np.linalg.norm(bc, axis=1, keepdims=True)
+    n = _cross(b - a, bc)
+    n = n / np.linalg.norm(n, axis=1, keepdims=True)
+    m = _cross(n, bc)
+    along = -distance * np.cos(theta)
+    across = distance * np.sin(theta)
+    return np.asarray(
+        c + along * bc + (across * np.cos(phi))[:, None] * m + (across * np.sin(phi))[:, None] * n,
+        dtype=float,
+    )
+
+
 def kabsch(mobile: Array, target: Array) -> tuple[Array, Array]:
     """Best rigid superposition of ``mobile`` onto ``target``.
 

@@ -38,6 +38,11 @@ Notes
 | Nanocraft (Grill et al., ChemRxiv 2026) | preprint | https://doi.org/10.26434/chemrxiv.15009532/v1 | see ChemRxiv page | `papers/nanocraft/chemrxiv.15009532_v1.pdf` | already present |
 | Nanocraft user guide | docs | in repo | MIT | `code/Nanocraft/docs/Nanocraft_User_Guide_release.pdf` | downloaded (with clone) |
 | Cellulose Modeler citation file | citation | https://github.com/andre-aracaetano/cellulose-modeler/blob/main/CITATION.cff | MIT | `code/cellulose-modeler/CITATION.cff` | downloaded (with clone) |
+| Cellulose Iβ structure (Nishiyama, Langan, Chanzy, J. Am. Chem. Soc. 2002, 124, 9074) | paper | https://doi.org/10.1021/ja0257319 | publisher copyright (ACS) | `papers/cellulose-structures/ja0257319.pdf`, SHA-1 `4590674984b10a90ca7a5387d63d15734c7e0359` | already present (supplied by the project owner, 2026-12-16) |
+| Cellulose Iα structure (Nishiyama, Sugiyama, Chanzy, Langan, J. Am. Chem. Soc. 2003, 125, 14300) | paper | https://doi.org/10.1021/ja037055w | publisher copyright (ACS) | `papers/cellulose-structures/ja037055w.pdf`, SHA-1 `ee0517233f3c31a410fa3f61b3f5d78146dad198` | already present (supplied by the project owner, 2026-12-16) |
+| Cellulose II, X-ray (Langan, Nishiyama, Chanzy, Biomacromolecules 2001, 2, 410) | paper | https://doi.org/10.1021/bm005612q | publisher copyright (ACS) | `papers/cellulose-structures/bm005612q.pdf`, SHA-1 `81a1d4741fc62724dd66d49f4cab98ad32ec159b` | already present (supplied by the project owner, 2026-12-16) |
+| Cellulose II, neutron (Langan, Nishiyama, Chanzy, J. Am. Chem. Soc. 1999, 121, 9940) | paper | https://doi.org/10.1021/ja9916254 | publisher copyright (ACS) | `papers/cellulose-structures/ja9916254.pdf`, SHA-1 `db78d38f0a3302ee3011d0456f2a5d3291a0491e` | already present (supplied by the project owner, 2026-12-16) |
+| Cellulose III_I structure (Wada, Chanzy, Nishiyama, Langan, Macromolecules 2004, 37, 8548) | paper | https://doi.org/10.1021/ma0485585 | publisher copyright (ACS) | `papers/cellulose-structures/ma0485585.pdf`, SHA-1 `40bca9a4a8f224b23334415f4989e3c02667279e` | already present (supplied by the project owner, 2026-12-16) |
 
 ## Force fields
 
@@ -64,18 +69,24 @@ name by the glycam.org mirror; the zip is the authoritative copy.
 | Cellulose II (Langan et al., Biomacromolecules 2001, 2, 410) | CIF transcribed by Cellulose Modeler | in clone | MIT repo; no separate data license | `code/cellulose-modeler/cellulose_modeler/data/cellulose_II_Langan2001.cif` | downloaded (with clone) |
 | Cellulose III_I (Wada et al., Macromolecules 2004, 37, 8548) | CIF transcribed by Cellulose Modeler | in clone | MIT repo; no separate data license | `code/cellulose-modeler/cellulose_modeler/data/cellulose_IIII_Wada2004.cif` | downloaded (with clone) |
 
+Checked on 2026-12-16 against the primary papers (text extracted from the PDFs
+in `papers/cellulose-structures/`): the Cellulose Modeler transcription of
+cellulose II agrees with Table 2 of doi:10.1021/bm005612q for all 36 atoms,
+and that of cellulose III_I agrees with Table 2 of doi:10.1021/ma0485585 for
+all 18 atoms, to every printed digit. Neither table contains hydroxyl
+hydrogens. The Iα and Iβ papers print no coordinate table (the coordinates are
+in their supporting information, which is what COD holds), so only the cell
+parameters could be compared there.
+
 ## Needs manual download
 
+The five primary cellulose structure papers that were listed here were
+supplied on 2026-12-16 and are now rows in the Papers table. They were
+uploaded to the repository root of `reference/` on the `main` branch; the
+working copies were moved to `papers/cellulose-structures/`, which is
+git-ignored. The copies committed to `main` are still in the git history.
+
 Not attempted or not obtainable automatically. Nothing was worked around.
-
-Primary structure papers (ACS, paywalled; needed to verify transcribed
-coordinates against the original tables):
-
-- Cellulose II: https://doi.org/10.1021/bm005612q
-- Cellulose II, neutron: https://doi.org/10.1021/ja9916254
-- Cellulose III_I: https://doi.org/10.1021/ma0485585
-- Cellulose Iα: https://doi.org/10.1021/ja037055w
-- Cellulose Iβ: https://doi.org/10.1021/ja0257319
 
 Force-field papers:
 

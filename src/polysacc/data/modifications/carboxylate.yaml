@@ -1,0 +1,22 @@
+# Carboxylate, R-COO(-), from oxidation of a primary alcohol (for example
+# TEMPO-mediated oxidation of C6). Replaces the CH2OH hydrogens and the hydroxyl.
+# Atom names follow the CHARMM36 uronate residues (O61, O62 at C6).
+kind: modification
+id: carboxylate
+name: carboxylate (oxidized primary alcohol)
+source:
+  citation: "uronate carboxylate group, R-COO(-), from oxidation of a primary alcohol"
+net_charge: -1
+removes: [hydrogen, oxygen, carbon_hydrogens]
+requires_carbon_hydrogens: 2
+geometry_source:
+  url: "https://glycam.org/docs/forcefield/all-parameters/"
+  citation: "GLYCAM06j-1 prep file, residue 4ZB (4-linked beta-D-glucuronate); Kirschner et al., J. Comput. Chem. 2008, 29, 622-655"
+  doi: "10.1002/jcc.20820"
+  note: "C6-O 1.252/1.258 A, C5-C6-O 118.262/117.333 deg, the two oxygens 181.37 deg apart
+    about C5-C6 (planar). Used for initial placement only; the torsion about C5-C6 is scanned."
+atoms:
+  - {name: "O{p}1", element: O, refs: [carbon, anchor, anchor2], distance: 1.252, angle: 118.262,
+     torsion: {rotor: 0}}
+  - {name: "O{p}2", element: O, refs: [carbon, anchor, anchor2], distance: 1.258, angle: 117.333,
+     torsion: {rotor: 0, offset: 181.37}}

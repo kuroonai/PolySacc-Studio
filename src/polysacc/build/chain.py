@@ -11,7 +11,7 @@ from polysacc.build.hydroxyl import Environment
 from polysacc.core.geometry import angle, kabsch, place_atom
 from polysacc.core.system import Box, System, SystemBuilder
 from polysacc.defs.loader import Registry, check_linkage_fits
-from polysacc.defs.models import LinkageDef, ResidueDef
+from polysacc.defs.models import HydroxylGeometry, LinkageDef, ResidueDef
 
 Array = NDArray[np.float64]
 
@@ -188,15 +188,22 @@ def assemble(
                 directed.append((r, site.hydrogen, carbon, oxygen, target))
             else:
                 undirected.append((r, site.hydrogen, carbon, oxygen))
+
     # hydrogens that follow the published pattern first, then the rest, each
     # of which avoids everything placed before it
-    for r, hydrogen, carbon, oxygen, target in directed:
+    def geometry_of(r: int) -> HydroxylGeometry:
         geometry = residues[r].hydroxyl_geometry
+        if geometry is None:  # excluded by the definition schema when sites exist
+            raise ValueError(f"residue {residues[r].id} has no hydroxyl geometry")
+        return geometry
+
+    for r, hydrogen, carbon, oxygen, target in directed:
+        geometry = geometry_of(r)
         position = env.place(carbon, oxygen, geometry.bond_length, geometry.angle, target)
         placed[r][hydrogen] = position
         env.register(position)
     for r, hydrogen, carbon, oxygen in undirected:
-        geometry = residues[r].hydroxyl_geometry
+        geometry = geometry_of(r)
         position = env.place(carbon, oxygen, geometry.bond_length, geometry.angle, None)
         placed[r][hydrogen] = position
         env.register(position)

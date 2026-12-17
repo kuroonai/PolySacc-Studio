@@ -1,0 +1,25 @@
+# Sulfate half-ester, R-O-SO3(-). Replaces the hydroxyl hydrogen.
+# Atom names follow the CHARMM36 sulfate patches (S6, OS62, OS63, OS64 at O6).
+kind: modification
+id: sulfate
+name: sulfate half-ester
+source:
+  citation: "sulfate half-ester of a carbohydrate hydroxyl group, R-O-SO3(-)"
+net_charge: -1
+removes: [hydrogen]
+geometry_source:
+  url: "https://glycam.org/docs/forcefield/all-parameters/"
+  citation: "GLYCAM06 sulfate group prep file (glycam.org, 'sulfate'); Kirschner et al., J. Comput. Chem. 2008, 29, 622-655"
+  doi: "10.1002/jcc.20820"
+  note: "internal coordinates of the group as distributed: O-S 1.632 A, C-O-S 116.093 deg,
+    S-O 1.446/1.437/1.446 A. Used for initial placement only; the torsions about C-O and
+    O-S are scanned."
+atoms:
+  - {name: "S{p}", element: S, refs: [oxygen, carbon, anchor], distance: 1.632, angle: 116.093,
+     torsion: {rotor: 0}}
+  - {name: "OS{p}2", element: O, refs: ["S{p}", oxygen, carbon], distance: 1.446, angle: 104.349,
+     torsion: {rotor: 1, offset: -59.715}}
+  - {name: "OS{p}3", element: O, refs: ["S{p}", oxygen, carbon], distance: 1.437, angle: 101.796,
+     torsion: {rotor: 1, offset: -179.904}}
+  - {name: "OS{p}4", element: O, refs: ["S{p}", oxygen, carbon], distance: 1.446, angle: 104.359,
+     torsion: {rotor: 1, offset: 59.886}}

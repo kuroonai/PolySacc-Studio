@@ -1,0 +1,14 @@
+kind: residue
+id: chloride
+name: chloride anion
+resname: "CL"
+charge: -1
+source:
+  citation: "monatomic ion with formal charge -1; atomic weight from IUPAC (doi:10.1515/pac-2019-0603)"
+atoms:
+  - ["CL", Cl]
+bonds: []
+template:
+  source: {citation: "single atom at the origin"}
+  coordinates:
+    "CL": [0.0, 0.0, 0.0]

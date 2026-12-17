@@ -10,12 +10,15 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
-from polysacc.defs.models import CrystalDef, Definition, LinkageDef, ResidueDef
+from polysacc.defs.models import CrystalDef, Definition, LinkageDef, ModificationDef, ResidueDef
 
-_MODELS: dict[str, type[ResidueDef] | type[LinkageDef] | type[CrystalDef]] = {
+_MODELS: dict[
+    str, type[ResidueDef] | type[LinkageDef] | type[CrystalDef] | type[ModificationDef]
+] = {
     "residue": ResidueDef,
     "linkage": LinkageDef,
     "crystal": CrystalDef,
+    "modification": ModificationDef,
 }
 
 
@@ -54,6 +57,7 @@ class Registry:
         self.residues: dict[str, ResidueDef] = {}
         self.linkages: dict[str, LinkageDef] = {}
         self.crystals: dict[str, CrystalDef] = {}
+        self.modifications: dict[str, ModificationDef] = {}
 
     @classmethod
     def default(cls) -> Registry:
@@ -74,10 +78,14 @@ class Registry:
             if definition.id in self.linkages:
                 raise duplicate
             self.linkages[definition.id] = definition
-        else:
+        elif isinstance(definition, CrystalDef):
             if definition.id in self.crystals:
                 raise duplicate
             self.crystals[definition.id] = definition
+        else:
+            if definition.id in self.modifications:
+                raise duplicate
+            self.modifications[definition.id] = definition
 
     def add_directory(self, directory: Path | str) -> None:
         """Load every ``*.yaml`` file below ``directory``, in sorted order."""
@@ -102,6 +110,11 @@ class Registry:
         if key not in self.crystals:
             raise self._unknown(self.crystals, key, "crystal")
         return self.crystals[key]
+
+    def modification(self, key: str) -> ModificationDef:
+        if key not in self.modifications:
+            raise self._unknown(self.modifications, key, "modification")
+        return self.modifications[key]
 
     @staticmethod
     def _unknown(table: Mapping[str, object], key: str, kind: str) -> DefinitionError:

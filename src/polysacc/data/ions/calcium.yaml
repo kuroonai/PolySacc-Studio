@@ -1,0 +1,14 @@
+kind: residue
+id: calcium
+name: calcium cation
+resname: "CA"
+charge: 2
+source:
+  citation: "monatomic ion with formal charge 2; atomic weight from IUPAC (doi:10.1515/pac-2019-0603)"
+atoms:
+  - ["CA", Ca]
+bonds: []
+template:
+  source: {citation: "single atom at the origin"}
+  coordinates:
+    "CA": [0.0, 0.0, 0.0]

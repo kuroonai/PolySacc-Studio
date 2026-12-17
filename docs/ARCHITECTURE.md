@@ -160,19 +160,22 @@ reference_values: {density: {value: ..., doi: ...}}
 ```
 
 ```yaml
-# data/modifications/sulfate_half_ester.yaml
+# data/modifications/sulfate.yaml  (format as implemented in Phase 3)
 kind: modification
 id: sulfate
-attaches_to: hydroxyl          # any site with oxygen + hydrogen
-removes: [hydrogen]
-adds: {atoms: [...], bonds: [...]}
+removes: [hydrogen]            # of the hydroxyl site; also: oxygen, carbon_hydrogens
 net_charge: -1
-geometry: {source: {...}, internal_coordinates: [...]}
-forcefields:
-  charmm36: {O2: {patch: 2BSUF}, O3: {patch: 3BSUF}, O6: {patch: 6TSUF}}
-  glycam06: {group: SO3, charge_rule: "see prep-file comment; to be traced to its source"}
-counterion_default: sodium
+geometry_source: {...}         # where the internal coordinates come from
+atoms:                         # each placed from three reference atoms
+  - {name: "S{p}", element: S, refs: [oxygen, carbon, anchor],
+     distance: 1.632, angle: 116.093, torsion: {rotor: 0}}
+  - ...
 ```
+
+`{p}` is the position of the site (`6` at O6). A torsion either is fixed or
+follows one of two rotors that the placement scans. The force-field entries
+(for example `charmm36: {O6: {patch: 6TSUF}}`) are added to these files in
+Phase 4.
 
 A modification with no entry for the chosen force field cannot be exported.
 That is the mechanism behind "fail with a clear report instead of a wrong

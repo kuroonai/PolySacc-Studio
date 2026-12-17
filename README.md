@@ -4,7 +4,7 @@ Polysaccharide structure and simulation-input builder. The goal is to build
 polysaccharide structures, functionalize them chemically, and write complete,
 ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
-**Status: early development (Phase 2 of 10).** What works today:
+**Status: early development (Phase 3 of 10).** What works today:
 
 - cellulose Iα and Iβ crystals of any size, from published crystal structures
 - cross-sections bounded by chosen crystal faces, for example (110), (1-10),
@@ -12,10 +12,15 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 - finite crystals and crystals with infinite (periodic) chains
 - single chains of any length
 - PDB, mmCIF, GRO, and XYZ files
+- functionalization: sulfate half-ester, carboxylate (oxidized C6), acetyl and
+  methyl groups, placed by hydroxyl position (O2, O3, O6), crystal face,
+  surface or bulk, chain end, or an exact site list; to a target degree of
+  substitution; random, uniform or blockwise; with counterions and a report
 
-Not yet available: functionalization, force-field assignment, topology files,
-the command-line tool, and the GUI. See the roadmap in `CLAUDE.md` and the
-design in `docs/ARCHITECTURE.md`.
+Not yet available: force-field assignment, topology files, the command-line
+tool, and the GUI. Until force fields are assigned (Phase 4) the output is
+coordinates only. See the roadmap in `CLAUDE.md` and the design in
+`docs/ARCHITECTURE.md`.
 
 ## Install from source
 
@@ -83,14 +88,37 @@ write_gro(bulk, "bulk.gro")
 chain = build_chain(["bDGlcp"] * 12, "b14")
 ```
 
+Functionalize a crystal:
+
+```python
+from polysacc.chem import Counterions, Scope, Step, Target, functionalize
+
+steps = [
+    # sulfate half-esters on O6, only on the two (110) faces
+    Step("sulfate", Target(ds=0.05), Scope(positions=("O6",), faces=((1, 1, 0), (-1, -1, 0)))),
+    # then carboxylate groups anywhere on the surface, spread evenly
+    Step("carboxylate", Target(ds=0.08), Scope(location="surface"), pattern="uniform"),
+]
+modified, report = functionalize(crystal, steps, seed=2026, counterions=Counterions("sodium"))
+print(report.summary())     # sites, achieved degree of substitution, charges
+write_pdb(modified, "cnc_modified.pdb")
+```
+
+The degree of substitution is the number of substituents per residue of the
+whole structure. The same input and seed always give the same structure, and
+`report.steps[i].sites` lists every modified site as (chain index, residue
+number, position).
+
 ## How it is organized
 
 ```
 src/polysacc/
   core/       molecule model (System), unit-cell mathematics
   defs/       schema and loader for definition files
-  data/       residue, linkage and crystal definitions (YAML, each with its source)
+  data/       residue, linkage, crystal, modification and ion definitions
+              (YAML, each with its source)
   build/      chain and crystal builders
+  chem/       functionalization: site selection, group placement, counterions
   io/         PDB, mmCIF, GRO, XYZ
   validate/   checks on built structures
 tests/        test suite
@@ -99,7 +127,7 @@ docs/         architecture
 reference/    inventory of the codes, papers and force fields this work builds on
 ```
 
-Residues, linkages and crystals are data, not code. A new one is added by
+Residues, linkages, crystals and modifications are data, not code. A new one is added by
 writing a YAML file and loading its directory with
 `Registry.add_directory(...)`; no source change is needed.
 
@@ -115,6 +143,19 @@ writing a YAML file and loading its directory with
   atoms. These positions are modelled and should be relaxed by energy
   minimization. Each built structure records how many were placed each way.
 - Carbon-bound hydrogens come from the crystal files as deposited.
+- Substituent groups are placed with bond lengths and angles taken from
+  force-field files (GLYCAM06 for sulfate and carboxylate, CHARMM36 for
+  methyl and acetyl; each definition file names its source). This geometry
+  only gives a starting structure. The torsions are scanned in 30 degree
+  steps and the conformer with the most room is kept; a site is skipped when
+  no conformer keeps every atom at least 1.5 A (adjustable) from the atoms
+  around it.
+- A site counts as "surface" when a water-sized probe (1.4 A) can touch its
+  hydroxyl oxygen (Shrake and Rupley, doi:10.1016/0022-2836(73)90011-9, with
+  Bondi radii, doi:10.1021/j100785a001). A site is on a crystal face when it
+  is exposed, its chain is in the outermost layer of that face, and its
+  oxygen is on the outer side of its residue.
+- Counterions are placed 5 A from their group as a starting position only.
 
 ## Reference material
 

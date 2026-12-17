@@ -1,0 +1,31 @@
+# Acetate ester, R-O-C(=O)-CH3. Replaces the hydroxyl hydrogen.
+# Atom names follow the CHARMM36 O-acetyl patches (CX2, OX2, CY2, HY21, HY22, HY23 at O2).
+kind: modification
+id: acetyl
+name: acetate ester (O-acetyl)
+source:
+  citation: "acetate ester of a carbohydrate hydroxyl group, R-O-C(=O)-CH3"
+net_charge: 0
+removes: [hydrogen]
+geometry_source:
+  url: "https://mackerell.umaryland.edu/charmm_ff.shtml"
+  citation: "CHARMM36 force field, toppar_c36_feb26, stream/carb/toppar_all36_carb_imlab.str,
+    patch 2BAC (O-acetyl at C2), internal-coordinate table"
+  note: "O-C 1.3318 A, C-O-C 124.75 deg, C=O 1.2093 A, C-C 1.5147 A. The ester torsion
+    C-O-C=O is 1.15 deg in this table (carbonyl oxygen on the side of the sugar carbon, the
+    usual ester conformation). The tables of patches 6TAC and 3AAC in the same file list
+    -180 deg instead; the 2BAC values are used at every position. Used for initial placement
+    only; the torsion about the sugar C-O bond is scanned."
+atoms:
+  - {name: "CX{p}", element: C, refs: [oxygen, carbon, anchor], distance: 1.3318, angle: 124.75,
+     torsion: {rotor: 0}}
+  - {name: "OX{p}", element: O, refs: ["CX{p}", oxygen, carbon], distance: 1.2093, angle: 127.69,
+     torsion: {offset: 1.15}}
+  - {name: "CY{p}", element: C, refs: ["CX{p}", oxygen, "OX{p}"], distance: 1.5147,
+     angle: 110.55, torsion: {offset: -166.74}}
+  - {name: "HY{p}1", element: H, refs: ["CY{p}", "CX{p}", oxygen], distance: 1.1134,
+     angle: 107.52, torsion: {offset: 160.47}}
+  - {name: "HY{p}2", element: H, refs: ["CY{p}", "CX{p}", "HY{p}1"], distance: 1.1068,
+     angle: 109.90, torsion: {offset: 117.90}}
+  - {name: "HY{p}3", element: H, refs: ["CY{p}", "CX{p}", "HY{p}1"], distance: 1.1066,
+     angle: 111.57, torsion: {offset: -118.96}}

@@ -1,0 +1,14 @@
+kind: residue
+id: potassium
+name: potassium cation
+resname: "K"
+charge: 1
+source:
+  citation: "monatomic ion with formal charge 1; atomic weight from IUPAC (doi:10.1515/pac-2019-0603)"
+atoms:
+  - ["K", K]
+bonds: []
+template:
+  source: {citation: "single atom at the origin"}
+  coordinates:
+    "K": [0.0, 0.0, 0.0]

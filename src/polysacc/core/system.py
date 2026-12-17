@@ -175,6 +175,113 @@ class System:
             provenance=dict(self.provenance),
         )
 
+    def edited(
+        self,
+        remove: NDArray[np.bool_],
+        add_names: list[str],
+        add_elements: list[str],
+        add_xyz: list[FloatArray],
+        add_residue: list[int],
+        add_bonds: list[tuple[int, int]],
+        mods: dict[int, dict[str, str]],
+    ) -> System:
+        """Return a copy with atoms removed and added inside existing residues.
+
+        New atoms are appended to the end of their residue. In ``add_bonds``
+        an index ``i >= 0`` is an existing atom and ``-(k + 1)`` is the k-th
+        new atom. ``mods`` maps residue index to ``{site: modification id}``
+        entries recorded on that residue.
+        """
+        n, extra = self.n_atoms, len(add_names)
+        keep = ~np.asarray(remove, dtype=bool)
+        resindex = np.concatenate([self.resindex[keep], np.array(add_residue, dtype=np.int64)])
+        is_new = np.concatenate(
+            [np.zeros(int(keep.sum()), dtype=np.int64), np.ones(extra, np.int64)]
+        )
+        sequence = np.arange(resindex.shape[0])
+        order = np.lexsort((sequence, is_new, resindex))
+        old_index = np.concatenate([np.nonzero(keep)[0], n + np.arange(extra)])[order]
+        position = np.full(n + extra, -1, dtype=np.int64)
+        position[old_index] = np.arange(order.shape[0])
+
+        def merged(old: NDArray[Any], new: list[Any], dtype: Any) -> NDArray[Any]:
+            width = max([len(str(x)) for x in new] + [1])
+            if np.issubdtype(old.dtype, np.str_):
+                dtype = f"<U{max(old.dtype.itemsize // 4, width)}"
+            return np.concatenate([old[keep].astype(dtype), np.array(new, dtype=dtype)])[order]
+
+        xyz_new = np.array(add_xyz, dtype=float).reshape(extra, 3)
+        bonds = self.bonds
+        image = self.bond_image
+        if self.n_bonds:
+            alive = keep[bonds[:, 0]] & keep[bonds[:, 1]]
+            bonds, image = bonds[alive], image[alive]
+        fresh = np.array(
+            [[i if i >= 0 else n + (-i - 1) for i in pair] for pair in add_bonds], dtype=np.int64
+        ).reshape(len(add_bonds), 2)
+        all_bonds = position[np.vstack([bonds, fresh])]
+        if all_bonds.size and all_bonds.min() < 0:
+            raise ValueError("a new bond refers to an atom that is being removed")
+        res_mods = [dict(m) for m in self.res_mods]
+        for res, entries in mods.items():
+            res_mods[res].update(entries)
+        system = System(
+            names=merged(self.names, add_names, np.str_),
+            elements=merged(self.elements, add_elements, np.str_),
+            xyz=np.vstack([self.xyz[keep], xyz_new])[order],
+            resindex=resindex[order],
+            charges=np.concatenate([self.charges[keep], np.full(extra, np.nan)])[order],
+            types=merged(self.types, [""] * extra, np.str_),
+            res_defs=self.res_defs.copy(),
+            res_names=self.res_names.copy(),
+            res_chain=self.res_chain.copy(),
+            res_seq=self.res_seq.copy(),
+            res_mods=res_mods,
+            chain_ids=self.chain_ids.copy(),
+            chain_periodic=self.chain_periodic.copy(),
+            bonds=all_bonds,
+            bond_image=np.vstack([image, np.zeros((len(add_bonds), 3), dtype=np.int64)]),
+            box=self.box,
+            provenance=dict(self.provenance),
+        )
+        system.validate()
+        return system
+
+    def with_single_atom_residues(
+        self, definition: str, resname: str, atom: str, element: str, xyz: FloatArray, chain_id: str
+    ) -> System:
+        """Return a copy with one new chain of single-atom residues (ions)."""
+        xyz = np.asarray(xyz, dtype=float).reshape(-1, 3)
+        count = xyz.shape[0]
+        if count == 0:
+            return self
+
+        def grown(old: NDArray[Any], value: str, repeat: int) -> NDArray[Any]:
+            width = max(old.dtype.itemsize // 4, len(value), 1)
+            return np.concatenate([old.astype(f"<U{width}"), np.full(repeat, value, f"<U{width}")])
+
+        system = System(
+            names=grown(self.names, atom, count),
+            elements=grown(self.elements, element, count),
+            xyz=np.vstack([self.xyz, xyz]),
+            resindex=np.concatenate([self.resindex, self.n_residues + np.arange(count)]),
+            charges=np.concatenate([self.charges, np.full(count, np.nan)]),
+            types=grown(self.types, "", count),
+            res_defs=grown(self.res_defs, definition, count),
+            res_names=grown(self.res_names, resname, count),
+            res_chain=np.concatenate([self.res_chain, np.full(count, self.n_chains)]),
+            res_seq=np.concatenate([self.res_seq, 1 + np.arange(count)]),
+            res_mods=[dict(m) for m in self.res_mods] + [{} for _ in range(count)],
+            chain_ids=grown(self.chain_ids, chain_id, 1),
+            chain_periodic=np.concatenate([self.chain_periodic, [False]]),
+            bonds=self.bonds.copy(),
+            bond_image=self.bond_image.copy(),
+            box=self.box,
+            provenance=dict(self.provenance),
+        )
+        system.validate()
+        return system
+
     # ------------------------------------------------------------- validation
     def validate(self) -> None:
         """Check internal consistency. Raises ``ValueError`` on the first problem."""

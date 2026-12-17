@@ -6,6 +6,7 @@ polysaccharide: a new residue, linkage or crystal is added by writing a file.
 
 from __future__ import annotations
 
+import string
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -70,10 +71,11 @@ class ResidueDef(_Model):
     source: Source
     atoms: list[tuple[AtomName, str]]
     bonds: list[tuple[AtomName, AtomName]]
-    ring: list[AtomName]
-    sites: dict[Identifier, Site]
-    hydroxyl_geometry: HydroxylGeometry
+    ring: list[AtomName] = Field(default_factory=list)
+    sites: dict[Identifier, Site] = Field(default_factory=dict)
+    hydroxyl_geometry: HydroxylGeometry | None = None
     template: Template
+    charge: int = 0
 
     @model_validator(mode="after")
     def _consistent(self) -> ResidueDef:
@@ -104,6 +106,8 @@ class ResidueDef(_Model):
                 if frozenset((a, b)) not in seen:
                     raise ValueError(f"residue {self.id}: site {label} needs a bond {a}-{b}")
             site_hydrogens.add(site.hydrogen)
+        if self.sites and self.hydroxyl_geometry is None:
+            raise ValueError(f"residue {self.id}: sites need a hydroxyl_geometry")
         coords = set(self.template.coordinates)
         if not coords <= known:
             raise ValueError(
@@ -131,6 +135,20 @@ class ResidueDef(_Model):
             if site.oxygen == oxygen:
                 return label
         return None
+
+    def partners(self, atom: str) -> list[str]:
+        """Atoms bonded to ``atom``, in the order of the bond list."""
+        out = []
+        for a, b in self.bonds:
+            if a == atom:
+                out.append(b)
+            elif b == atom:
+                out.append(a)
+        return out
+
+    def hydrogens_on(self, atom: str) -> list[str]:
+        elements = self.element_of
+        return [p for p in self.partners(atom) if elements[p] == "H"]
 
 
 class Donor(_Model):
@@ -227,4 +245,102 @@ class CrystalDef(_Model):
         return self
 
 
-Definition = ResidueDef | LinkageDef | CrystalDef
+Role = Literal["oxygen", "hydrogen", "carbon", "carbon_hydrogens", "anchor", "anchor2"]
+
+
+class Torsion(_Model):
+    """A torsion that is either fixed or follows one of the group's rotors.
+
+    The value used is ``rotor angle + offset``; with no rotor it is ``offset``.
+    """
+
+    rotor: int | None = Field(default=None, ge=0, le=1)
+    offset: float = 0.0
+
+
+class GroupAtom(_Model):
+    """One atom added by a modification, placed by internal coordinates.
+
+    ``refs`` are three already existing atoms: the atom it is bonded to, the
+    angle partner and the torsion partner. Each is a role of the attachment
+    site (oxygen, carbon, anchor, anchor2) or the name of an earlier atom of
+    the group. ``{p}`` in a name is replaced by the position label of the
+    site, for example ``6`` for site ``O6``.
+    """
+
+    name: str
+    element: str
+    refs: tuple[str, str, str]
+    distance: float = Field(gt=0.5, lt=3.0)
+    angle: float = Field(gt=60.0, lt=180.0)
+    torsion: Torsion
+
+
+class ModificationDef(_Model):
+    """A chemical group that replaces part of a hydroxyl site.
+
+    ``removes`` lists what the group replaces, as roles of the site:
+    ``hydrogen`` (the hydroxyl hydrogen), ``oxygen`` (the hydroxyl oxygen) and
+    ``carbon_hydrogens`` (all hydrogens on the site carbon).
+    """
+
+    kind: Literal["modification"]
+    id: Identifier
+    name: str
+    source: Source
+    net_charge: int
+    removes: list[Literal["hydrogen", "oxygen", "carbon_hydrogens"]]
+    requires_carbon_hydrogens: int | None = Field(default=None, ge=0, le=3)
+    atoms: list[GroupAtom]
+    geometry_source: Source
+
+    @model_validator(mode="after")
+    def _consistent(self) -> ModificationDef:
+        if "hydrogen" not in self.removes:
+            raise ValueError(f"modification {self.id}: the hydroxyl hydrogen must be removed")
+        roles = {"oxygen", "carbon", "anchor", "anchor2"}
+        if "oxygen" in self.removes:
+            roles.discard("oxygen")
+        seen: set[str] = set()
+        for atom in self.atoms:
+            if atom.element not in ATOMIC_WEIGHTS:
+                raise ValueError(f"modification {self.id}: unknown element {atom.element!r}")
+            if atom.name in seen:
+                raise ValueError(f"modification {self.id}: duplicate atom {atom.name}")
+            for ref in atom.refs:
+                if ref not in roles and ref not in seen:
+                    raise ValueError(
+                        f"modification {self.id}: atom {atom.name} refers to {ref!r}, which "
+                        "is neither a site role still present nor an earlier atom"
+                    )
+            if len(set(atom.refs)) != 3:
+                raise ValueError(f"modification {self.id}: atom {atom.name} repeats a reference")
+            seen.add(atom.name)
+        if not self.atoms:
+            raise ValueError(f"modification {self.id}: no atoms are added")
+        return self
+
+    @staticmethod
+    def position_label(site_label: str) -> str:
+        """``6`` for site ``O6``: the site label without its leading letters."""
+        return site_label.lstrip(string.ascii_letters) or site_label
+
+    def atom_names(self, site_label: str) -> list[str]:
+        """Names of the added atoms at the given site."""
+        p = self.position_label(site_label)
+        return [atom.name.replace("{p}", p) for atom in self.atoms]
+
+    def removed_names(self, residue: ResidueDef, site_label: str) -> list[str]:
+        """Names of the residue atoms this modification removes at a site."""
+        site = residue.sites[site_label]
+        gone = []
+        if "hydrogen" in self.removes:
+            gone.append(site.hydrogen)
+        if "oxygen" in self.removes:
+            gone.append(site.oxygen)
+        if "carbon_hydrogens" in self.removes:
+            gone.extend(residue.hydrogens_on(site.carbon))
+        return gone
+
+
+Definition = ResidueDef | LinkageDef | CrystalDef | ModificationDef
