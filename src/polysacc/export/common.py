@@ -226,4 +226,7 @@ def find_waters(system: System, topology: Topology) -> Waters:
         if row[1] == o
     )
     hh = 2.0 * bond.b0 * float(np.sin(np.radians(angle.theta0) / 2.0))
+    for (i, j), parameter in zip(topology.rigid_bonds.tolist(), topology.rigid_bond_parameters):
+        if {i, j} == set(found[0][1:]):  # the distance the force field itself lists
+            hh = parameter.b0
     return Waters(atoms, bond.b0, hh, str(types[h1]))

@@ -65,6 +65,8 @@ class Template:
     impropers: list[tuple[str, str, str, str]] = field(default_factory=list)
     deletes: list[str] = field(default_factory=list)
     unsupported: list[str] = field(default_factory=list)
+    # the residue name to write to files, where it differs from ``name``
+    label: str | None = None
 
 
 Key2 = tuple[str, str]
@@ -80,6 +82,8 @@ class ForceField:
     family: str
     files: list[SourceFile] = field(default_factory=list)
     citations: list[str] = field(default_factory=list)
+    # id of the water model whose files were read, if the release offers a choice
+    water_model: str | None = None
     types: dict[str, AtomType] = field(default_factory=dict)
     residues: dict[str, Template] = field(default_factory=dict)
     patches: dict[str, Template] = field(default_factory=dict)

@@ -1,0 +1,26 @@
+# TIP3P-PME water, model B: the geometry of TIP3P with other parameters. Use it
+# with load_forcefield(..., water="tip3p_pme_b").
+kind: residue
+id: water_tip3p_pme_b
+name: water (TIP3P-PME, model B)
+resname: "HOH"
+charge: 0
+source:
+  citation: "Price, Brooks, A modified TIP3P water potential for simulation with Ewald summation, J. Chem. Phys. 2004, 121, 10096-10103"
+atoms:
+  - ["O", O]
+  - ["H1", H]
+  - ["H2", H]
+bonds:
+  - ["O", "H1"]
+  - ["O", "H2"]
+template:
+  source:
+    citation: "Bond and angle parameters of toppar_c36_feb26, toppar/non_charmm/toppar_water_ions_tip3p_pme_b.str: r(OH) = 0.9572 A, angle HOH = 104.52 deg;
+      oxygen at the origin, H1 on the x axis, H2 in the xy plane"
+  coordinates:
+    "O": [0.0, 0.0, 0.0]
+    "H1": [0.9572, 0.0, 0.0]
+    "H2": [-0.239987, 0.926627, 0.0]
+forcefields:
+  charmm36: {residue: TP3B, atoms: {"O": OH2}}

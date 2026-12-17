@@ -1,5 +1,5 @@
-# Three-site water. The geometry is that of the TIP3P model, which the
-# supported force fields use for water.
+# Three-site water with the geometry of the TIP3P model, the standard water of
+# the supported force fields. Other models are in the water_*.yaml files here.
 kind: residue
 id: water
 name: water (three-site)
@@ -25,8 +25,8 @@ template:
     "O": [0.0, 0.0, 0.0]
     "H1": [0.9572, 0.0, 0.0]
     "H2": [-0.239988, 0.926627, 0.0]
-# CHARMM36: residue TIP3 of toppar_water_ions.str. GLYCAM06j-1 has TIP3P bond,
-# angle and Lennard-Jones parameters, but its residue (charges) is in
-# solvents.lib of AmberTools, which is not part of the release read here.
+# CHARMM36: residue TIP3 of toppar_water_ions.str. GLYCAM06: unit TP3 of
+# solvents.lib of AmberTools, which GLYCAM's leaprc loads as its water.
 forcefields:
   charmm36: {residue: TIP3, atoms: {"O": OH2}}
+  glycam06: {residue: TP3, exact: true}

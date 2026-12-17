@@ -82,11 +82,6 @@ def _require_amber(system: System, topology: Topology, allow_periodic_bonds: boo
             "the GROMACS, NAMD or LAMMPS exporter (pass allow_periodic_bonds=True to write "
             "the files anyway)"
         )
-    if len(find_waters(system, topology)):
-        raise ExportError(
-            "writing water to AMBER files is not supported yet; export the structure without "
-            "solvent and add it with the AMBER tools"
-        )
     for label, names in (("atom", topology.atom_names), ("atom type", topology.types)):
         long = sorted({str(n) for n in names.tolist() if len(str(n)) > 4})
         if long:
@@ -120,15 +115,29 @@ def format_prmtop(system: System, topology: Topology, *, allow_periodic_bonds: b
             bcoef.append(2.0 * depth * rmin**6)
             parm_index[ntypes * i + j] = parm_index[ntypes * j + i] = len(acoef)
 
-    # bonds and angles
-    bond_table, bond_of = _unique([(p.k, p.b0) for _, p in topology.bond_parameters] or [])
+    # bonds and angles. Water is written the way LEaP writes it by default
+    # (AmberTools 26, leap/src/leap/unit.c, zbUnitIgnoreAngle, FlexibleWater
+    # off): the hydrogen-hydrogen distance is a bond and the molecule has no
+    # angle term. The AMBER programs need that to hold water rigid.
+    rigid = topology.rigid_bonds.tolist()
+    rigid_pairs = {(min(i, j), max(i, j)) for i, j in rigid}
+    bond_table, bond_of = _unique(
+        [(p.k, p.b0) for _, p in topology.bond_parameters]
+        + [(p.k, p.b0) for p in topology.rigid_bond_parameters]
+    )
+    rigid_of = bond_of[len(topology.bond_parameters) :]
     angle_table, angle_of = _unique([(p.k, p.theta0) for _, p in topology.angle_parameters] or [])
     with_h: dict[str, list[int]] = {"bond": [], "angle": [], "dihedral": []}
     without_h: dict[str, list[int]] = {"bond": [], "angle": [], "dihedral": []}
     for (i, j), index in zip(topology.bonds.tolist(), topology.bond_index.tolist()):
         target = with_h if hydrogen[i] or hydrogen[j] else without_h
         target["bond"] += [3 * i, 3 * j, bond_of[index] + 1]
+    for (i, j), index in zip(rigid, rigid_of):
+        target = with_h if hydrogen[i] or hydrogen[j] else without_h
+        target["bond"] += [3 * i, 3 * j, index + 1]
     for (i, j, k), index in zip(topology.angles.tolist(), topology.angle_index.tolist()):
+        if (min(i, k), max(i, k)) in rigid_pairs:
+            continue
         target = with_h if hydrogen[i] or hydrogen[j] or hydrogen[k] else without_h
         target["angle"] += [3 * i, 3 * j, 3 * k, angle_of[index] + 1]
 
@@ -177,7 +186,7 @@ def format_prmtop(system: System, topology: Topology, *, allow_periodic_bonds: b
 
     # excluded atoms: for each atom, the higher-numbered atoms 1, 2 or 3 bonds away
     excluded: list[set[int]] = [set() for _ in range(n)]
-    for i, j in topology.bonds.tolist():
+    for i, j in topology.bonds.tolist() + rigid:
         excluded[min(i, j)].add(max(i, j))
     for i, _, k in topology.angles.tolist():
         excluded[min(i, k)].add(max(i, k))
@@ -259,7 +268,14 @@ def format_prmtop(system: System, topology: Topology, *, allow_periodic_bonds: b
     if box is not None:
         blocks = molecule_blocks(topology)
         a, b, c, _alpha, beta, _gamma = box.parameters
-        lines += _section("SOLVENT_POINTERS", "3I8", [len(starts), len(blocks), len(blocks) + 1])
+        # last residue and first molecule of the solvent, when water ends the file
+        solute_residues, first_solvent = len(starts), len(blocks) + 1
+        water_atoms = find_waters(system, topology).atoms
+        if len(water_atoms) and n - int(np.min(water_atoms)) == water_atoms.size:
+            first = int(np.min(water_atoms))
+            solute_residues = int(np.searchsorted(starts, first))
+            first_solvent = next(m for m, blk in enumerate(blocks) if blk.start == first) + 1
+        lines += _section("SOLVENT_POINTERS", "3I8", [solute_residues, len(blocks), first_solvent])
         lines += _section("ATOMS_PER_MOLECULE", "10I8", [blk.stop - blk.start for blk in blocks])
         lines += _section("BOX_DIMENSIONS", "5E16.8", [beta, a, b, c])
     return "\n".join(lines) + "\n"

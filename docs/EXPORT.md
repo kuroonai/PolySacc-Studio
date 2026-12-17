@@ -3,7 +3,8 @@
 After a structure has a complete topology (see `docs/FORCEFIELDS.md`), an
 exporter writes the files an MD engine reads. Phase 5 is in progress: the
 writers below exist and are checked as described under "How the files are
-checked"; runs in the engines themselves are still to be done.
+checked". GROMACS and LAMMPS have run the reference systems (see "Runs in the
+engines"); NAMD, CHARMM and AMBER have not yet.
 
 ```python
 from polysacc.export import write_amber, write_charmm, write_gromacs, write_lammps
@@ -14,7 +15,7 @@ files = write_gromacs(typed, topology, "out/gromacs")   # returns {kind: path}
 
 | Engine | Function | Files | Force fields |
 |---|---|---|---|
-| GROMACS | `write_gromacs` | `system.top`, `system.gro`, `em.mdp`, `nvt.mdp`, `npt.mdp` | CHARMM36, GLYCAM06 |
+| GROMACS | `write_gromacs` | `system.top`, `system.gro`, `em.mdp`, `nvt.mdp` (and `npt.mdp` with a box) | CHARMM36, GLYCAM06 |
 | CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.prm`, `charmm_min.inp`, `namd_min.conf` | CHARMM36 |
 | AMBER | `write_amber` | `system.prmtop`, `system.inpcrd`, `min.in` (and `nvt.in`, `npt.in` with a box) | GLYCAM06 |
 | LAMMPS | `write_lammps` | `system.data`, `system.settings`, `in.min` | CHARMM36, GLYCAM06 |
@@ -48,11 +49,76 @@ In the written files water is rigid, the way each engine expects it:
 hydrogen-hydrogen bond and `rigidBonds water` for NAMD and CHARMM, and a
 ready-made `fix shake` line, commented out for the minimization, for LAMMPS.
 
-Water has parameters in CHARMM36 (residue `TIP3`). For GLYCAM06 the water
-residue is in `solvents.lib` of AmberTools, which is not part of the GLYCAM
-release read here, so a solvated GLYCAM structure is refused at assignment;
-export the dry structure and add water with the AMBER tools. Extra salt beyond
-the counterions is not added.
+### Choosing the water model
+
+A force-field release can provide several water models. `water_models` lists
+them with their standing and a note for the user; `load_forcefield(...,
+water=<id>)` reads one, and `solvate(..., solvent=<its solvent>)` places it:
+
+```python
+from polysacc.ff import load_forcefield, water_models
+
+for model in water_models("charmm36"):
+    print(model.id, model.status, model.solvent, model.note)
+
+forcefield = load_forcefield("charmm36", directory, water="spce")   # warns
+wet = solvate(structure, solvent="water_spce", registry=registry)
+```
+
+| CHARMM36 water model | `water=` | `solvent=` | Standing |
+|---|---|---|---|
+| TIP3P, CHARMM form (`TIP3`) | `tip3p` (default) | `water` | standard: the water of the force field |
+| SPC | `spc` | `water_spc` | alternative; warning |
+| SPC/E | `spce` | `water_spce` | alternative; warning |
+| TIP3P-PME, models B and F | `tip3p_pme_b`, `tip3p_pme_f` | `water_tip3p_pme_b`, `water_tip3p_pme_f` | alternative; warning |
+| TIP4P, TIP4P/2005, TIP4P-Ew, TIP5P, TIP5P-Ew | `tip4p`, ... | none | refused: they need massless sites, which PolySacc does not write yet |
+
+- The standard model loads silently. An alternative gives a
+  `WaterModelWarning` that says why: its file is in `toppar/non_charmm`, which
+  the release describes as not part of the CHARMM force field development and
+  not exhaustively tested with CHARMM, and the file itself says the ions have
+  not been optimized for that water.
+- Each water file also holds the ions, so the ion parameters follow the choice.
+- The solvent must be the one of the model that was read; otherwise the
+  assignment is refused and the message names the model.
+- These standings come from the files of the release, not from tests of
+  PolySacc. Whether a model suits a study is for the user to judge.
+
+### Water and ions for GLYCAM06
+
+GLYCAM06 names TIP3P as its water (`leaprc.GLYCAM_06j-1`: `HOH = TP3`,
+"assumes most users want to use tip3p"), but the water residue and the ions
+are not in the GLYCAM release. They are in AmberTools, in its `dat/leap`
+directory. Give that directory as well:
+
+```python
+forcefield = load_forcefield(
+    "glycam06", glycam_directory,
+    water_directory="/path/to/ambertools/dat/leap",   # or POLYSACC_FF_GLYCAM06_WATER
+)
+```
+
+With an installed AmberTools the directory is `$AMBERHOME/dat/leap`. The files
+read are the ones `cmd/leaprc.water.tip3p` of AmberTools 26 loads:
+`lib/atomic_ions.lib`, `lib/solvents.lib`, `parm/frcmod.tip3p`,
+`parm/frcmod.ions1lm_126_tip3p`, `parm/frcmod.ionsjc_tip3p` and
+`parm/frcmod.ions234lm_126_tip3p`, each checked against the checksum of that
+release. Sodium, potassium and chloride then use the Joung-Cheatham parameters
+for TIP3P, calcium the Li/Merz 12-6 set. Without the directory GLYCAM06 is read
+as before, and a structure with water or ions is refused at assignment.
+
+TIP3P is the only water model offered for GLYCAM06 so far. AmberTools has
+files for others (SPC/E, OPC, TIP4P-Ew and more); they are not set up here.
+
+The AMBER files hold water the way LEaP writes it: the hydrogen-hydrogen
+distance is a third bond and the molecule has no angle term (LEaP source,
+`unit.c`, `zbUnitIgnoreAngle`). The AMBER programs need that to keep water
+rigid. In the structure itself, and in the GROMACS and LAMMPS files, flexible
+water has two bonds and the angle of the parameter file instead; the two forms
+give the same rigid molecule and slightly different energies when water is
+left flexible.
+
+Extra salt beyond the counterions is not added.
 
 ## Things to know
 
@@ -104,13 +170,65 @@ structure directly from the topology, with no cut-off. The tests require:
   the copies in `tests/golden` (update them with `POLYSACC_UPDATE_GOLDEN=1`
   after an intended change).
 
+## Runs in the engines
+
+On 2026-12-17 the reference systems were exported and run by hand in GROMACS
+2025.4 and LAMMPS (10 Dec 2025), both from the Ubuntu 26.04 packages, with the
+starter files as written (`gmx grompp -maxwarn 0`). These runs are not part of
+the test suite.
+
+| System | Force field | Atoms | GROMACS | LAMMPS |
+|---|---|---|---|---|
+| Cellulose I-beta crystal, 4 x 4 cells, chains bonded across the box | CHARMM36 | 4032 | minimized | minimized |
+| same | GLYCAM06j-1 | 4032 | minimized | minimized |
+| Finite crystal with sulfate and methyl groups (and sodium with CHARMM36) | CHARMM36 | 738 | minimized | minimized |
+| same, without counterions | GLYCAM06j-1 | 732 | minimized | minimized |
+| Sulfated chain with sodium in water | CHARMM36 | 4753 | minimized | minimized |
+| same, in SPC/E water | CHARMM36 | 4750 | minimized | minimized |
+| same, in TIP3P water with the AmberTools ions | GLYCAM06j-1 | 4753 | minimized | minimized |
+
+Energies before the minimization, against `single_point_energy`:
+
+- LAMMPS prints the bond, angle (with Urey-Bradley) and dihedral energies of
+  all seven systems equal to the reference in every printed digit (8 significant
+  digits), and the total energy of the finite GLYCAM06 crystal as well
+  (6428.8682 kcal/mol), where every pair is counted.
+- GROMACS (single precision, coordinates written with `decimals=6`) gives the
+  bonded terms and the 1-4 terms within 0.2 kcal/mol of the reference, on
+  terms of up to 8000 kcal/mol (2 parts in 100 000).
+- The non-bonded energies of the two engines were not compared: the starter
+  files use each engine's own cut-off treatment.
+
+What the runs changed in the exporters:
+
+- GROMACS has no run mode without periodic boundaries. A structure without a
+  box is now written in the middle of an empty box, 30 angstrom longer than
+  the structure along each axis, with plain cut-off electrostatics in place of
+  PME and no `npt.mdp`. Interactions beyond the cut-off are left out.
+- LAMMPS with a truncated Coulomb term stopped minimizing the finite GLYCAM06
+  crystal after 9 steps. For a GLYCAM06 structure without a box the cut-off is
+  now longer than the structure, so every pair is counted. This costs time for
+  large structures; solvate them instead.
+- `write_data` in the LAMMPS input gets `pair ij` when the force field has
+  pair-specific Lennard-Jones parameters, so that the written file keeps them.
+
+Messages to expect:
+
+- GROMACS refuses a box whose shortest side is under twice the cut-off (2.4 nm
+  for CHARMM36, 2.0 nm for GLYCAM06). Build a larger crystal.
+- GROMACS warns about a net charge with PME when a charged structure has no
+  counterions.
+- LAMMPS prints "Inconsistent image flags" for chains bonded across the box.
+  That is expected for infinite chains.
+- Under WSL both programs stopped at start-up in hardware detection (hwloc).
+  `export HWLOC_COMPONENTS=-gl,-opencl,-levelzero,-pci` made them start.
+
 ## Check the files in your engine
 
-The files have not yet been run in the MD engines themselves. Until that is
-done as part of the test suite, run this short check after exporting. Each
-command is run in the directory the exporter wrote to. The run should finish
-without errors or warnings about missing parameters, and the potential energy
-should fall during the minimization.
+Run this short check after exporting. Each command is run in the directory
+the exporter wrote to. The run should finish without errors or warnings about
+missing parameters, and the potential energy should fall during the
+minimization.
 
 **GROMACS**
 
@@ -118,9 +236,6 @@ should fall during the minimization.
 gmx grompp -f em.mdp -c system.gro -p system.top -o em.tpr
 gmx mdrun -deffnm em
 ```
-
-A structure without a box (a single chain, a finite crystal) needs one first:
-`gmx editconf -f system.gro -o system.gro -d 1.5`.
 
 **NAMD** (or CHARMM with `charmm -i charmm_min.inp`)
 
@@ -156,6 +271,6 @@ python -m pytest tests/test_export.py
 If a run fails or an energy disagrees, please report the engine version, the
 command and the message.
 
-Not yet done: a minimization in GROMACS, NAMD or CHARMM, AMBER and LAMMPS
-themselves (see the section above for how to run one), and any check of
-periodic LAMMPS or AMBER files.
+Not yet done: a minimization in NAMD or CHARMM and in AMBER (see the section
+above for how to run one), any check of periodic AMBER files, and the engine
+runs as part of the test suite.

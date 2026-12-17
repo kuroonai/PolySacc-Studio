@@ -1,0 +1,27 @@
+# SPC/E water: the geometry of SPC with other charges. Use it with
+# load_forcefield(..., water="spce").
+kind: residue
+id: water_spce
+name: water (SPC/E)
+resname: "HOH"
+charge: 0
+source:
+  citation: "Berendsen, Grigera, Straatsma, The missing term in effective pair potentials, J. Phys. Chem. 1987, 91, 6269-6271"
+  doi: "10.1021/j100308a038"
+atoms:
+  - ["O", O]
+  - ["H1", H]
+  - ["H2", H]
+bonds:
+  - ["O", "H1"]
+  - ["O", "H2"]
+template:
+  source:
+    citation: "Bond and angle parameters of toppar_c36_feb26, toppar/non_charmm/toppar_water_ions_spc_e.str: r(OH) = 1.0 A, angle HOH = 109.47 deg;
+      oxygen at the origin, H1 on the x axis, H2 in the xy plane"
+  coordinates:
+    "O": [0.0, 0.0, 0.0]
+    "H1": [1.0, 0.0, 0.0]
+    "H2": [-0.333313, 0.942816, 0.0]
+forcefields:
+  charmm36: {residue: SPCE, atoms: {"O": OH2}}

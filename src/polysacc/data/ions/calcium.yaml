@@ -12,5 +12,7 @@ template:
   source: {citation: "single atom at the origin"}
   coordinates:
     "CA": [0.0, 0.0, 0.0]
+# glycam06: the unit of atomic_ions.lib of AmberTools; parameters depend on the water model
 forcefields:
   charmm36: {residue: CAL, atoms: {"CA": CAL}}
+  glycam06: {residue: "CA", atoms: {"CA": "CA"}, exact: true}

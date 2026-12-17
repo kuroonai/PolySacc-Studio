@@ -403,7 +403,9 @@ def test_structure_and_force_field_must_agree_on_the_atoms(synthetic, chain, reg
 def test_force_field_files_are_checked_against_the_release(tmp_path, registry):
     with pytest.raises(ForceFieldFileError, match="not found in"):
         load_forcefield("charmm36", tmp_path, registry=registry)
-    for entry in registry.forcefield("charmm36").files:
+    definition = registry.forcefield("charmm36")
+    standard_water = next(m for m in definition.water_models if m.status == "standard")
+    for entry in [*definition.files, *standard_water.files]:
         target = tmp_path / entry.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("* another release\n*\n", encoding="utf-8")
@@ -429,7 +431,9 @@ def charmm36(registry) -> ForceField:
 
 
 def test_charmm36_release_is_the_recorded_one(charmm36, registry):
-    recorded = {Path(f.path).name: f.sha1 for f in registry.forcefield("charmm36").files}
+    definition = registry.forcefield("charmm36")
+    standard_water = next(m for m in definition.water_models if m.status == "standard")
+    recorded = {Path(f.path).name: f.sha1 for f in [*definition.files, *standard_water.files]}
     assert {f.name: f.sha1 for f in charmm36.files} == recorded
     assert "BGLC" in charmm36.residues and "14BB" in charmm36.patches
     assert not charmm36.residues["BGLC"].unsupported
@@ -781,11 +785,12 @@ def test_amber_frcmod_adds_user_parameters(tmp_path, registry):
     assert topology.complete and "USER-SUPPLIED parameter files: user.frcmod" in topology.report()
 
 
-def test_amber_has_no_ions_in_this_release(amber, registry):
+def test_amber_has_no_ions_without_the_water_files(amber, registry):
+    assert amber.water_model is None  # read from the GLYCAM release alone
     chain = build_chain([RES] * 2, LINK, registry)
     step = Step("sulfate", Target(fraction=1.0), Scope(positions=("O6",)))
     system, _ = functionalize(chain, [step], seed=1, registry=registry, counterions=Counterions())
-    with pytest.raises(IncompleteTopologyError, match="sodium has no entry for force field"):
+    with pytest.raises(IncompleteTopologyError, match=r"no residue named NA\+ is in the files"):
         assign(system, amber, registry=registry)
 
 

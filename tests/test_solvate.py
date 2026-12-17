@@ -71,3 +71,25 @@ def test_same_seed_same_water(registry):
     assert np.array_equal(first.xyz, second.xyz)
     assert first.xyz.shape != other.xyz.shape or not np.array_equal(first.xyz, other.xyz)
     assert first.provenance["solvent"]["seed"] == 7
+
+
+@pytest.mark.parametrize(
+    ("solvent", "length", "angle"),
+    [
+        ("water", 0.9572, 104.52),
+        ("water_spc", 1.0, 109.47),
+        ("water_spce", 1.0, 109.47),
+        ("water_tip3p_pme_b", 0.9572, 104.52),
+        ("water_tip3p_pme_f", 0.9572, 104.52),
+    ],
+)
+def test_every_water_definition_has_the_geometry_of_its_model(registry, solvent, length, angle):
+    water = registry.residue(solvent)
+    xyz = {name: np.array(v) for name, v in water.template.coordinates.items()}
+    first, second = xyz["H1"] - xyz["O"], xyz["H2"] - xyz["O"]
+    assert np.linalg.norm(first) == pytest.approx(length, abs=1e-5)
+    assert np.linalg.norm(second) == pytest.approx(length, abs=1e-5)
+    cosine = first @ second / length**2
+    assert np.degrees(np.arccos(cosine)) == pytest.approx(angle, abs=1e-3)
+    wet = solvate(build_chain([RES] * 2, LINK, registry), solvent=solvent, registry=registry)
+    assert set(wet.res_defs[2:].tolist()) == {solvent}

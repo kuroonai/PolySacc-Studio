@@ -11,8 +11,9 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 merged to `main` on 2026-12-16. Phase 3 (functionalization engine) was
 approved on 2026-12-16. Cellulose II and III_I (a Phase 2 item that waited
 for the primary papers) were added afterwards. Phase 4 (force-field
-assignment: CHARMM36 and GLYCAM06j-1) was approved on 2026-12-17; GLYCAM ion
-parameters are still open because they are not in the downloaded release.
+assignment: CHARMM36 and GLYCAM06j-1) was approved on 2026-12-17; GLYCAM ions
+and TIP3P water are read from AmberTools 26 files (`water_directory`), added
+in Phase 5.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

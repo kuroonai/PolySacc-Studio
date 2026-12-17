@@ -252,7 +252,16 @@ def format_lammps_input(
         lines.append("dihedral_style  charmm")
         if len(topology.impropers):
             lines.append("improper_style  cvff")
-        pair = "lj/cut/coul/long 10.0" if periodic else "lj/cut/coul/cut 10.0"
+        if periodic:
+            pair = "lj/cut/coul/long 10.0"
+        else:
+            # no box: every pair is counted, as AMBER does without a box. A
+            # truncated, unshifted Coulomb term makes the energy jump at the
+            # cut-off and stops the minimizer (seen with LAMMPS 10 Dec 2025).
+            xyz = np.asarray(system.xyz, dtype=float)
+            reach = float(np.linalg.norm(xyz.max(axis=0) - xyz.min(axis=0))) if len(xyz) else 0.0
+            lines.append("# the cut-off is longer than the structure: every pair is counted")
+            pair = f"lj/cut/coul/cut {np.ceil(reach) + 1.0:.1f}"
         lines += [
             f"pair_style      {pair}",
             "pair_modify     mix arithmetic" + (" tail yes" if periodic else ""),
@@ -270,7 +279,7 @@ def format_lammps_input(
         "thermo          50",
         "min_style       cg",
         "minimize        1.0e-6 1.0e-8 2000 20000",
-        f"write_data      {name}_min.data",
+        f"write_data      {name}_min.data" + (" pair ij" if topology.pairs else ""),
         "",
     ]
     return "\n".join(lines)

@@ -16,7 +16,116 @@ files:
   - {path: "top_all36_carb.rtf", sha1: "35ad2cf091f39170e8a6814391f9013c1c343791"}
   - {path: "par_all36_carb.prm", sha1: "b66a8df162e271312b14d941638132faade9b720"}
   - {path: "stream/carb/toppar_all36_carb_imlab.str", sha1: "ea018e516b6eb4cfd6740a41a47fb1ddc9914db0"}
-  - {path: "toppar_water_ions.str", sha1: "bcddb7320f9b9d4770c52d721d240a1516192e94"}
+# Water. One model is read with the files above; choose another with
+# load_forcefield(..., water=<id>). Each file below also holds the ions.
+# "standard" is the water of the force field: the only water file in the main
+# toppar directory. The others are in toppar/non_charmm.
+water_models:
+  - id: tip3p
+    name: "TIP3P (CHARMM form)"
+    status: standard
+    solvent: water
+    files:
+      - {path: "toppar_water_ions.str", sha1: "bcddb7320f9b9d4770c52d721d240a1516192e94"}
+    note: "The water model of the CHARMM force field: TIP3P with Lennard-Jones parameters on
+      the hydrogens as well (residue TIP3). The ion parameters of this file belong to it."
+    source:
+      citation: "Jorgensen, Chandrasekhar, Madura, Impey, Klein, J. Chem. Phys. 1983, 79,
+        926-935; header of toppar_water_ions.str of toppar_c36_feb26"
+      doi: "10.1063/1.445869"
+  - id: spc
+    name: "SPC"
+    status: alternative
+    solvent: water_spc
+    files:
+      - {path: "non_charmm/toppar_water_ions_spc.str", sha1: "4c5288aae8dd53d69d33e62e433e49b0defd90f3"}
+    note: "This model is not the water of CHARMM36. Its file is in toppar/non_charmm, whose
+      readme says these files are not part of the CHARMM force field development, have not
+      been exhaustively tested with CHARMM and are not supported. The header of the file
+      says the ions have not been optimized for this water model."
+    source:
+      citation: "Berendsen, Postma, van Gunsteren, Hermans, in Intermolecular Forces, ed. Pullman, Reidel, Dordrecht 1981, p. 331; header of non_charmm/toppar_water_ions_spc.str and non_charmm/00readme of
+        toppar_c36_feb26"
+  - id: spce
+    name: "SPC/E"
+    status: alternative
+    solvent: water_spce
+    files:
+      - {path: "non_charmm/toppar_water_ions_spc_e.str", sha1: "78f8d5119b8a61ccdc4a761d4d23db01bbd737b2"}
+    note: "This model is not the water of CHARMM36. Its file is in toppar/non_charmm, whose
+      readme says these files are not part of the CHARMM force field development, have not
+      been exhaustively tested with CHARMM and are not supported. The header of the file
+      says the ions have not been optimized for this water model."
+    source:
+      citation: "Berendsen, Grigera, Straatsma, The missing term in effective pair potentials, J. Phys. Chem. 1987, 91, 6269-6271; header of non_charmm/toppar_water_ions_spc_e.str and non_charmm/00readme of
+        toppar_c36_feb26"
+      doi: "10.1021/j100308a038"
+  - id: tip3p_pme_b
+    name: "TIP3P-PME, model B"
+    status: alternative
+    solvent: water_tip3p_pme_b
+    files:
+      - {path: "non_charmm/toppar_water_ions_tip3p_pme_b.str", sha1: "fdbaadb61f946edc45bee9026685c7b0d8deb56e"}
+    note: "This model is not the water of CHARMM36. Its file is in toppar/non_charmm, whose
+      readme says these files are not part of the CHARMM force field development, have not
+      been exhaustively tested with CHARMM and are not supported. The header of the file
+      says the ions have not been optimized for this water model."
+    source:
+      citation: "Price, Brooks, J. Chem. Phys. 2004, 121, 10096-10103; header of non_charmm/toppar_water_ions_tip3p_pme_b.str and non_charmm/00readme of
+        toppar_c36_feb26"
+  - id: tip3p_pme_f
+    name: "TIP3P-PME, model F"
+    status: alternative
+    solvent: water_tip3p_pme_f
+    files:
+      - {path: "non_charmm/toppar_water_ions_tip3p_pme_f.str", sha1: "8eb38f0d78b0490ca4afce7e96e5dbad73850448"}
+    note: "This model is not the water of CHARMM36. Its file is in toppar/non_charmm, whose
+      readme says these files are not part of the CHARMM force field development, have not
+      been exhaustively tested with CHARMM and are not supported. The header of the file
+      says the ions have not been optimized for this water model."
+    source:
+      citation: "Price, Brooks, J. Chem. Phys. 2004, 121, 10096-10103; header of non_charmm/toppar_water_ions_tip3p_pme_f.str and non_charmm/00readme of
+        toppar_c36_feb26"
+  - id: tip4p
+    name: "TIP4P"
+    status: unsupported
+    note: "TIP4P has four sites, one or two of them massless points placed from the
+      other atoms. PolySacc does not write such sites yet. The parameters are in
+      non_charmm/toppar_water_ions_tip4p.str, which is not part of the CHARMM force field development."
+    source:
+      citation: "Jorgensen, Chandrasekhar, Madura, Impey, Klein, J. Chem. Phys. 1983, 79, 926-935; header of non_charmm/toppar_water_ions_tip4p.str of toppar_c36_feb26"
+  - id: tip4p_2005
+    name: "TIP4P/2005"
+    status: unsupported
+    note: "TIP4P/2005 has four sites, one or two of them massless points placed from the
+      other atoms. PolySacc does not write such sites yet. The parameters are in
+      non_charmm/toppar_water_ions_tip4p_2005.str, which is not part of the CHARMM force field development."
+    source:
+      citation: "Abascal, Vega, J. Chem. Phys. 2005, 123, 234505; header of non_charmm/toppar_water_ions_tip4p_2005.str of toppar_c36_feb26"
+  - id: tip4p_ew
+    name: "TIP4P-Ew"
+    status: unsupported
+    note: "TIP4P-Ew has four sites, one or two of them massless points placed from the
+      other atoms. PolySacc does not write such sites yet. The parameters are in
+      non_charmm/toppar_water_ions_tip4p_ew.str, which is not part of the CHARMM force field development."
+    source:
+      citation: "Horn, Swope, Pitera, Madura, Dick, Hura, Head-Gordon, J. Chem. Phys. 2004, 120, 9665-9678; header of non_charmm/toppar_water_ions_tip4p_ew.str of toppar_c36_feb26"
+  - id: tip5p
+    name: "TIP5P"
+    status: unsupported
+    note: "TIP5P has five sites, one or two of them massless points placed from the
+      other atoms. PolySacc does not write such sites yet. The parameters are in
+      non_charmm/toppar_water_ions_tip5p.str, which is not part of the CHARMM force field development."
+    source:
+      citation: "Mahoney, Jorgensen, J. Chem. Phys. 2000, 112, 8910-8922; header of non_charmm/toppar_water_ions_tip5p.str of toppar_c36_feb26"
+  - id: tip5p_ew
+    name: "TIP5P-Ew"
+    status: unsupported
+    note: "TIP5P-Ew has five sites, one or two of them massless points placed from the
+      other atoms. PolySacc does not write such sites yet. The parameters are in
+      non_charmm/toppar_water_ions_tip5p_ew.str, which is not part of the CHARMM force field development."
+    source:
+      citation: "Rick, J. Chem. Phys. 2004, 120, 6085-6093; header of non_charmm/toppar_water_ions_tip5p_ew.str of toppar_c36_feb26"
 # References as listed in the headers of the files themselves.
 citations:
   - citation: "Guvench, Greene, Kamath, Brady, Venable, Pastor, MacKerell, Additive empirical

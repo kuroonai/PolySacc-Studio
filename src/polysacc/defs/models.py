@@ -78,6 +78,8 @@ class ResidueFF(_Model):
     residue: str
     atoms: dict[AtomName, str] = Field(default_factory=dict)
     separate: dict[str, dict[AtomName, str]] = Field(default_factory=dict)
+    # true when ``residue`` is the whole name also in the GLYCAM scheme (water, ions)
+    exact: bool = False
 
 
 class LinkageFF(_Model):
@@ -150,6 +152,36 @@ class ForceFieldFile(_Model):
     sha1: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
 
 
+class WaterModel(_Model):
+    """A water model that the files of a force-field release provide.
+
+    ``status`` says how the model stands with the force field: ``standard``
+    is the model the force field is meant to be used with, ``alternative`` is
+    provided by the release but not the model of the force field, and
+    ``unsupported`` is provided but cannot be written by PolySacc yet.
+    ``note`` is shown to the user who selects the model; ``source`` says
+    where the statement comes from. ``solvent`` is the residue definition to
+    solvate with, and ``files`` are read in addition to the main files.
+    """
+
+    id: Identifier
+    name: str
+    status: Literal["standard", "alternative", "unsupported"]
+    note: str
+    source: Source
+    solvent: Identifier | None = None
+    files: list[ForceFieldFile] = Field(default_factory=list)
+    # set when the files are not in the release of the force field: where they
+    # come from. They are then read from a directory of their own.
+    directory: str | None = None
+
+    @model_validator(mode="after")
+    def _usable_models_are_complete(self) -> WaterModel:
+        if self.status != "unsupported" and (self.solvent is None or not self.files):
+            raise ValueError(f"water model {self.id}: a usable model needs solvent and files")
+        return self
+
+
 class ForceFieldDef(_Model):
     """A supported force-field release: which files to read, and what to cite.
 
@@ -165,7 +197,17 @@ class ForceFieldDef(_Model):
     source: Source
     citations: list[Source]
     files: list[ForceFieldFile]
+    water_models: list[WaterModel] = Field(default_factory=list)
     note: str | None = None
+
+    @model_validator(mode="after")
+    def _one_standard_water_model(self) -> ForceFieldDef:
+        ids = [model.id for model in self.water_models]
+        if len(set(ids)) != len(ids):
+            raise ValueError("water model ids must be unique")
+        if self.water_models and [m.status for m in self.water_models].count("standard") != 1:
+            raise ValueError("exactly one water model must have status 'standard'")
+        return self
 
 
 class ResidueDef(_Model):

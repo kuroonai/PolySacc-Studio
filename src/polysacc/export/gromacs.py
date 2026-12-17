@@ -55,8 +55,20 @@ _BOND_K = 2.0 * KJ_PER_KCAL * 100.0  # kcal/mol/A^2 -> kJ/mol/nm^2, with the fac
 _ANGLE_K = 2.0 * KJ_PER_KCAL
 
 
+# GROMACS has no run mode without periodic boundaries (grompp of GROMACS 2025:
+# "With Verlet lists only full pbc or pbc=xy with walls is supported"). A
+# structure without a box is therefore written in an empty rectangular box that
+# is this much longer than the structure along each axis, in angstrom, so that
+# its periodic images stay beyond the cut-offs of the starter run files.
+EMPTY_BOX_MARGIN = 30.0
+
+
 def format_gro(system: System, topology: Topology, decimals: int = 3) -> str:
-    """Coordinates with the residue names of the topology."""
+    """Coordinates with the residue names of the topology.
+
+    A structure without a box gets an empty box, see ``EMPTY_BOX_MARGIN``, and
+    is moved to its middle.
+    """
     if decimals < 3:
         raise ExportError("a GRO file needs at least 3 decimals")
     width = decimals + 5
@@ -64,6 +76,8 @@ def format_gro(system: System, topology: Topology, decimals: int = 3) -> str:
     lines = [f"PolySacc Studio {__version__}, force field {topology.forcefield}"]
     lines.append(f"{system.n_atoms:5d}")
     nm = system.xyz / 10.0
+    if system.box is None and system.n_atoms:  # centred in the empty box
+        nm = nm - nm.min(axis=0) + EMPTY_BOX_MARGIN / 20.0
     residue = topology.atom_residue_names.tolist()
     names = system.names.tolist()
     for i in range(system.n_atoms):
@@ -73,7 +87,8 @@ def format_gro(system: System, topology: Topology, decimals: int = 3) -> str:
             f"{x:{width}.{decimals}f}{y:{width}.{decimals}f}{z:{width}.{decimals}f}"
         )
     if system.box is None:
-        lines.append(f"{0.0:10.5f}{0.0:10.5f}{0.0:10.5f}")
+        extent = nm.max(axis=0) - nm.min(axis=0) if system.n_atoms else np.zeros(3)
+        lines.append("".join(f"{v + EMPTY_BOX_MARGIN / 10.0:10.5f}" for v in extent))
     else:
         m = system.box.matrix / 10.0
         order = [m[0, 0], m[1, 1], m[2, 2], m[0, 1], m[0, 2], m[1, 0], m[1, 2], m[2, 0], m[2, 1]]
@@ -351,13 +366,33 @@ DispCorr                 = EnerPres
 }
 
 
-def format_mdp(kind: str, topology: Topology, periodic_molecules: bool) -> str:
-    """A starter run file: ``em`` (minimization), ``nvt`` or ``npt``."""
+def format_mdp(
+    kind: str, topology: Topology, periodic_molecules: bool, empty_box: bool = False
+) -> str:
+    """A starter run file: ``em`` (minimization), ``nvt`` or ``npt``.
+
+    ``empty_box`` is for a structure that had no box: plain cut-off
+    electrostatics in place of PME, and no pressure coupling.
+    """
     head = (
         f"; {kind} starter settings written by PolySacc Studio {__version__}.\n"
         "; Review them for your system before production use.\n"
     )
     common = _NONBONDED[topology.family] + "pbc                      = xyz\n"
+    if empty_box:
+        if kind == "npt":
+            raise ExportError("constant pressure needs a filled box: solvate the structure first")
+        head += (
+            "; The structure has no box. GROMACS cannot run without periodic boundaries,\n"
+            "; so the GRO file has an empty box around the structure, large enough that\n"
+            "; the periodic images are beyond the cut-off. Electrostatics are a plain\n"
+            "; cut-off: interactions beyond it are left out. Solvate the structure\n"
+            "; for a real simulation.\n"
+        )
+        common = common.replace(
+            "coulombtype              = PME\n",
+            "coulombtype              = Cut-off\n",
+        ).replace("DispCorr                 = EnerPres\n", "DispCorr                 = no\n")
     if periodic_molecules:
         common += "periodic-molecules       = yes   ; chains are bonded across the box\n"
     if kind == "em":
@@ -401,7 +436,9 @@ def write_gromacs(
     """Write ``name.top``, ``name.gro`` and starter ``em/nvt/npt.mdp`` files.
 
     Returns the paths by kind. An incomplete topology is refused unless
-    ``allow_incomplete`` is true, and is then marked in the file.
+    ``allow_incomplete`` is true, and is then marked in the file. A structure
+    without a box is written in an empty box (see ``EMPTY_BOX_MARGIN``) and
+    gets no ``npt.mdp``.
     """
     check(system, topology, allow_incomplete)
     system = with_reduced_box(system)
@@ -412,12 +449,12 @@ def write_gromacs(
     files = {
         "top": directory / f"{name}.top",
         "gro": directory / f"{name}.gro",
-        "em": directory / "em.mdp",
-        "nvt": directory / "nvt.mdp",
-        "npt": directory / "npt.mdp",
     }
+    empty_box = system.box is None
+    kinds = ("em", "nvt") if empty_box else ("em", "nvt", "npt")
     write_text(files["top"], format_top(system, topology))
     write_text(files["gro"], format_gro(system, topology, decimals))
-    for kind in ("em", "nvt", "npt"):
-        write_text(files[kind], format_mdp(kind, topology, periodic))
+    for kind in kinds:
+        files[kind] = directory / f"{kind}.mdp"
+        write_text(files[kind], format_mdp(kind, topology, periodic, empty_box))
     return files

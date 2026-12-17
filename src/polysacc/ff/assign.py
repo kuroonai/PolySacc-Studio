@@ -107,6 +107,13 @@ class _Typing:
                 self.problems.append(
                     f"{_where(system, res)}: residue {mapping.residue} is not in the files of "
                     f"force field {self.ff.id}"
+                    + (
+                        f" (read with water model {self.ff.water_model}; a solvent must be "
+                        "the one of that model)"
+                        if self.ff.water_model
+                        and int(np.count_nonzero(system.resindex == res)) == 3
+                        else ""
+                    )
                 )
                 continue
             if template.unsupported:
@@ -337,7 +344,7 @@ class _UnitTyping(_Typing):
             atom_type, charge = template.atoms[name]
             self._set(a, atom_type, charge, who, False)
             self.ff_names[a] = name
-            self.unit_names[a] = template.name
+            self.unit_names[a] = template.label or template.name
             self.unit_of[a] = tag
         for first, second in template.bonds:
             i, j = atoms[first], atoms[second]
@@ -418,28 +425,49 @@ class _UnitTyping(_Typing):
                 ok = self._unit(res, template, part, f"residue {template.name}", (res, unit)) and ok
             core = {rename.get(name, name).upper(): a for name, a in remaining.items()}
             suffix = family.upper()
-            candidates = [
-                t
-                for name, t in self.ff.residues.items()
-                if len(name) == len(suffix) + 1 and name.endswith(suffix)
-            ]
+            if mapping.exact and family == mapping.residue:
+                candidates = [t for name, t in self.ff.residues.items() if name == suffix]
+                shown = suffix
+            else:
+                candidates = [
+                    t
+                    for name, t in self.ff.residues.items()
+                    if len(name) == len(suffix) + 1 and name.endswith(suffix)
+                ]
+                shown = "?" + suffix
+            unusable = [t for t in candidates if t.unsupported]
+            if unusable:
+                self.problems.append(
+                    f"{where}: residue {unusable[0].name} uses "
+                    f"{', '.join(sorted(set(unusable[0].unsupported)))}, which is not supported"
+                )
+                continue
+            # library files spell some atom names in mixed case (Na+, Cl-)
+            spelling = {name.upper(): name for t in candidates for name in t.atoms}
+            core = {spelling.get(name, name): a for name, a in core.items()}
             matches = [t for t in candidates if set(t.atoms) == set(core)]
             if not candidates:
                 self.problems.append(
-                    f"{where}: no residue named ?{suffix} is in the files of force field "
+                    f"{where}: no residue named {shown} is in the files of force field "
                     f"{self.ff.id}"
+                    + (
+                        f" (read with water model {self.ff.water_model}; water and ions must "
+                        "be those of that model)"
+                        if mapping.exact and self.ff.water_model
+                        else ""
+                    )
                 )
                 continue
             if len(matches) != 1:
                 self.problems.append(
-                    f"{where}: {len(matches)} of the {len(candidates)} residues named ?{suffix} "
+                    f"{where}: {len(matches)} of the {len(candidates)} residues named {shown} "
                     f"of force field {self.ff.id} have exactly the atoms of this residue "
                     f"({', '.join(sorted(core))}); this substitution pattern has no parameters"
                 )
                 continue
             template = matches[0]
             ok = self._unit(res, template, core, f"residue {template.name}", (res, "")) and ok
-            self.residue_names[res] = template.name
+            self.residue_names[res] = template.label or template.name
             for label, adjust, group_name in adjustments:
                 site = definition.sites[label]
                 name = site.oxygen if adjust.atom == "oxygen" else site.carbon
@@ -584,11 +612,18 @@ def assign(
                 f"bond {labels[i]} - {labels[j]} is not a bond of the force-field residue "
                 "or of any patch applied"
             )
+    rigid: list[tuple[int, int]] = []
+    rigid_parameters: list[BondParameter] = []
     for i, j in sorted(typing.expected_bonds - actual):
         constraint = forcefield.bond(types[i], types[j]) if types[i] and types[j] else None
-        if constraint is not None and constraint.k == 0.0:
-            # a distance written as a bond with no force constant (the H-H
-            # "bond" of rigid water): a constraint for the engine, not a bond
+        if constraint is not None and (
+            constraint.k == 0.0 or set(typing.neighbors[i]) & set(typing.neighbors[j])
+        ):
+            # the H-H "bond" of rigid water: a distance between two atoms bonded
+            # to the same third atom (CHARMM writes it with no force constant).
+            # It holds the molecule rigid in the engine and is not a bond here.
+            rigid.append((i, j))
+            rigid_parameters.append(constraint)
             continue
         problems.append(
             f"the force field expects a bond {labels[i]} - {labels[j]}, which the structure "
@@ -703,6 +738,8 @@ def assign(
         atom_residue_names=np.array(typing.unit_names, dtype=np.str_),
         patches=typing.patches,
         bonds=system.bonds.copy(),
+        rigid_bonds=np.array(rigid, dtype=np.int64).reshape(-1, 2),
+        rigid_bond_parameters=rigid_parameters,
         angles=angles,
         dihedrals=dihedrals,
         impropers=impropers,

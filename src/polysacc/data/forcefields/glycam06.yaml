@@ -17,6 +17,39 @@ files:
   - {path: "GLYCAM_06j.dat", sha1: "8665d5351912b5547ce3ccaa406522f03bbe8de3"}
   - {path: "GLYCAM_06j-1.prep", sha1: "8228829f81f3a3ff3d08ecab269b3039faa7e676"}
   - {path: "leaprc.GLYCAM_06j-1", sha1: "a0adbe9752de8c1fa7698b0941b63ca7c8fa9a28"}
+# Water and ions are not in the GLYCAM release. Its leaprc takes them from
+# AmberTools (loadOff solvents.lib, HOH = TP3, loadOff atomic_ions.lib,
+# loadamberparams frcmod.ionsjc_tip3p). The files below are those that
+# cmd/leaprc.water.tip3p of AmberTools 26 loads, in its order; the paths are
+# relative to the dat/leap directory of AmberTools. That directory is given to
+# load_forcefield as water_directory.
+water_models:
+  - id: tip3p
+    name: "TIP3P"
+    status: standard
+    solvent: water
+    directory: "AmberTools 26 (https://ambermd.org/GetAmber.php), directory dat/leap; with an
+      installed AmberTools that is $AMBERHOME/dat/leap"
+    files:
+      - {path: "lib/atomic_ions.lib", sha1: "da6ad4181005c881318af24f8d19ea92484a2b49"}
+      - {path: "lib/solvents.lib", sha1: "8adb149244014fc6e0ddcc89b527835e00fb2d94"}
+      - {path: "parm/frcmod.tip3p", sha1: "61cca0c7304369c56e120432a5ae150042ad348b"}
+      - {path: "parm/frcmod.ions1lm_126_tip3p", sha1: "7b985500c09841293d6620619403ea4d04623681"}
+      - {path: "parm/frcmod.ionsjc_tip3p", sha1: "7283bb6b4b5b7b9ace315a7c6397f589d4557b0f"}
+      - {path: "parm/frcmod.ions234lm_126_tip3p", sha1: "7077b2c66d6f4da5a79f04c87ad1efaaa2898550"}
+    note: "The water GLYCAM06 is set up for: leaprc.GLYCAM_06j-1 loads solvents.lib, sets
+      HOH = TP3 and says it 'assumes most users want to use tip3p as the explicit solvent
+      model'. Monovalent ions are those of Joung and Cheatham for TIP3P, which the same leaprc
+      loads; divalent ions are the Li/Merz 12-6 set that leaprc.water.tip3p of AmberTools 26
+      adds."
+    source:
+      citation: "leaprc.GLYCAM_06j-1 (GLYCAM release 06j-1) and cmd/leaprc.water.tip3p
+        (SHA-1 0496027549041474b485a9cd73199dd42dd0a0a4) of AmberTools 26, ambertools26.tar.bz2
+        (MD5 370620f5ddb646e552a182ce8625b78e). Water: Jorgensen et al., J. Chem. Phys. 1983,
+        79, 926-935. Monovalent ions: Joung, Cheatham, J. Phys. Chem. B 2008, 112, 9020-9041.
+        Divalent ions: Li, Roberts, Chakravorty, Merz, J. Chem. Theory Comput. 2013, 9, 2733-2748.
+        The AmberTools LICENSE file places the parameter files in dat/leap in the public domain."
+      doi: "10.1063/1.445869"
 citations:
   - citation: "Kirschner, Yongye, Tschampel, Gonzalez-Outeirino, Daniels, Foley, Woods,
       GLYCAM06: a generalizable biomolecular force field. Carbohydrates,

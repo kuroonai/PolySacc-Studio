@@ -24,9 +24,11 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
   (see `docs/FORCEFIELDS.md`; the force-field files are downloaded separately)
 
 - export to GROMACS, CHARMM/NAMD, AMBER and LAMMPS files (in progress: the
-  files are checked by energy against an independent reader, not yet run in
-  the engines; see `docs/EXPORT.md`)
-- solvation with water (CHARMM36)
+  files are checked by energy against an independent reader; GROMACS and
+  LAMMPS have minimized the reference systems, NAMD, CHARMM and AMBER have not
+  run them yet; see `docs/EXPORT.md`)
+- solvation with water (CHARMM36: TIP3P by default; SPC, SPC/E and TIP3P-PME
+  with a warning. GLYCAM06: TIP3P, with the water and ion files of AmberTools)
 
 Not yet available: the command-line tool and the GUI. See the roadmap in
 `CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.

@@ -17,9 +17,11 @@ Conventions that differ from the CHARMM files and are converted on reading:
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import replace
 from pathlib import Path
 
+from polysacc.core.elements import ATOMIC_NUMBERS
 from polysacc.ff.charmm import ForceFieldFileError, sha1_of
 from polysacc.ff.model import (
     AngleParameter,
@@ -36,6 +38,7 @@ from polysacc.ff.model import (
 _SCALING = re.compile(r"\b(SCEE|SCNB)\s*=\s*([0-9.]+)")
 _LEAP_TYPE = re.compile(r'\{\s*"([^"]+)"\s+"([^"]*)"\s+"[^"]*"\s*\}')
 _N_DUMMY = 3
+_ELEMENT_OF_NUMBER = {number: element for element, number in ATOMIC_NUMBERS.items()}
 
 
 def _fail(path: Path, number: int, message: str) -> ForceFieldFileError:
@@ -314,6 +317,70 @@ def _read_prep(forcefield: ForceField, path: Path) -> None:
         forcefield.residues[template.name] = template
 
 
+_LIB_ENTRY = re.compile(r"^!entry\.(.+)\.unit\.(\w+) ")
+
+
+def _read_lib(forcefield: ForceField, path: Path) -> None:
+    """A library ("OFF") file: units with their atoms and bonds.
+
+    Read from each unit of one residue: atom names, types and charges (table
+    ``atoms``), the bonds (table ``connectivity``) and the name of the residue
+    (table ``residues``; ``WAT`` for the water units). Units of more than one
+    residue, such as the solvent boxes, are left out. Unit names are compared
+    without regard to case, as elsewhere; a unit whose name differs from
+    another one only by case cannot be told apart and is marked unsupported.
+    """
+    tables: dict[str, dict[str, list[tuple[int, list[str]]]]] = {}
+    current: list[tuple[int, list[str]]] | None = None
+    for number, line in _numbered(path):
+        if line.startswith("!"):
+            match = _LIB_ENTRY.match(line)
+            current = None
+            if match:
+                current = tables.setdefault(match.group(1), {}).setdefault(match.group(2), [])
+        elif current is not None and line.strip():
+            current.append((number, shlex.split(line)))
+    spellings: dict[str, int] = {}
+    for unit in tables:
+        spellings[unit.upper()] = spellings.get(unit.upper(), 0) + 1
+    for unit, parts in tables.items():
+        if len(parts.get("residues", [])) != 1 or not parts.get("atoms"):
+            continue
+        number = parts["atoms"][0][0]
+        template = Template(unit.upper(), 0.0, False, path.name, number)
+        names: list[str] = []
+        for number, row in parts["atoms"]:
+            if len(row) != 8:
+                raise _fail(path, number, f"unit {unit}: an atom line needs 8 fields")
+            name, atom_type = row[0], row[1]
+            if name in template.atoms:
+                raise _fail(path, number, f"unit {unit}: atom {name} appears twice")
+            try:
+                element_number, charge = int(row[6]), float(row[7])
+            except ValueError as error:
+                raise _fail(path, number, f"unit {unit}: bad number in atom line") from error
+            template.atoms[name] = (atom_type, charge)
+            names.append(name)
+            _set_type(forcefield, atom_type, None, path.name)
+            element = _ELEMENT_OF_NUMBER.get(element_number)
+            if element and forcefield.types[atom_type].element is None:
+                forcefield.types[atom_type] = replace(forcefield.types[atom_type], element=element)
+        for number, row in parts.get("connectivity", []):
+            try:
+                first, second = names[int(row[0]) - 1], names[int(row[1]) - 1]
+            except (ValueError, IndexError) as error:
+                raise _fail(path, number, f"unit {unit}: bad bond line") from error
+            template.bonds.append((first, second))
+        template.declared_charge = sum(charge for _, charge in template.atoms.values())
+        template.label = parts["residues"][0][1][0]  # the name LEaP gives the residue
+        if spellings[unit.upper()] > 1:
+            template.unsupported.append(
+                f"a name that {path.name} gives to {spellings[unit.upper()]} units "
+                "differing only by case"
+            )
+        forcefield.residues[template.name] = template
+
+
 def _read_leaprc(forcefield: ForceField, path: Path) -> None:
     """The element of each atom type, from the addAtomTypes table of a leaprc."""
     text = path.read_text(encoding="utf-8", errors="replace")
@@ -339,7 +406,8 @@ def read_amber_file(
     """Read one AMBER file into ``forcefield``.
 
     The kind of file is taken from its name: ``*.prep``, ``*.prepi`` or
-    ``*.in`` is a prep file, ``*.dat`` a parameter file, ``leaprc*`` a leaprc
+    ``*.in`` is a prep file, ``*.lib`` or ``*.off`` a library of units, ``*.dat``
+    a parameter file, ``leaprc*`` a leaprc
     (only its atom-type table is read), and ``*.frcmod`` or ``frcmod*`` a
     frcmod file. Later files replace earlier entries with the same name or
     the same atom types.
@@ -354,10 +422,12 @@ def read_amber_file(
         _read_frcmod(forcefield, path)
     elif suffix in (".prep", ".prepi", ".in"):
         _read_prep(forcefield, path)
+    elif suffix in (".lib", ".off"):
+        _read_lib(forcefield, path)
     elif suffix == ".dat":
         _read_parm(forcefield, path)
     else:
         raise ForceFieldFileError(
-            f"{path.name}: unknown file type (expected prep, dat, frcmod or leaprc)"
+            f"{path.name}: unknown file type (expected prep, lib, dat, frcmod or leaprc)"
         )
     forcefield.files.append(SourceFile(path.name, sha1_of(path), user_supplied))

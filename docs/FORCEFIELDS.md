@@ -23,6 +23,10 @@ stream/carb/toppar_all36_carb_imlab.str
 toppar_water_ions.str
 ```
 
+The last file holds the standard water model and the ions. With
+`load_forcefield(..., water=...)` another water file of the release is read in
+its place, for example `non_charmm/toppar_water_ions_spc_e.str`.
+
 Tell PolySacc where the directory is, either in the call (below) or with an
 environment variable:
 
@@ -113,10 +117,12 @@ parameters within one force-field family.
 | Acetyl ester at O2, O3, O6 (`2BAC`, `3BAC`, `6TAC`) | yes |
 | Carboxylate at C6 (`6TCOO`) | yes |
 | Na⁺, K⁺, Ca²⁺, Cl⁻ (`SOD`, `POT`, `CAL`, `CLA`) | yes |
-| Water (`TIP3`) | yes |
+| Water: TIP3P (`TIP3`, the standard), SPC, SPC/E, TIP3P-PME B and F | yes; see `docs/EXPORT.md`, "Choosing the water model" |
+| Water with four or five sites (TIP4P and TIP5P families) | refused: massless sites are not written yet |
 | Any of the groups at O1 or O4 (chain ends) | no patch; refused |
 
-The same structures are covered by GLYCAM06, except the ions (section 6).
+The same structures are covered by GLYCAM06. Its ions (Na⁺, K⁺, Ca²⁺, Cl⁻) and TIP3P water
+need the AmberTools files (section 6).
 
 The residues at the two ends of a finite chain each carry a small charge
 (+0.18 and −0.18) that cancels over the chain. This follows from how the
@@ -149,9 +155,13 @@ How GLYCAM06 differs from CHARMM36:
   gets one if the parameter file has an entry for its atom types.
 - **1-4 scaling** is read per dihedral (`SCEE=1.0 SCNB=1.0` in the parameter
   file) and kept in the topology for the exporters.
-- **No ions and no water residue.** This release contains neither; AMBER takes them from
-  `atomic_ions.lib` and a `frcmod.ions*` file chosen to match the water model.
-  A structure with counterions is therefore refused for now.
+- **Water and ions come from AmberTools.** The GLYCAM release contains neither. Pass the
+  `dat/leap` directory of AmberTools as `water_directory` (or set
+  `POLYSACC_FF_GLYCAM06_WATER`) to read TIP3P water and the ions that go with it; see
+  `docs/EXPORT.md`, "Water and ions for GLYCAM06". Without it, a structure with water or
+  counterions is refused.
+- **Library files** (`*.lib`, `*.off`) are read for residues of one unit each: atom names,
+  types, charges and bonds.
 
 Your own parameters go in a `frcmod` file and, for new residues, a `prep`
 file, passed as `extra_files`. In the modification file use

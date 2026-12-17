@@ -16,6 +16,7 @@ from __future__ import annotations
 import itertools
 import os
 import re
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ from polysacc.build import Supercell, build_chain, build_crystal, solvate
 from polysacc.chem import Counterions, Scope, Step, Target, functionalize
 from polysacc.export import (
     ExportError,
+    format_mdp,
     format_prmtop,
     format_psf,
     format_top,
@@ -41,12 +43,26 @@ from polysacc.export.common import (
     pairs_14,
     with_reduced_box,
 )
-from polysacc.ff import ForceField, assign, forcefield_directory, load_forcefield, read_charmm_file
+from polysacc.export.gromacs import EMPTY_BOX_MARGIN
+from polysacc.ff import (
+    ForceField,
+    ForceFieldFileError,
+    IncompleteTopologyError,
+    WaterModelWarning,
+    assign,
+    forcefield_directory,
+    load_forcefield,
+    read_charmm_file,
+    water_files_directory,
+    water_models,
+)
 from polysacc.validate.energy import COULOMB, single_point_energy
 from test_forcefield import SYNTHETIC_PRM, SYNTHETIC_RTF, USER_STR, _amber_files
 
 RES, LINK = "bDGlcp", "b14"
+STATUSES = ("standard", "alternative", "unsupported")
 REPO = Path(__file__).resolve().parents[1]
+AMBERTOOLS = REPO / "reference/forcefields/ambertools26/ambertools26_src/dat/leap"
 REAL = {
     "charmm36": REPO / "reference/forcefields/charmm36/toppar",
     "glycam06": REPO / "reference/forcefields/glycam06/leaprc_GLYCAM_06j-1_2014-03-14",
@@ -173,6 +189,17 @@ def test_gromacs_topology_charmm(charmm_case, tmp_path):
     assert int(gro[1]) == system.n_atoms and len(gro) == system.n_atoms + 3
     assert "periodic-molecules" not in files["em"].read_text()
     assert "force-switch" in files["nvt"].read_text()
+    # no box: an empty one around the structure, plain cut-off, no pressure coupling
+    extent = (system.xyz.max(axis=0) - system.xyz.min(axis=0)) / 10.0
+    box = np.array([float(v) for v in gro[-1].split()])
+    assert box == pytest.approx(extent + EMPTY_BOX_MARGIN / 10.0, abs=1e-5)
+    inside = np.array([[float(v) for v in line[20:].split()] for line in gro[2:-1]])
+    assert inside.min() > 1.0 and np.all(inside.max(axis=0) < box - 1.0)
+    assert "npt" not in files and not (tmp_path / "npt.mdp").exists()
+    em = files["em"].read_text()
+    assert "coulombtype              = Cut-off" in em and "PME" not in em
+    with pytest.raises(ExportError, match="solvate"):
+        format_mdp("npt", topology, False, empty_box=True)
 
 
 def _uniform_amber_case(tmp_path, registry):
@@ -455,6 +482,7 @@ def test_lammps_files_charmm(charmm_case, tmp_path):
     script = files["input"].read_text()
     assert "special_bonds   charmm" in script and "boundary        f f f" in script
     assert "angle_style     charmm" in script and "improper_style  harmonic" in script
+    assert ("pair ij" in script) == bool(topology.pairs)
     # exactly one dihedral per 1-4 pair carries the interaction
     weights = [
         float(line.split()[5])
@@ -472,6 +500,9 @@ def test_lammps_files_amber(tmp_path, registry):
     script = files["input"].read_text()
     assert "special_bonds   lj 0.0 0.0 0.5 coul 0.0 0.0 0.8333333333" in script
     assert "improper_style  cvff" in script and "angle_style     harmonic" in script
+    # no box: the cut-off covers the whole structure
+    cutoff = float(re.search(r"lj/cut/coul/cut (\S+)", script).group(1))
+    assert cutoff > np.linalg.norm(system.xyz.max(axis=0) - system.xyz.min(axis=0))
     arranged, moved = arrange_residues(system, topology)
     reference = single_point_energy(arranged, moved)["total"]
     assert _lammps_energy(files) == pytest.approx(reference, abs=1e-3)
@@ -913,6 +944,313 @@ def test_real_charmm36_chain_in_water(tmp_path, registry):
     assert bonded_g == pytest.approx(reference, abs=0.01)
     assert bonded_c == pytest.approx(reference, abs=0.01)
     assert total_g == pytest.approx(total_c, abs=0.05)  # includes the sodium pair parameters
+
+
+# ------------------------------------------------------------ water models
+def _release_directory(tmp_path) -> Path:
+    """Made-up files under the names of the CHARMM36 release, with two waters."""
+    texts = {
+        "top_all36_carb.rtf": SYNTHETIC_RTF,
+        "par_all36_carb.prm": SYNTHETIC_PRM,
+        "stream/carb/toppar_all36_carb_imlab.str": USER_STR,
+        "toppar_water_ions.str": SYNTHETIC_WATER,
+        "non_charmm/toppar_water_ions_spc.str": SYNTHETIC_WATER.replace("RESI TIP3", "RESI SPC")
+        .replace("450.0 0.9572", "450.0 1.0")
+        .replace("0.0 1.5139", "0.0 1.633")
+        .replace("55.0 104.52", "55.0 109.47"),
+    }
+    for name, text in texts.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def test_water_models_of_a_force_field_are_listed_with_their_standing(registry):
+    models = water_models("charmm36", registry)
+    assert models[0].id == "tip3p" and models[0].status == "standard"
+    assert [m.status for m in models].count("standard") == 1
+    by_status = {status: {m.id for m in models if m.status == status} for status in STATUSES}
+    assert by_status["alternative"] == {"spc", "spce", "tip3p_pme_b", "tip3p_pme_f"}
+    assert by_status["unsupported"] == {"tip4p", "tip4p_2005", "tip4p_ew", "tip5p", "tip5p_ew"}
+    for model in models:
+        assert model.note and (model.source.citation or model.source.doi)
+        if model.status == "unsupported":
+            assert model.solvent is None
+        else:  # the solvent definition names a residue of this force field
+            assert "charmm36" in registry.residue(model.solvent).forcefields
+    (glycam,) = water_models("glycam06", registry)
+    assert glycam.id == "tip3p" and glycam.status == "standard" and glycam.solvent == "water"
+    assert "AmberTools" in glycam.directory  # its files are not in the GLYCAM release
+
+
+def test_selecting_a_water_model(tmp_path, registry):
+    directory = _release_directory(tmp_path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # the standard model gives no warning
+        standard = load_forcefield("charmm36", directory, registry=registry, verify=False)
+    assert standard.water_model == "tip3p" and "TIP3" in standard.residues
+    with pytest.warns(WaterModelWarning, match="not the water of CHARMM36.*TIP3P"):
+        spc = load_forcefield("charmm36", directory, water="spc", registry=registry, verify=False)
+    assert spc.water_model == "spc" and "SPC" in spc.residues and "TIP3" not in spc.residues
+    assert [f.name for f in spc.files][-1] == "toppar_water_ions_spc.str"
+    with pytest.raises(ForceFieldFileError, match="four sites"):
+        load_forcefield("charmm36", directory, water="tip4p", registry=registry, verify=False)
+    with pytest.raises(ForceFieldFileError, match=r"no water model 'opc'.*tip3p, spc"):
+        load_forcefield("charmm36", directory, water="opc", registry=registry, verify=False)
+    (tmp_path / "a").mkdir()
+    with pytest.raises(ForceFieldFileError, match="no water model 'spce'"):
+        load_forcefield("glycam06", _amber_files(tmp_path / "a"), water="spce",
+                        registry=registry, verify=False)  # fmt: skip
+    with pytest.raises(ForceFieldFileError, match=r"AmberTools.*POLYSACC_FF_GLYCAM06_WATER"):
+        load_forcefield("glycam06", _amber_files(tmp_path / "a"), water="tip3p",
+                        registry=registry, verify=False)  # fmt: skip
+
+    # the solvent must be the one of the model that was read
+    chain = build_chain([RES] * 2, LINK, registry)
+    wet = solvate(chain, solvent="water_spc", padding=6.0, registry=registry)
+    system, topology = assign(wet, spc, registry=registry)
+    assert topology.complete and "SPC" in topology.atom_residue_names
+    waters = find_waters(system, topology)
+    assert waters.oh == pytest.approx(1.0) and waters.hh == pytest.approx(1.633)
+    settles = write_gromacs(system, topology, tmp_path / "out")["top"].read_text()
+    row = settles.split("[ settles ]")[1].splitlines()[2].split()
+    assert float(row[2]) == pytest.approx(0.1) and float(row[3]) == pytest.approx(0.1633, abs=1e-5)
+    with pytest.raises(IncompleteTopologyError, match="read with water model spc"):
+        assign(solvate(chain, padding=6.0, registry=registry), spc, registry=registry)
+
+
+@pytest.mark.parametrize("water", ["spc", "spce", "tip3p_pme_b", "tip3p_pme_f"])
+def test_real_charmm36_alternative_water_models(tmp_path, registry, water):
+    """Every usable water file of the release is the recorded one and gives a
+    complete, neutral topology for a chain in that water."""
+    directory = forcefield_directory("charmm36") or REAL["charmm36"]
+    if not directory.is_dir():
+        pytest.skip("the files of charmm36 are not available")
+    with pytest.warns(WaterModelWarning):
+        forcefield = load_forcefield("charmm36", directory, water=water, registry=registry)
+    model = next(m for m in water_models("charmm36", registry) if m.id == water)
+    chain = build_chain([RES] * 2, LINK, registry)
+    wet = solvate(chain, solvent=model.solvent, padding=6.0, registry=registry)
+    system, topology = assign(wet, forcefield, registry=registry)
+    assert topology.complete and float(topology.charges.sum()) == pytest.approx(0.0, abs=1e-6)
+    waters = find_waters(system, topology)
+    assert len(waters) == wet.provenance["solvent"]["molecules"]
+    template = registry.residue(model.solvent).template.coordinates
+    assert waters.oh == pytest.approx(np.linalg.norm(template["H1"]), abs=1e-4)
+    assert waters.hh == pytest.approx(
+        np.linalg.norm(np.subtract(template["H1"], template["H2"])), abs=2e-3
+    )
+    for write in (write_gromacs, write_charmm, write_lammps):
+        write(system, topology, tmp_path / write.__name__)
+
+
+# ------------------------------------------- AMBER family: water and ions
+def _lib(
+    units: dict[str, tuple[str, list[tuple[str, str, int, float]], list[tuple[int, int]]]],
+) -> str:
+    """A library file with the tables that are read: unit -> (residue name,
+    atoms as (name, type, atomic number, charge), bonds by atom number)."""
+    lines = ["!!index array str"] + [f' "{name}"' for name in units]
+    for name, (residue, atoms, bonds) in units.items():
+        lines.append(
+            f"!entry.{name}.unit.atoms table  str name  str type  int typex  int resx  "
+            "int flags  int seq  int elmnt  dbl chg"
+        )
+        lines += [
+            f' "{a}" "{t}" 0 1 131072 {i} {z} {q:.6f}' for i, (a, t, z, q) in enumerate(atoms, 1)
+        ]
+        if bonds:
+            lines.append(
+                f"!entry.{name}.unit.connectivity table  int atom1x  int atom2x  int flags"
+            )
+            lines += [f" {i} {j} 1" for i, j in bonds]
+        lines.append(f"!entry.{name}.unit.name single str")
+        lines.append(f' "{name}"')
+        lines.append(
+            f"!entry.{name}.unit.residues table  str name  int seq  int childseq  "
+            "int startatomx  str restype  int imagingx"
+        )
+        count = 2 if name.endswith("BOX") else 1
+        lines += [f' "{residue}" {i} 4 1 "w" 1' for i in range(1, count + 1)]
+    return "\n".join(lines) + "\n"
+
+
+WATER_ATOMS = [("O", "OW", 8, -0.8), ("H1", "HW", 1, 0.4), ("H2", "HW", 1, 0.4)]
+
+
+def _amber_water_directory(tmp_path) -> Path:
+    """Made-up files under the names of the AmberTools water and ion files."""
+    ions = {
+        "Na+": ("Na+", [("Na+", "Na+", 11, 1.0)], []),
+        "Ce": ("Ce", [("Ce", "Na+", 11, 4.0)], []),
+        "CE": ("CE", [("CE", "Na+", 11, 3.0)], []),
+    }
+    solvents = {
+        "TP3": ("WAT", WATER_ATOMS, [(2, 1), (2, 3), (3, 1)]),
+        "TIP3PBOX": ("WAT", WATER_ATOMS * 2, []),  # more than one residue: not read
+    }
+    water = (
+        "invented water\nMASS\nOW 16.0\nHW 1.008\n\nBOND\nOW-HW  500.0  0.9572\n"
+        "HW-HW  500.0  1.5136\n\nANGLE\nHW-OW-HW  100.0  104.52\n\n"
+        "NONBON\n  OW  1.77  0.15\n  HW  0.0  0.0\n\n"
+    )
+    ion = "invented ions\nMASS\nNa+ 22.99\n\nNONBON\n  Na+  1.4  0.09\n\n"
+    empty = "nothing\nMASS\n\n"
+    texts = {
+        "lib/atomic_ions.lib": _lib(ions), "lib/solvents.lib": _lib(solvents),
+        "parm/frcmod.tip3p": water, "parm/frcmod.ions1lm_126_tip3p": empty,
+        "parm/frcmod.ionsjc_tip3p": ion, "parm/frcmod.ions234lm_126_tip3p": empty,
+    }  # fmt: skip
+    for name, text in texts.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+@pytest.fixture
+def amber_wet_case(tmp_path, registry):
+    """A sulfated chain, its sodium ion and water, made-up AMBER-format files."""
+    (tmp_path / "ff").mkdir()
+    forcefield = load_forcefield(
+        "glycam06", _amber_files(tmp_path / "ff"), registry=registry, verify=False,
+        water_directory=_amber_water_directory(tmp_path / "water"),
+    )  # fmt: skip
+    chain = build_chain([RES] * 3, LINK, registry)
+    step = Step("sulfate", Target(sites=((0, 2, "O6"),)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry, counterions=Counterions())
+    system = solvate(system, padding=7.0, seed=5, registry=registry)
+    return forcefield, *assign(system, forcefield, registry=registry)
+
+
+def test_library_files_give_water_and_ions(amber_wet_case):
+    forcefield, system, topology = amber_wet_case
+    assert forcefield.water_model == "tip3p"
+    assert [f.name for f in forcefield.files][3:5] == ["atomic_ions.lib", "solvents.lib"]
+    assert "TIP3PBOX" not in forcefield.residues  # units of several residues are left out
+    water = forcefield.residues["TP3"]
+    assert water.label == "WAT" and len(water.bonds) == 3
+    assert forcefield.residues["NA+"].atoms == {"Na+": ("Na+", 1.0)}
+    assert forcefield.types["Na+"].element == "Na" and forcefield.types["OW"].element == "O"
+    assert forcefield.residues["CE"].unsupported  # Ce and CE cannot be told apart
+
+    assert topology.complete and topology.net_charge == pytest.approx(0.0, abs=1e-6)
+    waters = find_waters(system, topology)
+    assert len(waters) == system.provenance["solvent"]["molecules"] > 0
+    names = set(topology.atom_residue_names.tolist())
+    assert {"WAT", "Na+"} <= names and "TP3" not in names
+    assert "Na+" in topology.atom_names.tolist()
+    # the hydrogen-hydrogen distance of the residue is kept apart from the bonds
+    assert len(topology.rigid_bonds) == len(waters) and len(topology.bonds) == system.n_bonds
+    assert {p.b0 for p in topology.rigid_bond_parameters} == {1.5136}
+    assert waters.oh == pytest.approx(0.9572) and waters.hh == pytest.approx(1.5136)
+
+
+def _water_form_difference(system, topology) -> float:
+    """Energy of water as LEaP writes it (three bonds, no angle) minus its
+    energy with two bonds and an angle, in kcal/mol."""
+    xyz = system.xyz
+    with_bond = sum(
+        p.k * (np.linalg.norm(xyz[i] - xyz[j]) - p.b0) ** 2
+        for (i, j), p in zip(topology.rigid_bonds.tolist(), topology.rigid_bond_parameters)
+    )
+    ends = {(min(i, j), max(i, j)) for i, j in topology.rigid_bonds.tolist()}
+    with_angle = 0.0
+    for (i, j, k), index in zip(topology.angles.tolist(), topology.angle_index.tolist()):
+        if (min(i, k), max(i, k)) in ends:
+            first, second = xyz[i] - xyz[j], xyz[k] - xyz[j]
+            cosine = first @ second / np.linalg.norm(first) / np.linalg.norm(second)
+            p = topology.angle_parameters[index][1]
+            with_angle += p.k * (np.arccos(cosine) - np.radians(p.theta0)) ** 2
+    return float(with_bond - with_angle)
+
+
+def test_amber_files_hold_water_the_way_leap_writes_it(amber_wet_case, tmp_path):
+    _, system, topology = amber_wet_case
+    files = write_amber(system, topology, tmp_path / "out")
+    arranged, moved = arrange_residues(with_reduced_box(system), topology)
+    waters = len(find_waters(arranged, moved))
+    top = _prmtop(files["prmtop"].read_text())
+    pointers = [int(v) for v in top["POINTERS"]]
+    nbonh, nbona, ntheth, ntheta = pointers[2:6]
+    assert nbonh + nbona == system.n_bonds + waters  # with the H-H bond of each water
+    assert ntheth + ntheta == len(topology.angles) - waters  # and without its angle
+    assert top["RESIDUE_LABEL"][-1] == "WAT" and "Na+" in top["RESIDUE_LABEL"]
+    assert top["ATOM_NAME"][-3:] == ["O", "H1", "H2"]
+    solute_residues, molecules, first_solvent = (int(v) for v in top["SOLVENT_POINTERS"])
+    assert solute_residues == pointers[11] - waters and first_solvent == molecules - waters + 1
+    assert {"nvt", "npt"} <= set(files)
+    # every water atom excludes the other two
+    counts = [int(v) for v in top["NUMBER_EXCLUDED_ATOMS"]]
+    assert counts[-3:] == [2, 1, 1] and top["EXCLUDED_ATOMS_LIST"][-1] == "0"
+
+
+def test_openmm_reads_amber_files_with_water(amber_wet_case, tmp_path):
+    pytest.importorskip("openmm")
+    import openmm
+    from openmm import app, unit
+
+    _, system, topology = amber_wet_case
+    files = write_amber(system, topology, tmp_path / "out")
+    arranged, moved = arrange_residues(with_reduced_box(system), topology)
+    prmtop = app.AmberPrmtopFile(str(files["prmtop"]))
+    flexible = prmtop.createSystem(
+        nonbondedMethod=app.PME, nonbondedCutoff=0.6, constraints=None, rigidWater=False
+    )
+    _, bonded, _ = _periodic_openmm(flexible, arranged)
+    expected = single_point_energy(arranged, moved)["total"]
+    expected += _water_form_difference(arranged, moved)
+    assert bonded == pytest.approx(expected, abs=1e-3)
+    rigid = prmtop.createSystem(
+        nonbondedMethod=app.PME, nonbondedCutoff=0.6, constraints=app.HBonds, rigidWater=True
+    )
+    assert rigid.getNumConstraints() >= 3 * len(find_waters(arranged, moved))
+    start, _, context = _periodic_openmm(rigid, arranged)
+    openmm.LocalEnergyMinimizer.minimize(context, 10.0, 100)
+    end = context.getState(getEnergy=True).getPotentialEnergy()
+    assert end.value_in_unit(unit.kilocalorie_per_mole) < start - 50.0
+
+
+@pytest.mark.parametrize("ion", ["sodium", "potassium", "calcium"])
+def test_real_glycam06_chain_in_water(tmp_path, registry, ion):
+    """Reference system "single chain in water" with GLYCAM06, TIP3P and the
+    ions of AmberTools: complete, neutral, and the same bonded energy from the
+    AMBER and the GROMACS files."""
+    pytest.importorskip("openmm")
+    from openmm import app, unit
+
+    directory = forcefield_directory("glycam06") or REAL["glycam06"]
+    water = water_files_directory("glycam06") or AMBERTOOLS
+    if not directory.is_dir() or not (water / "lib/solvents.lib").is_file():
+        pytest.skip("the files of glycam06 and of AmberTools are not available")
+    forcefield = load_forcefield("glycam06", directory, water_directory=water, registry=registry)
+    chain = build_chain([RES] * 4, LINK, registry)
+    steps = [Step("sulfate", Target(sites=((0, n, "O6"),))) for n in (2, 3)]
+    system, _ = functionalize(chain, steps, seed=1, registry=registry, counterions=Counterions(ion))
+    system = solvate(system, padding=9.0, seed=3, registry=registry)
+    system, topology = assign(system, forcefield, registry=registry)
+    assert topology.complete and topology.net_charge == pytest.approx(0.0, abs=1e-6)
+    arranged, moved = arrange_residues(with_reduced_box(system), topology)
+    reference = single_point_energy(arranged, moved)["total"]
+
+    prmtop = app.AmberPrmtopFile(str(write_amber(system, topology, tmp_path / "amber")["prmtop"]))
+    from_amber = prmtop.createSystem(
+        nonbondedMethod=app.PME, nonbondedCutoff=0.9, constraints=None, rigidWater=False
+    )
+    _, bonded, _ = _periodic_openmm(from_amber, arranged)
+    expected = reference + _water_form_difference(arranged, moved)
+    assert bonded == pytest.approx(expected, abs=0.01)
+
+    vectors = [row * unit.nanometer for row in (arranged.box.matrix / 10.0).tolist()]
+    top = app.GromacsTopFile(
+        str(write_gromacs(system, topology, tmp_path / "gromacs")["top"]),
+        periodicBoxVectors=vectors, defines={"FLEXIBLE": "1"},
+    )  # fmt: skip
+    from_gromacs = top.createSystem(
+        nonbondedMethod=app.PME, nonbondedCutoff=0.9, constraints=None, rigidWater=False
+    )
+    _, bonded, _ = _periodic_openmm(from_gromacs, arranged)
+    assert bonded == pytest.approx(reference, abs=0.01)
+    write_lammps(system, topology, tmp_path / "lammps")
 
 
 # ------------------------------------------------------------ golden files

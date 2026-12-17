@@ -130,6 +130,11 @@ class Topology:
     formal_charge: int
     missing: list[MissingTerm] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    # distances that the force-field residue lists as bonds but that are not
+    # bonds of the structure: the H-H "bond" of rigid water. Engines use them
+    # to hold the molecule rigid; they are not among ``bonds``.
+    rigid_bonds: IntArray = field(default_factory=lambda: np.zeros((0, 2), dtype=np.int64))
+    rigid_bond_parameters: list[BondParameter] = field(default_factory=list)
     atom_labels: list[str] = field(default_factory=list, repr=False)
 
     @property
@@ -188,6 +193,7 @@ class Topology:
             atom_names=self.atom_names[order],
             atom_residue_names=self.atom_residue_names[order],
             bonds=moved(self.bonds),
+            rigid_bonds=moved(self.rigid_bonds),
             angles=moved(self.angles),
             dihedrals=moved(self.dihedrals),
             impropers=moved(self.impropers),
