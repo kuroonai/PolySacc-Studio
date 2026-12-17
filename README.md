@@ -18,8 +18,9 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
   surface or bulk, chain end, or an exact site list; to a target degree of
   substitution; random, uniform or blockwise; with counterions and a report
 
-- force-field assignment with CHARMM36 carbohydrates: atom types, charges and
-  all bonded and non-bonded parameters, with a report of anything missing
+- force-field assignment with CHARMM36 carbohydrates and GLYCAM06j-1: atom
+  types, charges and all bonded and non-bonded parameters, with a report of
+  anything missing
   (see `docs/FORCEFIELDS.md`; the force-field files are downloaded separately)
 
 Not yet available: topology files for the MD engines (Phase 5), the
@@ -123,7 +124,7 @@ src/polysacc/
               (YAML, each with its source)
   build/      chain and crystal builders
   chem/       functionalization: site selection, group placement, counterions
-  ff/         force fields: CHARMM file reader, type and parameter assignment
+  ff/         force fields: CHARMM and AMBER file readers, type and parameter assignment
   io/         PDB, mmCIF, GRO, XYZ
   validate/   checks on built structures
 tests/        test suite

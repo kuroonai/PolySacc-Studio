@@ -1,0 +1,28 @@
+# The GLYCAM06 carbohydrate force field, version 06j-1.
+# The files are not part of PolySacc. Download leaprc_GLYCAM_06j-1_2014-03-14.zip
+# from the GLYCAM page below (the same files ship with AmberTools), unpack it,
+# and give the directory to polysacc.ff.load_forcefield. Each file is checked
+# against its checksum here.
+kind: forcefield
+id: glycam06
+name: GLYCAM06j-1
+family: amber
+release: "06j-1 (2014-03-14)"
+source:
+  url: "https://glycam.org/docs/forcefield/all-parameters/"
+  citation: "GLYCAM_06j-1, leaprc_GLYCAM_06j-1_2014-03-14.zip
+    (SHA-1 70fe87100800c09dcc43bab7e08f32008a6bc60e), Woods group, CCRC"
+  note: "Header 'Copyright CCRC 2011', no license text; freely downloadable. Not bundled."
+files:
+  - {path: "GLYCAM_06j.dat", sha1: "8665d5351912b5547ce3ccaa406522f03bbe8de3"}
+  - {path: "GLYCAM_06j-1.prep", sha1: "8228829f81f3a3ff3d08ecab269b3039faa7e676"}
+  - {path: "leaprc.GLYCAM_06j-1", sha1: "a0adbe9752de8c1fa7698b0941b63ca7c8fa9a28"}
+citations:
+  - citation: "Kirschner, Yongye, Tschampel, Gonzalez-Outeirino, Daniels, Foley, Woods,
+      GLYCAM06: a generalizable biomolecular force field. Carbohydrates,
+      J. Comput. Chem. 2008, 29, 622-655"
+    doi: "10.1002/jcc.20820"
+note: "The parameter file asks for 1-4 scaling divisors SCEE = SCNB = 1.0 on its own
+  dihedrals (note 3 at the end of GLYCAM_06j.dat); they are read per dihedral. Ion
+  parameters are not in this release: the leaprc takes them from atomic_ions.lib and
+  frcmod.ionsjc_tip3p of AmberTools, and they depend on the water model."

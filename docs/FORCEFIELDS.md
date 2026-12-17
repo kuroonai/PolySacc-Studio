@@ -5,8 +5,9 @@ built structure, and refuses to hand over a topology that has gaps. This page
 explains how to give it the force-field files, how to read its report, and how
 to add parameters of your own.
 
-Supported so far: **CHARMM36 carbohydrates** (release `toppar_c36_feb26`).
-GLYCAM06 is planned next.
+Supported: **CHARMM36 carbohydrates** (id `charmm36`, release
+`toppar_c36_feb26`) and **GLYCAM06j-1** (id `glycam06`). The examples use
+CHARMM36; GLYCAM06 works the same way, and section 6 lists what differs.
 
 ## 1. Get the force-field files
 
@@ -114,6 +115,45 @@ parameters within one force-field family.
 | Na⁺, K⁺, Ca²⁺, Cl⁻ (`SOD`, `POT`, `CAL`, `CLA`) | yes |
 | Any of the groups at O1 or O4 (chain ends) | no patch; refused |
 
+The same structures are covered by GLYCAM06, except the ions (section 6).
+
 The residues at the two ends of a finite chain each carry a small charge
 (+0.18 and −0.18) that cancels over the chain. This follows from how the
 CHARMM36 linkage patch assigns charges; the chain as a whole is neutral.
+
+## 6. GLYCAM06
+
+Download `leaprc_GLYCAM_06j-1_2014-03-14.zip` from
+<https://glycam.org/docs/forcefield/all-parameters/> and unpack it (the same
+files ship with AmberTools). PolySacc reads `GLYCAM_06j.dat`,
+`GLYCAM_06j-1.prep` and `leaprc.GLYCAM_06j-1`. Pass the directory to
+`load_forcefield("glycam06", ...)` or set `POLYSACC_FF_GLYCAM06`.
+
+How GLYCAM06 differs from CHARMM36:
+
+- **Residue names carry the substitution pattern.** A glucose that is linked
+  at O4 is `4GB`; linked at O4 and substituted at O6 it is `UGB`; unlinked it
+  is `0GB`. PolySacc picks the residue of the family (`?GB`) whose atoms are
+  exactly the atoms present. If the release has no residue for a pattern, the
+  structure is refused.
+- **The reducing-end hydroxyl group is its own residue**, `ROH`.
+- **Added groups are residues of their own** (`SO3`, `MEX`, `ACX`), joined to
+  the sugar by a bond. GLYCAM prescribes a small charge correction on the
+  sugar for each: +0.031 on the linking oxygen for sulfate, -0.039 on the
+  carbon for methyl, +0.008 on the carbon for acetyl. The values are those of
+  the GLYCAM page "Adding chemical derivatives to GLYCAM residues"; they are
+  recorded, with that source, in the modification files.
+- **Carboxylate at C6 is the uronate residue** (`?ZB`).
+- **Impropers** follow the AMBER program LEaP: every atom with three bonds
+  gets one if the parameter file has an entry for its atom types.
+- **1-4 scaling** is read per dihedral (`SCEE=1.0 SCNB=1.0` in the parameter
+  file) and kept in the topology for the exporters.
+- **No ions.** This release contains none; AMBER takes them from
+  `atomic_ions.lib` and a `frcmod.ions*` file chosen to match the water model.
+  A structure with counterions is therefore refused for now.
+
+Your own parameters go in a `frcmod` file and, for new residues, a `prep`
+file, passed as `extra_files`. In the modification file use
+`{group: NAME, atoms: {...}, adjust: {atom: oxygen, charge: ..., source: "..."}}`
+for a group that is a residue of its own, or `{residue: XX}` when the
+modification turns the sugar into another residue family.

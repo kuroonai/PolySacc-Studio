@@ -10,6 +10,7 @@ not part of the repository; see README).
 
 from __future__ import annotations
 
+from itertools import combinations_with_replacement
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ from polysacc.ff import (
     assign,
     forcefield_directory,
     load_forcefield,
+    read_amber_file,
     read_charmm_file,
 )
 
@@ -534,3 +536,349 @@ def test_charmm36_refuses_groups_it_has_no_parameters_for(charmm36, registry, si
     assert f"modification sulfate at site {site} has no parameters in force field charmm36" in text
     assert "sites with parameters: O2, O3, O6" in text
     assert f"no atom type for S{site[1]}" in text
+
+
+# ------------------------------------------------- AMBER family, synthetic
+# A made-up force field in the AMBER file formats with the GLYCAM naming
+# scheme. Every number is invented; it only exercises the reader and the
+# assignment.
+AMBER_TYPES = {"Cg": 12.01, "H1": 1.008, "Oh": 16.0, "Ho": 1.008, "Os": 16.0, "S": 32.06,
+               "O2": 16.0, "C": 12.01}  # fmt: skip
+
+
+def _prep_residue(name: str, atoms: list[tuple[str, str, str | None, float]]) -> str:
+    """One prep residue from (name, type, name of the atom it is bonded to, charge)."""
+    lines = [f"invented residue {name}", "", f"{name}  INT 0", "CORRECT OMIT DU BEG", " 0.0000"]
+    lines += [f" {i} DUMM DU  M  0 0 0  0.000   0.000    0.00     0.0000" for i in (1, 2, 3)]
+    number = {atom[0]: i for i, atom in enumerate(atoms, start=4)}
+    for atom, kind, parent, charge in atoms:
+        bonded = number[parent] if parent else 3
+        lines.append(
+            f"{number[atom]:2d} {atom:<4s} {kind:<2s}  M {bonded:2d}  2  1  1.500 110.000  "
+            f"60.00 {charge:10.4f}"
+        )
+    return "\n".join([*lines, "", "LOOP", "C2 C1" if "C2" in number else "", "", "DONE"])
+
+
+def _sugar(first: str, linked: tuple[str, ...], uronate: bool = False) -> str:
+    """A glucose-like residue whose hydroxyl oxygens in ``linked`` carry no hydrogen."""
+    atoms: list[tuple[str, str, str | None, float]] = [
+        ("C1", "Cg", None, 0.384), ("H1", "H1", "C1", 0.0), ("O5", "Os", "C1", -0.471),
+        ("C5", "Cg", "O5", 0.225), ("H5", "H1", "C5", 0.0),
+    ]  # fmt: skip
+    if uronate:
+        atoms += [("C6", "C", "C5", 0.9), ("O6A", "O2", "C6", -0.8), ("O6B", "O2", "C6", -0.8)]
+    else:
+        atoms += [("C6", "Cg", "C5", 0.3), ("H61", "H1", "C6", 0.0), ("H62", "H1", "C6", 0.0)]
+    atoms += [("C4", "Cg", "C5", 0.3), ("H4", "H1", "C4", 0.0), ("C3", "Cg", "C4", 0.3),
+              ("H3", "H1", "C3", 0.0), ("C2", "Cg", "C3", 0.3), ("H2", "H1", "C2", 0.0)]  # fmt: skip  # noqa: E501
+    for position in "2346" if not uronate else "234":
+        oxygen = f"O{position}"
+        if oxygen in linked:
+            atoms.append((oxygen, "Os", f"C{position}", -0.494))
+        else:
+            atoms.append((oxygen, "Oh", f"C{position}", -0.7))
+            atoms.append((f"H{position}O", "Ho", oxygen, 0.4))
+    total = sum(a[3] for a in atoms)
+    wanted = (-0.806 if uronate else 0.194) - 0.194 * len(linked)
+    atoms[3] = ("C5", "Cg", "O5", 0.225 + wanted - total)  # make the residue charge exact
+    return _prep_residue(first + ("ZB" if uronate else "GB"), atoms)
+
+
+def _amber_files(tmp_path: Path, leave_out: tuple[str, str] | None = None) -> Path:
+    residues = [
+        _sugar("0", ()), _sugar("4", ("O4",)), _sugar("6", ("O6",)), _sugar("U", ("O4", "O6")),
+        _sugar("0", (), True), _sugar("4", ("O4",), True),
+        _prep_residue("ROH", [("HO1", "Ho", None, 0.445), ("O1", "Oh", "HO1", -0.639)]),
+        _prep_residue("SO3", [("S1", "S", None, 1.245), ("O1", "O2", "S1", -0.694),
+                              ("O2", "O2", "S1", -0.694), ("O3", "O2", "S1", -0.694)]),
+    ]  # fmt: skip
+    (tmp_path / "GLYCAM_06j-1.prep").write_text(
+        "    0    0    2\n\n" + "\n".join(residues) + "\nSTOP\n", encoding="utf-8"
+    )
+    names = sorted(AMBER_TYPES)
+    lines = ["invented parameters, not for simulation"]
+    lines += [f"{t:<2s} {AMBER_TYPES[t]:6.3f}   comment" for t in names] + ["", "Oh  Os"]
+    lines += [
+        f"{a:<2s}-{b:<2s}  300.0    1.500" for a, b in combinations_with_replacement(names, 2)
+    ]
+    lines.append("")
+    lines += [
+        f"{a:<2s}-{b:<2s}-{c:<2s}   60.0     109.5"
+        for b in names
+        for a, c in combinations_with_replacement(names, 2)
+    ]
+    lines.append("")
+    lines += [
+        f"X -{b:<2s}-{c:<2s}-X    9    1.80          0.0             3."
+        for b, c in combinations_with_replacement(names, 2)
+        if leave_out is None or {b, c} != set(leave_out)
+    ]
+    lines += [
+        "Os-Cg-Cg-Oh   1   -1.10          0.0            -1.         SCEE=1.0 SCNB=1.0 note",
+        "              1    0.25          0.0            -2.         SCEE=1.0 SCNB=1.0",
+        "              2    0.50        180.0             3.         SCEE=1.0 SCNB=1.0",
+        "",
+        "Cg-O2-C -O2         10.5         180.          2.           invented",
+        "",
+        "  HW  OW  0000.     0000.                                4.  flag for fast water",
+        "",
+        "Oh  Os",
+        "",
+        "MOD4      RE",
+    ]
+    lines += [f"  {t:<2s}          1.7000  0.1500" for t in names if t != "Os"]
+    lines += ["", "END", "", "Notes: free text after the end"]
+    (tmp_path / "GLYCAM_06j.dat").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    table = "\n".join(
+        f'        {{ "{t}"  "{"".join(c for c in t if c.isupper())}" "sp3" }}' for t in names
+    )
+    (tmp_path / "leaprc.GLYCAM_06j-1").write_text(
+        f"# invented\naddAtomTypes {{\n{table}\n}}\nglycam_06 = loadamberparams GLYCAM_06j.dat\n",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+@pytest.fixture
+def amber(tmp_path, registry) -> ForceField:
+    return load_forcefield("glycam06", _amber_files(tmp_path), registry=registry, verify=False)
+
+
+def test_amber_reader(amber):
+    assert amber.family == "amber" and len(amber.files) == 3
+    assert set(amber.residues) == {"0GB", "4GB", "6GB", "UGB", "0ZB", "4ZB", "ROH", "SO3"}
+    residue = amber.residues["4GB"]
+    assert residue.atoms["O4"] == ("Os", -0.494) and "H4O" not in residue.atoms
+    assert residue.declared_charge == pytest.approx(0.0)
+    assert ("C1", "O5") in residue.bonds and ("C2", "C1") in residue.bonds  # tree and LOOP
+    assert len(residue.bonds) == len(residue.atoms)  # one ring
+    assert amber.types["Cg"].mass == 12.01 and amber.types["Cg"].element == "C"
+    assert amber.types["Ho"].element == "H" and amber.types["S"].element == "S"
+    assert amber.bond("Os", "Cg") == amber.bond("Cg", "Os") is not None
+    assert amber.angle("Oh", "Cg", "Cg") is not None
+    generic = amber.dihedral("H1", "Cg", "Cg", "H1")
+    assert [(t.k, t.n, t.scee) for t in generic] == [(pytest.approx(0.2), 3, None)]  # 1.8 / 9
+    specific = amber.dihedral("Oh", "Cg", "Cg", "Os")
+    assert [(t.k, t.n, t.delta) for t in specific] == [
+        (-1.1, 1, 0.0),
+        (0.25, 2, 0.0),
+        (0.25, 3, 180.0),
+    ]
+    assert all(t.scee == 1.0 and t.scnb == 1.0 for t in specific)
+    # well depth stored negative; Os takes the values of the equivalent type Oh
+    assert amber.nonbonded["Cg"].epsilon == -0.15 and amber.nonbonded["Cg"].rmin_half == 1.7
+    assert amber.nonbonded["Os"] == amber.nonbonded["Oh"]
+    key, parameter = amber.central_improper("C", ("O2", "Cg", "O2"))
+    assert key == ("Cg", "O2", "C", "O2") and (parameter.k, parameter.n) == (10.5, 2)
+    assert amber.central_improper("Cg", ("Cg", "H1", "Os")) is None
+
+
+def test_amber_reader_reports_the_line(tmp_path):
+    forcefield = ForceField("x", "amber")
+    bad = tmp_path / "bad.prep"
+    bad.write_text("\n\nt\n\nABC INT 0\nCORRECT\n 0.0\n 4 C1 Cg M x\n\nDONE\nSTOP\n")
+    with pytest.raises(ForceFieldFileError, match=r"bad.prep, line 8: cannot read atom line"):
+        read_amber_file(forcefield, bad)
+    with pytest.raises(ForceFieldFileError, match="unknown file type"):
+        read_amber_file(forcefield, bad.rename(tmp_path / "bad.xyz"))
+
+
+def test_amber_chain_is_built_from_complete_residues(amber, registry):
+    chain = build_chain([RES] * 4, LINK, registry)
+    typed, topology = assign(chain, amber, registry=registry)
+    assert topology.complete and topology.net_charge == pytest.approx(0.0, abs=1e-9)
+    # the residue name follows from which hydroxyl groups are substituted
+    assert topology.residue_names.tolist() == ["0GB", "4GB", "4GB", "4GB"]
+    assert np.round(topology.residue_charges, 6).tolist() == [0.194, 0.0, 0.0, -0.194]
+    reducing_end = topology.atom_residue_names == "ROH"
+    assert typed.names[reducing_end].tolist() == ["O1", "HO1"]
+    hydroxyl = np.nonzero(typed.names == "HO2")[0][0]
+    assert topology.atom_names[hydroxyl] == "H2O" and typed.types[hydroxyl] == "Ho"
+    assert len(topology.impropers) == 0 and not topology.patches
+
+
+def test_amber_periodic_crystal(amber, registry):
+    crystal = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 2, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    _typed, topology = assign(crystal, amber, registry=registry)
+    assert topology.complete and set(topology.residue_names.tolist()) == {"4GB"}
+    assert np.allclose(topology.residue_charges, 0.0)
+
+
+def test_amber_group_is_a_residue_with_a_charge_adjustment(amber, registry):
+    chain = build_chain([RES] * 3, LINK, registry)
+    step = Step("sulfate", Target(fraction=1.0), Scope(positions=("O6",)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry)
+    typed, topology = assign(system, amber, registry=registry)
+    assert topology.complete, topology.report()
+    assert topology.residue_names.tolist() == ["6GB", "UGB", "UGB"]
+    assert topology.net_charge == pytest.approx(-3.0, abs=1e-9)
+    sulfur = np.nonzero(typed.names == "S6")[0]
+    assert topology.atom_names[sulfur].tolist() == ["S1"] * 3
+    assert topology.atom_residue_names[sulfur].tolist() == ["SO3"] * 3
+    adjust = registry.modification("sulfate").forcefields["glycam06"]["O6"].adjust
+    oxygen = np.nonzero(typed.names == "O6")[0]
+    assert typed.charges[oxygen] == pytest.approx(
+        amber.residues["UGB"].atoms["O6"][1] + adjust.charge
+    )
+    assert topology.patches == [("SO3 at O6", (r,)) for r in range(3)]
+
+
+def test_amber_modification_can_change_the_residue(amber, registry):
+    chain = build_chain([RES] * 3, LINK, registry)
+    step = Step("carboxylate", Target(fraction=1.0))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry)
+    typed, topology = assign(system, amber, registry=registry)
+    assert topology.complete, topology.report()
+    assert topology.residue_names.tolist() == ["0ZB", "4ZB", "4ZB"]
+    assert topology.net_charge == pytest.approx(-3.0, abs=1e-9)
+    # every carboxylate carbon has three bonds and a matching improper entry
+    assert len(topology.impropers) == 3
+    assert [key for key, _ in topology.improper_parameters] == [("Cg", "O2", "C", "O2")]
+    for quad in topology.impropers.tolist():
+        assert typed.names[quad[2]] == "C6"
+        assert sorted(typed.names[[quad[0], quad[1], quad[3]]].tolist()) == ["C5", "O61", "O62"]
+
+
+def test_amber_substitution_pattern_without_a_residue_is_refused(amber, registry):
+    chain = build_chain([RES] * 3, LINK, registry)
+    step = Step("sulfate", Target(fraction=1.0), Scope(positions=("O2",)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry)
+    with pytest.raises(IncompleteTopologyError) as caught:
+        assign(system, amber, registry=registry)
+    text = str(caught.value)
+    assert "0 of the 4 residues named ?GB" in text
+    assert "this substitution pattern has no parameters" in text
+    # acetyl has no residue ACX in the synthetic files
+    step = Step("acetyl", Target(fraction=1.0), Scope(positions=("O6",)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry)
+    with pytest.raises(IncompleteTopologyError, match=r"residue ACX .* is not in the files"):
+        assign(system, amber, registry=registry)
+
+
+def test_amber_frcmod_adds_user_parameters(tmp_path, registry):
+    directory = _amber_files(tmp_path, leave_out=("Os", "S"))
+    chain = build_chain([RES] * 2, LINK, registry)
+    step = Step("sulfate", Target(fraction=1.0), Scope(positions=("O6",)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry)
+    plain = load_forcefield("glycam06", directory, registry=registry, verify=False)
+    _typed, topology = assign(system, plain, registry=registry, allow_incomplete=True)
+    assert [(m.kind, m.types) for m in topology.missing] == [("dihedral", ("Cg", "Os", "S", "O2"))]
+    assert len(topology.missing[0].atoms) == 6 and "S6" in topology.report()
+    frcmod = tmp_path / "user.frcmod"
+    frcmod.write_text(
+        "user parameters, invented\nMASS\n\nBOND\n\nDIHE\n"
+        "Cg-Os-S -O2   1    0.18          0.0             3.\n\nNONBON\n\n",
+        encoding="utf-8",
+    )
+    extended = load_forcefield(
+        "glycam06", directory, registry=registry, verify=False, extra_files=[frcmod]
+    )
+    _typed, topology = assign(system, extended, registry=registry)
+    assert topology.complete and "USER-SUPPLIED parameter files: user.frcmod" in topology.report()
+
+
+def test_amber_has_no_ions_in_this_release(amber, registry):
+    chain = build_chain([RES] * 2, LINK, registry)
+    step = Step("sulfate", Target(fraction=1.0), Scope(positions=("O6",)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry, counterions=Counterions())
+    with pytest.raises(IncompleteTopologyError, match="sodium has no entry for force field"):
+        assign(system, amber, registry=registry)
+
+
+# ---------------------------------------------------- GLYCAM06, real files
+@pytest.fixture(scope="module")
+def glycam06(registry) -> ForceField:
+    directory = forcefield_directory("glycam06") or (
+        REPO / "reference/forcefields/glycam06/leaprc_GLYCAM_06j-1_2014-03-14"
+    )
+    if not directory.is_dir():
+        pytest.skip("GLYCAM06 files are not available (set POLYSACC_FF_GLYCAM06)")
+    return load_forcefield("glycam06", directory, registry=registry)
+
+
+@pytest.mark.parametrize(
+    "crystal", ["cellulose_Ibeta", "cellulose_Ialpha", "cellulose_II", "cellulose_III_I"]
+)
+def test_glycam06_cellulose(glycam06, registry, crystal):
+    """Coverage table: cellulose = 4GB, 0GB, ROH."""
+    bulk = build_crystal(
+        crystal, Supercell(2, 2, (True, True)), repeats=2, periodic_chain=True, registry=registry
+    )
+    _typed, topology = assign(bulk, glycam06, registry=registry)
+    assert topology.complete and set(topology.residue_names.tolist()) == {"4GB"}
+    assert np.allclose(topology.residue_charges, 0.0)
+    finite = build_crystal(crystal, Supercell(2, 2), dp=5, registry=registry)
+    typed, topology = assign(finite, glycam06, registry=registry)
+    assert topology.complete and np.allclose(topology.molecule_charges, 0.0)
+    assert set(topology.atom_residue_names.tolist()) == {"0GB", "4GB", "ROH"}
+    for name, residue, expected in (
+        ("O4", "4GB", "O4"),
+        ("HO4", "0GB", "H4O"),
+        ("O1", "ROH", "O1"),
+    ):
+        atom = np.nonzero((typed.names == name) & (topology.atom_residue_names == residue))[0][0]
+        assert (str(typed.types[atom]), float(typed.charges[atom])) == (
+            glycam06.residues[residue].atoms[expected]
+        )
+    # every dihedral of the carbohydrate asks for unscaled 1-4 interactions
+    assert all(
+        term.scee == 1.0 and term.scnb == 1.0
+        for _, terms in topology.dihedral_parameters
+        for term in terms
+    )
+
+
+@pytest.mark.parametrize(
+    "modification, sites, impropers",
+    [
+        ("sulfate", ("O2", "O3", "O6"), 0),
+        ("acetyl", ("O2", "O3", "O6"), 4),
+        ("methyl", ("O2", "O3", "O6"), 0),
+        ("carboxylate", ("O6",), 4),
+    ],
+)
+def test_glycam06_functional_groups(glycam06, registry, modification, sites, impropers):
+    """Coverage table: every group at every site listed as supported."""
+    chain = build_chain([RES] * 4, LINK, registry)
+    charged = registry.modification(modification).net_charge
+    for site in sites:
+        step = Step(modification, Target(fraction=1.0), Scope(positions=(site,)))
+        system, _report = functionalize(chain, [step], seed=1, registry=registry)
+        _typed, topology = assign(system, glycam06, registry=registry)
+        assert topology.complete, topology.report()
+        assert topology.net_charge == pytest.approx(4 * charged, abs=1e-9)
+        assert len(topology.impropers) == impropers
+
+
+def test_glycam06_mixed_groups_on_a_crystal(glycam06, registry):
+    crystal = build_crystal("cellulose_Ibeta", HEXAGON, dp=8, registry=registry)
+    surface = Scope(positions=("O2", "O3", "O6"), location="surface")
+    steps = [
+        Step("carboxylate", Target(ds=0.1), Scope(location="surface")),
+        Step("sulfate", Target(ds=0.1), surface),
+        Step("acetyl", Target(ds=0.1), surface),
+        Step("methyl", Target(ds=0.1), surface),
+    ]
+    system, _report = functionalize(crystal, steps, seed=4, registry=registry)
+    _typed, topology = assign(system, glycam06, registry=registry)
+    assert topology.complete, topology.report()
+    charges = np.round(topology.molecule_charges, 6)
+    assert np.allclose(charges, np.round(charges)) and charges.min() < 0
+    assert topology.net_charge == pytest.approx(topology.formal_charge, abs=1e-8)
+
+
+@pytest.mark.parametrize("site, number", [("O1", 4), ("O4", 1)])
+def test_glycam06_refuses_groups_it_has_no_parameters_for(glycam06, registry, site, number):
+    chain = build_chain([RES] * 4, LINK, registry)
+    step = Step("sulfate", Target(sites=((0, number, site),)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry)
+    with pytest.raises(IncompleteTopologyError) as caught:
+        assign(system, glycam06, registry=registry)
+    assert f"modification sulfate at site {site} has no parameters in force field glycam06" in str(
+        caught.value
+    )
+    assert str(caught.value).count("problem:") == 1

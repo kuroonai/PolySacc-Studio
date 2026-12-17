@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from polysacc.defs.loader import Registry
+from polysacc.ff.amber import read_amber_file
 from polysacc.ff.charmm import ForceFieldFileError, read_charmm_file, sha1_of
 from polysacc.ff.model import ForceField
 
@@ -61,6 +62,7 @@ def load_forcefield(
         family=definition.family,
         citations=[c.doi or c.citation or c.url or "" for c in definition.citations],
     )
+    read = read_charmm_file if definition.family == "charmm" else read_amber_file
     for entry in definition.files:
         path = root / entry.path
         if not path.is_file():
@@ -73,7 +75,7 @@ def load_forcefield(
                     f"{definition.release} (SHA-1 {found}, expected {entry.sha1}). "
                     "Use that release, or pass verify=False to use this file anyway"
                 )
-        read_charmm_file(forcefield, path)
+        read(forcefield, path)
     for extra in extra_files:
-        read_charmm_file(forcefield, Path(extra), user_supplied=True)
+        read(forcefield, Path(extra), user_supplied=True)
     return forcefield

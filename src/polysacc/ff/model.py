@@ -1,8 +1,8 @@
 """A force field as data.
 
 Everything here is filled by an importer from the original force-field
-files. No number is written by hand. Units are those of the CHARMM files:
-kcal/mol, angstrom, degrees.
+files. No number is written by hand. Units are those of the CHARMM and AMBER
+files: kcal/mol, angstrom, degrees.
 """
 
 from __future__ import annotations
@@ -69,6 +69,10 @@ class DihedralTerm:
     k: float  # kcal/mol, V = k (1 + cos(n phi - delta))
     n: int
     delta: float
+    # 1-4 scaling divisors this dihedral asks for (AMBER SCEE, SCNB); None
+    # where the file gives none and the default of the engine applies
+    scee: float | None = None
+    scnb: float | None = None
 
 
 @dataclass(frozen=True)
@@ -78,8 +82,17 @@ class ImproperParameter:
 
 
 @dataclass(frozen=True)
+class PeriodicImproperParameter:
+    """AMBER improper: V = k (1 + cos(n phi - delta)), third atom central."""
+
+    k: float
+    n: int
+    delta: float
+
+
+@dataclass(frozen=True)
 class NonbondedParameter:
-    """Lennard-Jones: well depth (negative, as in the file) and Rmin/2."""
+    """Lennard-Jones: well depth (stored negative, as CHARMM writes it) and Rmin/2."""
 
     epsilon: float
     rmin_half: float
@@ -116,7 +129,9 @@ class ForceField:
     bonds: dict[Key2, BondParameter] = field(default_factory=dict)
     angles: dict[Key3, AngleParameter] = field(default_factory=dict)
     dihedrals: dict[Key4, dict[int, DihedralTerm]] = field(default_factory=dict)
-    impropers: dict[Key4, ImproperParameter] = field(default_factory=dict)
+    impropers: dict[Key4, ImproperParameter | PeriodicImproperParameter] = field(
+        default_factory=dict
+    )
     nonbonded: dict[str, NonbondedParameter] = field(default_factory=dict)
     pairs: dict[Key2, PairParameter] = field(default_factory=dict)
     # where each parameter came from, for reports: (kind, key) -> file name
@@ -157,7 +172,9 @@ class ForceField:
                 return key
         return None
 
-    def improper(self, a: str, b: str, c: str, d: str) -> ImproperParameter | None:
+    def improper(
+        self, a: str, b: str, c: str, d: str
+    ) -> ImproperParameter | PeriodicImproperParameter | None:
         """Improper with the first atom central, by the CHARMM matching order:
         a full match, then ``a X X d``, ``X b c d``, ``X b c X``, ``X X c d``."""
         x = WILDCARD
@@ -172,6 +189,29 @@ class ForceField:
             found = self.impropers.get(key)
             if found is not None:
                 return found
+        return None
+
+    def central_improper(
+        self, center: str, outer: tuple[str, str, str]
+    ) -> tuple[Key4, PeriodicImproperParameter] | None:
+        """AMBER improper for an atom with three neighbours.
+
+        The central atom is third in the key. The other three may appear in
+        any order; an entry naming all of them is preferred to one with a
+        wildcard, and one wildcard to two. Returns the key as written in the
+        file and its parameters.
+        """
+        x = WILDCARD
+        p, q, r = outer
+        orders = ((p, q, r), (q, p, r), (p, r, q), (r, p, q), (q, r, p), (r, q, p))
+        for pattern in (lambda o: (o[0], o[1], center, o[2]),
+                        lambda o: (x, o[1], center, o[2]),
+                        lambda o: (x, x, center, o[2])):  # fmt: skip
+            for order in orders:
+                key = pattern(order)
+                found = self.impropers.get(key)
+                if isinstance(found, PeriodicImproperParameter):
+                    return key, found
         return None
 
     def pair(self, a: str, b: str) -> PairParameter | None:

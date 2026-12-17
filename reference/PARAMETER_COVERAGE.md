@@ -92,7 +92,11 @@ builder may guess.
    from the parsed RTF, never from hard-coded numbers.
 3. **GLYCAM derivatives need a per-group charge adjustment** written only as
    comments in the prep file. Each rule must be traced to its source before
-   use.
+   use. Traced in Phase 4: the amounts (+0.031 on the linking oxygen for
+   `SO3`, −0.039 on the carbon for `MEX`, +0.008 on the carbon for `ACX`) are
+   tabulated on the GLYCAM page "Adding chemical derivatives to GLYCAM
+   residues"
+   (https://glycam.org/docs/help/2014/04/04/adding-chemical-derivatives-to-glycam-residues/).
 4. **The GROMACS `pdb2gmx` route cannot apply CHARMM `PRES` patches** to
    arbitrary sites. The builder has to assemble topologies itself from the
    force-field files.

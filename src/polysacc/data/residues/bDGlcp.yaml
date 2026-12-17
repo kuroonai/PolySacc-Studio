@@ -68,6 +68,11 @@ sites:
   O6: {kind: hydroxyl, carbon: C6, oxygen: O6, hydrogen: HO6}
 forcefields:
   charmm36: {residue: BGLC}
+  glycam06:
+    residue: GB
+    atoms: {HO2: H2O, HO3: H3O, HO4: H4O, HO6: H6O}
+    separate:
+      ROH: {O1: O1, HO1: HO1}
 hydroxyl_geometry:
   bond_length: 0.96
   angle: 109.0

@@ -66,30 +66,81 @@ class Template(_Model):
 class ResidueFF(_Model):
     """How a residue appears in one force field.
 
-    ``residue`` is the name of the residue in the force-field files.
+    ``residue`` is the name of the residue in the force-field files. In the
+    GLYCAM naming scheme, where the first character of a residue name says
+    which positions are substituted, it is the name without that character.
     ``atoms`` maps atom names of this definition to the names used there,
-    for the atoms whose names differ.
+    for the atoms whose names differ. ``separate`` lists atoms that the
+    force field keeps in a residue of their own (for example the hydroxyl
+    group at the reducing end in GLYCAM): residue name, then atom names.
     """
 
     residue: str
     atoms: dict[AtomName, str] = Field(default_factory=dict)
+    separate: dict[str, dict[AtomName, str]] = Field(default_factory=dict)
 
 
 class LinkageFF(_Model):
-    """The force-field patch that makes a linkage.
+    """How a force field makes a linkage.
 
-    ``first`` says which residue is residue 1 of the patch.
+    In the CHARMM family a linkage is a ``patch``, and ``first`` says which
+    residue is residue 1 of the patch. In the AMBER family a linkage is only
+    a bond, the entry is empty, and it records that the force field covers
+    the linkage.
     """
 
-    patch: str
-    first: Literal["acceptor", "donor"]
+    patch: str | None = None
+    first: Literal["acceptor", "donor"] | None = None
+
+    @model_validator(mode="after")
+    def _together(self) -> LinkageFF:
+        if (self.patch is None) != (self.first is None):
+            raise ValueError("a linkage patch needs both 'patch' and 'first'")
+        return self
+
+
+class ChargeAdjustment(_Model):
+    """A charge added to one atom of the residue that carries a group.
+
+    ``atom`` is the oxygen or the carbon of the substituted site. ``source``
+    says where the rule and the number come from.
+    """
+
+    atom: Literal["oxygen", "carbon"]
+    charge: float
+    source: str
 
 
 class SiteFF(_Model):
-    """The force-field patch for a modification at one site."""
+    """How a force field represents a modification at one site.
 
-    patch: str
+    Exactly one of:
+
+    ``patch``    (CHARMM family) the patch that turns the residue into the
+                 modified one.
+    ``group``    (AMBER family) the residue of the force field that holds the
+                 added atoms, bonded to the carbohydrate residue; ``adjust``
+                 is the charge correction the force field prescribes for it.
+    ``residue``  (AMBER family) the modification turns the carbohydrate
+                 residue into this other residue of the force field.
+
+    ``atoms`` maps the atom names of the modification to those of the force
+    field where they differ.
+    """
+
+    patch: str | None = None
+    group: str | None = None
+    residue: str | None = None
     atoms: dict[str, str] = Field(default_factory=dict)
+    adjust: ChargeAdjustment | None = None
+
+    @model_validator(mode="after")
+    def _one_kind(self) -> SiteFF:
+        if sum(x is not None for x in (self.patch, self.group, self.residue)) != 1:
+            raise ValueError("give exactly one of 'patch', 'group' and 'residue'")
+        if self.adjust is not None and self.group is None:
+            raise ValueError("'adjust' belongs to a 'group'")
+        return self
 
 
 class ForceFieldFile(_Model):
@@ -109,7 +160,7 @@ class ForceFieldDef(_Model):
     kind: Literal["forcefield"]
     id: Identifier
     name: str
-    family: Literal["charmm"]
+    family: Literal["charmm", "amber"]
     release: str
     source: Source
     citations: list[Source]

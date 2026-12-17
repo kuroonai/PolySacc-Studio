@@ -1,5 +1,6 @@
 """Force fields: importers, assignment, reports."""
 
+from polysacc.ff.amber import read_amber_file
 from polysacc.ff.assign import IncompleteTopologyError, MissingTerm, Topology, assign
 from polysacc.ff.charmm import ForceFieldFileError, read_charmm_file
 from polysacc.ff.load import forcefield_directory, load_forcefield
@@ -14,5 +15,6 @@ __all__ = [
     "assign",
     "forcefield_directory",
     "load_forcefield",
+    "read_amber_file",
     "read_charmm_file",
 ]

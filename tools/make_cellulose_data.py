@@ -306,7 +306,16 @@ def main() -> None:
             "bonds": [list(b) for b in BONDS],
             "ring": RING,
             "sites": sites,
-            "forcefields": {"charmm36": {"residue": "BGLC"}},
+            "forcefields": {
+                "charmm36": {"residue": "BGLC"},
+                # GLYCAM: the residue family ?GB, hydroxyl hydrogens named H2O...,
+                # and the reducing-end hydroxyl group as the residue ROH
+                "glycam06": {
+                    "residue": "GB",
+                    "atoms": {"HO2": "H2O", "HO3": "H3O", "HO4": "H4O", "HO6": "H6O"},
+                    "separate": {"ROH": {"O1": "O1", "HO1": "HO1"}},
+                },
+            },
             "hydroxyl_geometry": {
                 "bond_length": 0.960,
                 "angle": 109.0,
@@ -340,7 +349,11 @@ def main() -> None:
             "source": derived,
             "donor": {"atom": "C1", "leaving_site": "O1"},
             "acceptor": {"site": "O4"},
-            "forcefields": {"charmm36": {"patch": "14bb", "first": "acceptor"}},
+            "forcefields": {
+                "charmm36": {"patch": "14bb", "first": "acceptor"},
+                # GLYCAM joins complete residues by a bond; nothing to apply
+                "glycam06": {},
+            },
             "geometry": {
                 "source": {
                     **derived,

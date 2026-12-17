@@ -33,3 +33,19 @@ atoms:
 # in that force field, and a structure modified there cannot be exported.
 forcefields:
   charmm36: {O2: {patch: 2BAC}, O3: {patch: 3BAC}, O6: {patch: 6TAC}}
+  # GLYCAM06: the group is the residue ACX. The charge adjustment is the one given in
+  # 'Adding chemical derivatives to GLYCAM residues' (glycam.org, table of derivatives);
+  # the prep file names the atom ('+0.008 must be added to sugar-ring carbon at the linkage').
+  glycam06:
+    O2:
+      group: ACX
+      atoms: {CX2: C1A, OX2: O1A, CY2: C2A, HY21: H1A, HY22: H2A, HY23: H3A}
+      adjust: {atom: carbon, charge: 0.008, source: "https://glycam.org/docs/help/2014/04/04/adding-chemical-derivatives-to-glycam-residues/"}
+    O3:
+      group: ACX
+      atoms: {CX3: C1A, OX3: O1A, CY3: C2A, HY31: H1A, HY32: H2A, HY33: H3A}
+      adjust: {atom: carbon, charge: 0.008, source: "https://glycam.org/docs/help/2014/04/04/adding-chemical-derivatives-to-glycam-residues/"}
+    O6:
+      group: ACX
+      atoms: {CX6: C1A, OX6: O1A, CY6: C2A, HY61: H1A, HY62: H2A, HY63: H3A}
+      adjust: {atom: carbon, charge: 0.008, source: "https://glycam.org/docs/help/2014/04/04/adding-chemical-derivatives-to-glycam-residues/"}

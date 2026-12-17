@@ -24,3 +24,7 @@ atoms:
 # in that force field, and a structure modified there cannot be exported.
 forcefields:
   charmm36: {O6: {patch: 6TCOO}}
+  # GLYCAM06: the oxidized residue is the uronate residue family ?ZB
+  # (for example 4ZB, 4-linked beta-D-glucuronate).
+  glycam06:
+    O6: {residue: ZB, atoms: {O61: O6A, O62: O6B}}

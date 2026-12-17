@@ -28,6 +28,7 @@ from polysacc.ff.model import (
     ImproperParameter,
     NonbondedParameter,
     PairParameter,
+    PeriodicImproperParameter,
     SourceFile,
     Template,
 )
@@ -57,6 +58,9 @@ class Topology:
     masses: NDArray[np.float64]
     atom_names: NDArray[np.str_]  # names in the force field
     residue_names: NDArray[np.str_]  # per residue, names in the force field
+    # per atom, the force-field residue it belongs to; in the AMBER family a
+    # group added by a modification is a residue of its own
+    atom_residue_names: NDArray[np.str_]
     patches: list[tuple[str, tuple[int, ...]]]  # patch name, residue indices in patch order
     bonds: IntArray
     angles: IntArray
@@ -69,7 +73,7 @@ class Topology:
     bond_parameters: list[tuple[tuple[str, ...], BondParameter]]
     angle_parameters: list[tuple[tuple[str, ...], AngleParameter]]
     dihedral_parameters: list[tuple[tuple[str, ...], list[DihedralTerm]]]
-    improper_parameters: list[tuple[tuple[str, ...], ImproperParameter]]
+    improper_parameters: list[tuple[tuple[str, ...], ImproperParameter | PeriodicImproperParameter]]
     nonbonded: dict[str, NonbondedParameter]
     pairs: dict[tuple[str, str], PairParameter]
     residue_charges: NDArray[np.float64]
@@ -156,6 +160,7 @@ class _Typing:
         self.types = [""] * n
         self.charges = np.full(n, np.nan)
         self.ff_names = [""] * n
+        self.unit_names = [""] * n
         self.setter = [""] * n
         self.problems: list[str] = []
         self.patches: list[tuple[str, tuple[int, ...]]] = []
@@ -200,6 +205,8 @@ class _Typing:
                 continue
             self.residue_names[res] = template.name
             self.usable[res] = True
+            for a in atoms:
+                self.unit_names[a] = template.name
             for name, (atom_type, charge) in template.atoms.items():
                 if name in table:
                     self._set(table[name], atom_type, charge, f"residue {template.name}", False)
@@ -337,6 +344,17 @@ class _Typing:
                         f"field {self.ff.id}"
                     )
                     continue
+                if mapping.patch is None or mapping.first is None:
+                    if self.ff.family == "charmm":
+                        self.problems.append(
+                            f"{_where(system, res)}: linkage {link_id} names no patch for "
+                            f"force field {self.ff.id}"
+                        )
+                    else:  # the linkage is a bond between two complete residues
+                        self.expected_bonds.add(
+                            (min(donor_atom, acceptor_atom), max(donor_atom, acceptor_atom))
+                        )
+                    continue
                 acceptor = int(resindex[acceptor_atom])
                 order = (acceptor, res) if mapping.first == "acceptor" else (res, acceptor)
                 self.patch(mapping.patch, {"1": order[0], "2": order[1]}, f"linkage {link_id}")
@@ -362,6 +380,12 @@ class _Typing:
                     )
                     continue
                 entry = sites[label]
+                if entry.patch is None:
+                    self.problems.append(
+                        f"{_where(system, res)}: modification {mod_id} at site {label} names "
+                        f"no patch for force field {self.ff.id}"
+                    )
+                    continue
                 if entry.atoms:
                     for ours, theirs in entry.atoms.items():
                         if ours.upper() in self.index[res]:
@@ -369,6 +393,199 @@ class _Typing:
                             self.index[res][theirs.upper()] = atom
                             self.ff_names[atom] = theirs.upper()
                 self.patch(entry.patch, {"": res}, f"modification {mod_id} at {label}")
+
+
+class _UnitTyping(_Typing):
+    """Typing for the AMBER family, where a structure is a set of units.
+
+    Each force-field residue (unit) is complete in itself: types and charges
+    of its atoms do not depend on its neighbours, and units are joined by
+    bonds only. A residue of the structure is split into the carbohydrate
+    unit, the units the definition lists as separate, and one unit for each
+    group added by a modification. In the GLYCAM naming scheme the first
+    character of the name of a carbohydrate unit says which positions are
+    substituted; the unit is found as the one with that family name whose
+    atoms are exactly the atoms present.
+    """
+
+    def _unit(
+        self, res: int, template: Template, atoms: dict[str, int], who: str, tag: object
+    ) -> bool:
+        """Give the atoms (force-field name -> atom) the types of ``template``."""
+        if set(atoms) != set(template.atoms):
+            extra = sorted(set(atoms) - set(template.atoms))
+            lacking = sorted(set(template.atoms) - set(atoms))
+            self.problems.append(
+                f"{_where(self.system, res)}: {who} does not match the structure"
+                + (f"; atoms it does not have: {', '.join(extra)}" if extra else "")
+                + (f"; atoms the structure lacks: {', '.join(lacking)}" if lacking else "")
+            )
+            return False
+        for name, a in atoms.items():
+            atom_type, charge = template.atoms[name]
+            self._set(a, atom_type, charge, who, False)
+            self.ff_names[a] = name
+            self.unit_names[a] = template.name
+            self.unit_of[a] = tag
+        for first, second in template.bonds:
+            i, j = atoms[first], atoms[second]
+            self.expected_bonds.add((min(i, j), max(i, j)))
+        return True
+
+    def residues(self) -> None:
+        system = self.system
+        self.unit_of: list[object] = [None] * system.n_atoms
+        starts = np.searchsorted(system.resindex, np.arange(system.n_residues + 1))
+        names = system.names.tolist()
+        for res in range(system.n_residues):
+            definition = self.registry.residue(str(system.res_defs[res]))
+            where = _where(system, res)
+            remaining = {names[a]: a for a in range(int(starts[res]), int(starts[res + 1]))}
+            self.index.append({name.upper(): a for name, a in remaining.items()})
+            mapping = definition.forcefields.get(self.ff.id)
+            if mapping is None:
+                self.problems.append(
+                    f"{where}: residue definition {definition.id} has no entry for force "
+                    f"field {self.ff.id}"
+                )
+                continue
+            ok = True
+            family = mapping.residue
+            rename = dict(mapping.atoms)
+            adjustments = []
+            for label, mod_id in system.res_mods[res].items():
+                modification = self.registry.modification(mod_id)
+                sites = modification.forcefields.get(self.ff.id, {})
+                entry = sites.get(label)
+                reason = f"modification {mod_id} at {label}"
+                if entry is None or entry.patch is not None:
+                    supported = ", ".join(sorted(sites)) or "none"
+                    self.problems.append(
+                        f"{where}: modification {mod_id} at site {label} has no parameters in "
+                        f"force field {self.ff.id} (sites with parameters: {supported})"
+                    )
+                    ok = False
+                    continue
+                added = modification.atom_names(label)
+                if entry.residue is not None:
+                    # the modified residue is another residue of the force field
+                    family = entry.residue
+                    rename.update(entry.atoms)
+                    continue
+                template = self.ff.residues.get(str(entry.group).upper())
+                if template is None:
+                    self.problems.append(
+                        f"{where}: residue {entry.group} ({reason}) is not in the files of "
+                        f"force field {self.ff.id}"
+                    )
+                    ok = False
+                    continue
+                group = {
+                    entry.atoms.get(name, name).upper(): remaining.pop(name)
+                    for name in added
+                    if name in remaining
+                }
+                who = f"residue {template.name} ({reason})"
+                ok = self._unit(res, template, group, who, (res, label)) and ok
+                if entry.adjust is not None:
+                    adjustments.append((label, entry.adjust, template.name))
+            if not ok:
+                continue  # the atoms left over would only produce misleading messages
+            for unit, unit_atoms in mapping.separate.items():
+                present = [name for name in unit_atoms if name in remaining]
+                if not present:
+                    continue
+                template = self.ff.residues.get(unit.upper())
+                if template is None:
+                    self.problems.append(
+                        f"{where}: residue {unit} is not in the files of force field {self.ff.id}"
+                    )
+                    ok = False
+                    continue
+                part = {unit_atoms[name].upper(): remaining.pop(name) for name in present}
+                ok = self._unit(res, template, part, f"residue {template.name}", (res, unit)) and ok
+            core = {rename.get(name, name).upper(): a for name, a in remaining.items()}
+            suffix = family.upper()
+            candidates = [
+                t
+                for name, t in self.ff.residues.items()
+                if len(name) == len(suffix) + 1 and name.endswith(suffix)
+            ]
+            matches = [t for t in candidates if set(t.atoms) == set(core)]
+            if not candidates:
+                self.problems.append(
+                    f"{where}: no residue named ?{suffix} is in the files of force field "
+                    f"{self.ff.id}"
+                )
+                continue
+            if len(matches) != 1:
+                self.problems.append(
+                    f"{where}: {len(matches)} of the {len(candidates)} residues named ?{suffix} "
+                    f"of force field {self.ff.id} have exactly the atoms of this residue "
+                    f"({', '.join(sorted(core))}); this substitution pattern has no parameters"
+                )
+                continue
+            template = matches[0]
+            ok = self._unit(res, template, core, f"residue {template.name}", (res, "")) and ok
+            self.residue_names[res] = template.name
+            for label, adjust, group_name in adjustments:
+                site = definition.sites[label]
+                name = site.oxygen if adjust.atom == "oxygen" else site.carbon
+                atom = remaining.get(name)
+                if atom is None:
+                    self.problems.append(
+                        f"{where}: the charge adjustment for {group_name} at {label} names "
+                        f"atom {name}, which the structure does not have"
+                    )
+                    ok = False
+                    continue
+                self.charges[atom] += adjust.charge
+                self.patches.append((f"{group_name} at {label}", (res,)))
+            self.usable[res] = ok
+            # bonds between the units of one residue
+            for a in range(int(starts[res]), int(starts[res + 1])):
+                for b in self.neighbors[a]:
+                    if a < b < starts[res + 1] and self.unit_of[a] != self.unit_of[b]:
+                        self.expected_bonds.add((a, b))
+
+    def modifications(self) -> None:
+        """Nothing to do: modifications are units, handled with the residues."""
+
+
+def _central_impropers(
+    neighbors: list[list[int]], types: list[str], forcefield: ForceField
+) -> tuple[IntArray, list[tuple[tuple[str, ...], PeriodicImproperParameter]], IntArray]:
+    """Impropers of the AMBER family.
+
+    As the AMBER program LEaP does, every atom with exactly three bonds gets
+    an improper if the parameter file has one for its atom types, with the
+    atom third; an atom without a matching entry gets none, and that is not
+    an error. The three neighbours are ordered by atom type, then by index.
+    """
+    quads: list[tuple[int, int, int, int]] = []
+    index: list[int] = []
+    store: list[tuple[tuple[str, ...], PeriodicImproperParameter]] = []
+    cache: dict[tuple[str, ...], int] = {}
+    for center, around in enumerate(neighbors):
+        outer = sorted(set(around), key=lambda a: (types[a], a))
+        if len(outer) != 3 or not types[center] or any(not types[a] for a in outer):
+            continue
+        key = (types[center], types[outer[0]], types[outer[1]], types[outer[2]])
+        if key not in cache:
+            found = forcefield.central_improper(key[0], (key[1], key[2], key[3]))
+            if found is None:
+                cache[key] = -1
+            else:
+                cache[key] = len(store)
+                store.append(found)
+        if cache[key] >= 0:
+            quads.append((outer[0], outer[1], center, outer[2]))
+            index.append(cache[key])
+    return (
+        np.array(quads, dtype=np.int64).reshape(-1, 4),
+        store,
+        np.array(index, dtype=np.int64),
+    )
 
 
 def _terms(neighbors: list[list[int]], bonds: IntArray) -> tuple[IntArray, IntArray]:
@@ -414,7 +631,8 @@ def assign(
     used for a simulation.
     """
     registry = registry or Registry.default()
-    typing = _Typing(system, forcefield, registry)
+    kind = _Typing if forcefield.family == "charmm" else _UnitTyping
+    typing = kind(system, forcefield, registry)
     typing.residues()
     typing.linkages()
     typing.modifications()
@@ -491,11 +709,19 @@ def assign(
     bond_parameters: list[tuple[tuple[str, ...], BondParameter]] = []
     angle_parameters: list[tuple[tuple[str, ...], AngleParameter]] = []
     dihedral_parameters: list[tuple[tuple[str, ...], list[DihedralTerm]]] = []
-    improper_parameters: list[tuple[tuple[str, ...], ImproperParameter]] = []
+    improper_parameters: list[
+        tuple[tuple[str, ...], ImproperParameter | PeriodicImproperParameter]
+    ] = []
     bond_index = resolve("bond", system.bonds, forcefield.bond, bond_parameters)
     angle_index = resolve("angle", angles, forcefield.angle, angle_parameters)
     dihedral_index = resolve("dihedral", dihedrals, forcefield.dihedral, dihedral_parameters)
-    improper_index = resolve("improper", impropers, forcefield.improper, improper_parameters)
+    if forcefield.family == "charmm":
+        improper_index = resolve("improper", impropers, forcefield.improper, improper_parameters)
+    else:
+        impropers, found_impropers, improper_index = _central_impropers(
+            neighbors, types, forcefield
+        )
+        improper_parameters.extend(found_impropers)
 
     used = sorted(set(types) - {""})
     nonbonded: dict[str, NonbondedParameter] = {}
@@ -556,6 +782,7 @@ def assign(
         masses=masses,
         atom_names=np.array(typing.ff_names, dtype=np.str_),
         residue_names=np.array(typing.residue_names, dtype=np.str_),
+        atom_residue_names=np.array(typing.unit_names, dtype=np.str_),
         patches=typing.patches,
         bonds=system.bonds.copy(),
         angles=angles,
