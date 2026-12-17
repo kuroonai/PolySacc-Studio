@@ -15,6 +15,8 @@ from polysacc.defs.models import LinkageDef, ResidueDef
 
 Array = NDArray[np.float64]
 
+COORDINATE_DECIMALS = 6
+
 
 def _template(residue: ResidueDef) -> dict[str, Array]:
     return {n: np.array(x, dtype=float) for n, x in residue.template.coordinates.items()}
@@ -51,7 +53,9 @@ def _place_acceptor(
         geo.psi,
     )
     rot, trans = kabsch(np.array([o_ref, c_ref, psi_ref]), np.array([oxygen, carbon, third]))
-    return {name: rot @ xyz + trans for name, xyz in ref.items()}
+    placed = {name: rot @ xyz + trans for name, xyz in ref.items()}
+    placed[site.oxygen] = oxygen  # exactly the donor's leaving oxygen, not a refit of it
+    return placed
 
 
 def build_chain(
@@ -219,7 +223,11 @@ def assemble(
                 position = placed[r][name]
             else:
                 raise ValueError(f"residue {residue.id}: no coordinates for atom {name}")
-            table[name] = builder.add_atom(name, elements[name], position, res)
+            # Rounding far below any file precision removes last-bit differences
+            # between platforms, so that written files are identical everywhere.
+            table[name] = builder.add_atom(
+                name, elements[name], np.round(position, COORDINATE_DECIMALS), res
+            )
         for a, b in residue.bonds:
             if a in table and b in table:
                 builder.add_bond(table[a], table[b])

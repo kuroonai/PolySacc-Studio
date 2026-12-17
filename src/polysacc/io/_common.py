@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+from numpy.typing import NDArray
 
 from polysacc.core.elements import ATOMIC_WEIGHTS
 from polysacc.core.system import Box, System, SystemBuilder
@@ -75,8 +76,9 @@ def box_from_parameters(
     return Box(cell_matrix(a, b, c, alpha, beta, gamma))
 
 
-def zero_image_bonds(system: System) -> np.ndarray:
+def zero_image_bonds(system: System) -> NDArray[np.int64]:
     """Bonds that do not cross a periodic boundary."""
     if not system.n_bonds:
         return system.bonds
-    return system.bonds[~np.any(system.bond_image != 0, axis=1)]
+    kept: NDArray[np.int64] = system.bonds[~np.any(system.bond_image != 0, axis=1)]
+    return kept
