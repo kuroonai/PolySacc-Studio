@@ -72,6 +72,12 @@ class System:
     bond_image: IntArray  # (B, 3): periodic copy of the second atom
     box: Box | None = None
     provenance: dict[str, Any] = field(default_factory=dict)
+    # per residue: {donor atom name: linkage id} for the linkages it donates to
+    res_links: list[dict[str, str]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.res_links:
+            self.res_links = [{} for _ in range(int(self.res_defs.shape[0]))]
 
     # ------------------------------------------------------------------ sizes
     @property
@@ -167,6 +173,7 @@ class System:
             res_chain=chain_map[self.res_chain[keep_res]],
             res_seq=self.res_seq[keep_res].copy(),
             res_mods=[dict(m) for m, k in zip(self.res_mods, keep_res) if k],
+            res_links=[dict(m) for m, k in zip(self.res_links, keep_res) if k],
             chain_ids=self.chain_ids[keep_chain],
             chain_periodic=self.chain_periodic[keep_chain].copy(),
             bonds=bonds,
@@ -237,6 +244,7 @@ class System:
             res_chain=self.res_chain.copy(),
             res_seq=self.res_seq.copy(),
             res_mods=res_mods,
+            res_links=[dict(m) for m in self.res_links],
             chain_ids=self.chain_ids.copy(),
             chain_periodic=self.chain_periodic.copy(),
             bonds=all_bonds,
@@ -272,6 +280,7 @@ class System:
             res_chain=np.concatenate([self.res_chain, np.full(count, self.n_chains)]),
             res_seq=np.concatenate([self.res_seq, 1 + np.arange(count)]),
             res_mods=[dict(m) for m in self.res_mods] + [{} for _ in range(count)],
+            res_links=[dict(m) for m in self.res_links] + [{} for _ in range(count)],
             chain_ids=grown(self.chain_ids, chain_id, 1),
             chain_periodic=np.concatenate([self.chain_periodic, [False]]),
             bonds=self.bonds.copy(),
@@ -307,6 +316,8 @@ class System:
                 raise ValueError(f"residue array {label!r} has the wrong length")
         if len(self.res_mods) != r:
             raise ValueError("res_mods has the wrong length")
+        if len(self.res_links) != r:
+            raise ValueError("res_links has the wrong length")
         if self.chain_periodic.shape[0] != c:
             raise ValueError("chain_periodic has the wrong length")
         if n and (int(np.min(self.resindex)) < 0 or int(np.max(self.resindex)) >= r):
@@ -347,6 +358,7 @@ class SystemBuilder:
         self._res_chain: list[int] = []
         self._res_seq: list[int] = []
         self._res_mods: list[dict[str, str]] = []
+        self._res_links: list[dict[str, str]] = []
         self._chain_ids: list[str] = []
         self._chain_periodic: list[bool] = []
         self._bonds: list[tuple[int, int]] = []
@@ -369,6 +381,7 @@ class SystemBuilder:
         self._res_chain.append(chain)
         self._res_seq.append(seq)
         self._res_mods.append({})
+        self._res_links.append({})
         return len(self._res_defs) - 1
 
     def add_atom(self, name: str, element: str, xyz: Any, residue: int) -> int:
@@ -381,9 +394,18 @@ class SystemBuilder:
         self._resindex.append(residue)
         return len(self._names) - 1
 
-    def add_bond(self, i: int, j: int, image: tuple[int, int, int] = (0, 0, 0)) -> None:
+    def add_bond(
+        self,
+        i: int,
+        j: int,
+        image: tuple[int, int, int] = (0, 0, 0),
+        linkage: str | None = None,
+    ) -> None:
+        """Add a bond. ``linkage`` names the linkage that atom ``i`` donates to."""
         self._bonds.append((i, j))
         self._bond_image.append(image)
+        if linkage is not None:
+            self._res_links[self._resindex[i]][self._names[i]] = linkage
 
     def build(self, box: Box | None = None, provenance: dict[str, Any] | None = None) -> System:
         n = len(self._names)
@@ -399,6 +421,7 @@ class SystemBuilder:
             res_chain=np.array(self._res_chain, dtype=np.int64),
             res_seq=np.array(self._res_seq, dtype=np.int64),
             res_mods=self._res_mods,
+            res_links=self._res_links,
             chain_ids=np.array(self._chain_ids, dtype=np.str_),
             chain_periodic=np.array(self._chain_periodic, dtype=bool),
             bonds=np.array(self._bonds, dtype=np.int64).reshape(len(self._bonds), 2),

@@ -10,11 +10,24 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
-from polysacc.defs.models import CrystalDef, Definition, LinkageDef, ModificationDef, ResidueDef
+from polysacc.defs.models import (
+    CrystalDef,
+    Definition,
+    ForceFieldDef,
+    LinkageDef,
+    ModificationDef,
+    ResidueDef,
+)
 
 _MODELS: dict[
-    str, type[ResidueDef] | type[LinkageDef] | type[CrystalDef] | type[ModificationDef]
+    str,
+    type[ResidueDef]
+    | type[LinkageDef]
+    | type[CrystalDef]
+    | type[ModificationDef]
+    | type[ForceFieldDef],
 ] = {
+    "forcefield": ForceFieldDef,
     "residue": ResidueDef,
     "linkage": LinkageDef,
     "crystal": CrystalDef,
@@ -58,6 +71,7 @@ class Registry:
         self.linkages: dict[str, LinkageDef] = {}
         self.crystals: dict[str, CrystalDef] = {}
         self.modifications: dict[str, ModificationDef] = {}
+        self.forcefields: dict[str, ForceFieldDef] = {}
 
     @classmethod
     def default(cls) -> Registry:
@@ -82,6 +96,10 @@ class Registry:
             if definition.id in self.crystals:
                 raise duplicate
             self.crystals[definition.id] = definition
+        elif isinstance(definition, ForceFieldDef):
+            if definition.id in self.forcefields:
+                raise duplicate
+            self.forcefields[definition.id] = definition
         else:
             if definition.id in self.modifications:
                 raise duplicate
@@ -115,6 +133,11 @@ class Registry:
         if key not in self.modifications:
             raise self._unknown(self.modifications, key, "modification")
         return self.modifications[key]
+
+    def forcefield(self, key: str) -> ForceFieldDef:
+        if key not in self.forcefields:
+            raise self._unknown(self.forcefields, key, "force field")
+        return self.forcefields[key]
 
     @staticmethod
     def _unknown(table: Mapping[str, object], key: str, kind: str) -> DefinitionError:

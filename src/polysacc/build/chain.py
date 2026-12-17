@@ -243,7 +243,9 @@ def assemble(
         atom_index.append(table)
     for donor, acceptor, link, image in links:
         bridge = residues[acceptor].sites[link.acceptor.site].oxygen
-        builder.add_bond(atom_index[donor][link.donor.atom], atom_index[acceptor][bridge], image)
+        builder.add_bond(
+            atom_index[donor][link.donor.atom], atom_index[acceptor][bridge], image, link.id
+        )
 
     full = dict(provenance)
     full["modelled_hydroxyl_hydrogens"] = modelled

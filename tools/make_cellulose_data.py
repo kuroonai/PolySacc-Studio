@@ -306,6 +306,7 @@ def main() -> None:
             "bonds": [list(b) for b in BONDS],
             "ring": RING,
             "sites": sites,
+            "forcefields": {"charmm36": {"residue": "BGLC"}},
             "hydroxyl_geometry": {
                 "bond_length": 0.960,
                 "angle": 109.0,
@@ -339,6 +340,7 @@ def main() -> None:
             "source": derived,
             "donor": {"atom": "C1", "leaving_site": "O1"},
             "acceptor": {"site": "O4"},
+            "forcefields": {"charmm36": {"patch": "14bb", "first": "acceptor"}},
             "geometry": {
                 "source": {
                     **derived,

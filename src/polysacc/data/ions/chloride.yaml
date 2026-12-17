@@ -12,3 +12,5 @@ template:
   source: {citation: "single atom at the origin"}
   coordinates:
     "CL": [0.0, 0.0, 0.0]
+forcefields:
+  charmm36: {residue: CLA, atoms: {"CL": CLA}}

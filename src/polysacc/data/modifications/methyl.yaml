@@ -23,3 +23,7 @@ atoms:
      angle: 111.56, torsion: {offset: -125.08}}
   - {name: "HM{p}3", element: H, refs: ["CM{p}", oxygen, "HM{p}1"], distance: 1.1462,
      angle: 100.93, torsion: {offset: 122.67}}
+# Force-field patches, by site. A site that is not listed has no parameters
+# in that force field, and a structure modified there cannot be exported.
+forcefields:
+  charmm36: {O2: {patch: 2BOME}, O3: {patch: 3BOME}, O6: {patch: 6TOME}}

@@ -63,6 +63,60 @@ class Template(_Model):
     coordinates: dict[AtomName, Vec3]
 
 
+class ResidueFF(_Model):
+    """How a residue appears in one force field.
+
+    ``residue`` is the name of the residue in the force-field files.
+    ``atoms`` maps atom names of this definition to the names used there,
+    for the atoms whose names differ.
+    """
+
+    residue: str
+    atoms: dict[AtomName, str] = Field(default_factory=dict)
+
+
+class LinkageFF(_Model):
+    """The force-field patch that makes a linkage.
+
+    ``first`` says which residue is residue 1 of the patch.
+    """
+
+    patch: str
+    first: Literal["acceptor", "donor"]
+
+
+class SiteFF(_Model):
+    """The force-field patch for a modification at one site."""
+
+    patch: str
+    atoms: dict[str, str] = Field(default_factory=dict)
+
+
+class ForceFieldFile(_Model):
+    """A file of a force-field release, relative to its directory."""
+
+    path: str
+    sha1: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+
+
+class ForceFieldDef(_Model):
+    """A supported force-field release: which files to read, and what to cite.
+
+    The files themselves are not part of the package; they are read from a
+    directory the user provides and checked against the checksums here.
+    """
+
+    kind: Literal["forcefield"]
+    id: Identifier
+    name: str
+    family: Literal["charmm"]
+    release: str
+    source: Source
+    citations: list[Source]
+    files: list[ForceFieldFile]
+    note: str | None = None
+
+
 class ResidueDef(_Model):
     kind: Literal["residue"]
     id: Identifier
@@ -76,6 +130,7 @@ class ResidueDef(_Model):
     hydroxyl_geometry: HydroxylGeometry | None = None
     template: Template
     charge: int = 0
+    forcefields: dict[Identifier, ResidueFF] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _consistent(self) -> ResidueDef:
@@ -187,6 +242,7 @@ class LinkageDef(_Model):
     donor: Donor
     acceptor: Acceptor
     geometry: LinkageGeometry
+    forcefields: dict[Identifier, LinkageFF] = Field(default_factory=dict)
 
 
 class Cell(_Model):
@@ -317,6 +373,7 @@ class ModificationDef(_Model):
     requires_carbon_hydrogens: int | None = Field(default=None, ge=0, le=3)
     atoms: list[GroupAtom]
     geometry_source: Source
+    forcefields: dict[Identifier, dict[Identifier, SiteFF]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _consistent(self) -> ModificationDef:
@@ -367,4 +424,4 @@ class ModificationDef(_Model):
         return gone
 
 
-Definition = ResidueDef | LinkageDef | CrystalDef | ModificationDef
+Definition = ResidueDef | LinkageDef | CrystalDef | ModificationDef | ForceFieldDef

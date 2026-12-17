@@ -20,3 +20,7 @@ atoms:
      torsion: {rotor: 0}}
   - {name: "O{p}2", element: O, refs: [carbon, anchor, anchor2], distance: 1.258, angle: 117.333,
      torsion: {rotor: 0, offset: 181.37}}
+# Force-field patches, by site. A site that is not listed has no parameters
+# in that force field, and a structure modified there cannot be exported.
+forcefields:
+  charmm36: {O6: {patch: 6TCOO}}

@@ -29,3 +29,7 @@ atoms:
      angle: 109.90, torsion: {offset: 117.90}}
   - {name: "HY{p}3", element: H, refs: ["CY{p}", "CX{p}", "HY{p}1"], distance: 1.1066,
      angle: 111.57, torsion: {offset: -118.96}}
+# Force-field patches, by site. A site that is not listed has no parameters
+# in that force field, and a structure modified there cannot be exported.
+forcefields:
+  charmm36: {O2: {patch: 2BAC}, O3: {patch: 3BAC}, O6: {patch: 6TAC}}

@@ -66,6 +66,8 @@ sites:
   O3: {kind: hydroxyl, carbon: C3, oxygen: O3, hydrogen: HO3}
   O4: {kind: hydroxyl, carbon: C4, oxygen: O4, hydrogen: HO4}
   O6: {kind: hydroxyl, carbon: C6, oxygen: O6, hydrogen: HO6}
+forcefields:
+  charmm36: {residue: BGLC}
 hydroxyl_geometry:
   bond_length: 0.96
   angle: 109.0

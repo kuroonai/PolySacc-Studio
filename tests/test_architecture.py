@@ -17,6 +17,7 @@ ALLOWED = {
     "defs": {"core"},
     "build": {"core", "defs"},
     "chem": {"core", "defs"},
+    "ff": {"core", "defs"},
     "io": {"core"},
     "validate": {"core", "defs"},
 }
