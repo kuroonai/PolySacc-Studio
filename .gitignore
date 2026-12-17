@@ -1,0 +1,21 @@
+# Third-party reference material is recorded in reference/INVENTORY.md
+# (URL, version/commit, SHA-1) and is not committed.
+reference/code/
+reference/forcefields/
+reference/papers/
+reference/docs/
+
+# Large binaries and archives anywhere
+*.pdf
+*.zip
+*.tgz
+*.tar.gz
+*.rar
+*.7z
+
+# Python / editor noise
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+.idea/
