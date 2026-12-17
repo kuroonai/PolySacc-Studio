@@ -286,7 +286,20 @@ def test_charmm_files(charmm_case, tmp_path):
     # every entry names its types in full: no wildcard is left to the reader
     body = prm.split("BONDS")[1].split("NONBONDED")[0]
     assert not re.search(r"^X |\sX\s", body, re.MULTILINE)
-    assert "read psf card name system.psf" in files["charmm"].read_text()
+    script = files["charmm"].read_text()
+    assert "read psf card name system.psf" in script
+    # CHARMM wants the atom types declared before the parameters, with the
+    # same numbers in both files
+    assert script.index("read rtf card name system.rtf") < script.index("read para card flex")
+    rtf = files["rtf"].read_text()
+    masses = re.findall(r"^MASS .*$", rtf, re.MULTILINE)
+    assert masses and masses == re.findall(r"^MASS .*$", prm, re.MULTILINE)
+    assert rtf.rstrip().endswith("END") and "RESI" not in rtf
+    # a section with no entries still holds one empty record, which CHARMM reads
+    lines = psf.splitlines()
+    for label in ("!NDON", "!NACC"):
+        at = next(i for i, line in enumerate(lines) if label in line)
+        assert lines[at + 1] == "" and lines[at + 2] == "" and "!" in lines[at + 3]
     assert "1-4scaling         1.0" in files["namd"].read_text()
     assert files["pdb"].read_text().count("ATOM") == system.n_atoms
 
@@ -302,8 +315,14 @@ def test_charmm_input_warns_about_bonds_across_the_box(tmp_path, registry):
     )  # fmt: skip
     system, topology = assign(crystal, forcefield, registry=registry)
     files = write_charmm(system, topology, tmp_path / "out")
-    assert "bonded to their own periodic images" in files["charmm"].read_text()
-    assert "crystal define triclinic" in files["charmm"].read_text()
+    # CHARMM would take such bonds at their full length: the input stops first
+    script = files["charmm"].read_text()
+    assert "bonded to their own periodic images" in script
+    assert script.rstrip().endswith("stop") and "mini " not in script
+    assert "crystal define" not in script
+    psf = format_psf(system, topology).splitlines()
+    at = next(i for i, line in enumerate(psf) if "!NIMPHI" in line)
+    assert psf[at].split()[0] == "0" and psf[at + 1] == "" and psf[at + 2] == ""
     assert "cellBasisVector3" in files["namd"].read_text()
     assert format_psf(system, topology).count("!NATOM") == 1
 
@@ -771,6 +790,11 @@ def test_charmm_and_lammps_files_hold_water_rigid(wet_case, tmp_path):
     assert f"{system.n_bonds + waters:10d} !NBOND" in psf  # the H-H bond of each water
     assert re.search(r"^HT +HT +0\.00000 +1\.5139\d ! rigid water", files["prm"].read_text(), re.M)
     assert "rigidBonds         water" in files["namd"].read_text()
+    # CHARMM re-centres water and ions by residue, and leaves the chain whole
+    charmm = files["charmm"].read_text()
+    assert "image byres select segid W end" in charmm and "select all" not in charmm
+    assert "! 1 segment(s) of molecules with several residues: not re-centred" in charmm
+    assert "crystal define" in charmm and "mini abnr" in charmm
     script = write_lammps(system, topology, tmp_path / "lammps")["input"].read_text()
     assert re.search(r"fix rigid_water all shake 1\.0e-6 200 0 b \d+ a \d+", script)
     assert "boundary        p p p" in script
@@ -1324,3 +1348,18 @@ def test_exported_files_do_not_change_unintentionally(charmm_case, amber_case, t
     for name, text in texts.items():
         expected = (GOLDEN / name).read_text(encoding="utf-8")
         assert text == expected, f"{name} differs from tests/golden/{name}"
+
+
+def test_charmm_title_lines_fit_the_command_line_of_charmm(charmm_case, tmp_path):
+    """CHARMM stops on a longer line (found with c51b1), whatever the number of files."""
+    system, topology = charmm_case
+    names = [
+        replace(topology.files[0], name=f"toppar_all36_carb_file_number_{i}.str") for i in range(6)
+    ]
+    topology = replace(topology, files=names)
+    files = write_charmm(system, topology, tmp_path)
+    for key in ("psf", "crd", "rtf", "prm", "charmm", "namd"):
+        text = files[key].read_text()
+        title = [line for line in text.splitlines() if line.startswith(("*", "#"))]
+        assert max(len(line) for line in title) <= 80
+        assert all(name.name in text for name in names)

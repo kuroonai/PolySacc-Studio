@@ -3,8 +3,8 @@
 After a structure has a complete topology (see `docs/FORCEFIELDS.md`), an
 exporter writes the files an MD engine reads. Phase 5 is in progress: the
 writers below exist and are checked as described under "How the files are
-checked". GROMACS, LAMMPS and AMBER (sander) have run the reference systems
-(see "Runs in the engines"); NAMD and CHARMM have not yet.
+checked". GROMACS, LAMMPS, AMBER (sander) and CHARMM have run the reference
+systems (see "Runs in the engines"); NAMD has not yet.
 
 ```python
 from polysacc.export import write_amber, write_charmm, write_gromacs, write_lammps
@@ -16,7 +16,7 @@ files = write_gromacs(typed, topology, "out/gromacs")   # returns {kind: path}
 | Engine | Function | Files | Force fields |
 |---|---|---|---|
 | GROMACS | `write_gromacs` | `system.top`, `system.gro`, `em.mdp`, `nvt.mdp` (and `npt.mdp` with a box) | CHARMM36, GLYCAM06 |
-| CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.prm`, `charmm_min.inp`, `namd_min.conf` | CHARMM36 |
+| CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.rtf`, `system.prm`, `charmm_min.inp`, `namd_min.conf` | CHARMM36 |
 | AMBER | `write_amber` | `system.prmtop`, `system.inpcrd`, `min.in` (and `nvt.in`, `npt.in` with a box) | GLYCAM06 |
 | LAMMPS | `write_lammps` | `system.data`, `system.settings`, `in.min` | CHARMM36, GLYCAM06 |
 
@@ -128,9 +128,10 @@ Extra salt beyond the counterions is not added.
   CHARMM-family force fields and AMBER files only for AMBER-family ones. Use
   GROMACS or LAMMPS for either.
 - **Chains bonded across the box** (infinite chains): GROMACS files set
-  `periodic-molecules = yes`; NAMD and LAMMPS handle such bonds directly. The
-  CHARMM input carries a note that image patches are needed and are not
-  written. AMBER files are refused, because the AMBER programs do not apply
+  `periodic-molecules = yes`; NAMD and LAMMPS handle such bonds directly.
+  CHARMM needs image patches for them, which are not written: for such a
+  structure `charmm_min.inp` reads the files, says so and stops, and the NAMD
+  input is the one to use. AMBER files are refused, because the AMBER programs do not apply
   the box to bonded terms (override with `allow_periodic_bonds=True`).
 - **Box shape.** Engines want a box whose second and third vectors lean by at
   most half a box length. Where a crystal's box leans more (cellulose II), the
@@ -268,6 +269,43 @@ the exporter wrote to. The run should finish without errors or warnings about
 missing parameters, and the potential energy should fall during the
 minimization.
 
+### CHARMM
+
+CHARMM c51b1 (built from source with gfortran 15 in WSL, without MPI) ran
+`charmm_min.inp` for the CHARMM36 systems on 2026-12-17.
+
+| System | Atoms | Result |
+|---|---|---|
+| Finite crystal with sulfate and methyl groups and sodium | 738 | minimized, 1000 steps, no warnings |
+| Sulfated chain with sodium in TIP3P water | 4753 | minimized, 1000 steps, no warnings |
+| Cellulose I-beta crystal, chains bonded across the box | 4032 | files read; the input stops with a message (no image patches) |
+
+Energies before the minimization, against `single_point_energy`:
+
+- The bond, angle, Urey-Bradley and dihedral energies of both minimized
+  systems equal the reference in every printed digit (5 decimals).
+- For the finite crystal with no truncation (`cutnb 999`), the van der Waals
+  energy equals the reference (1919.3077 kcal/mol) and the electrostatic
+  energy is 1747.2970 against 1747.2555: larger by 2.4 parts in 100 000,
+  because CHARMM's conversion factor (332.0716) differs from the 332.0636 of
+  the reference.
+- With water, the non-bonded energy (PME) was not compared.
+
+The first runs failed, and the exporter was changed for each cause:
+
+- CHARMM stops on a line longer than its command line. The title lines,
+  which list the force-field files, are now wrapped.
+- CHARMM needs the atom types declared before it reads the parameters.
+  `system.rtf` (types and masses only) is now written and read first.
+- CHARMM reads one empty record for a PSF section with no entries. A PSF
+  without impropers lacked it, and every later section was read one line off.
+  NAMD and OpenMM do not mind either form.
+- `image byres select all` re-centred the residues of the chain one by one
+  and pulled them apart (bond energy 658 000 kcal/mol). Only segments of
+  one-residue molecules (water, ions) are re-centred now.
+- With chains bonded across the box, CHARMM ran with a bond energy of 19
+  million kcal/mol. The input now stops instead.
+
 **GROMACS**
 
 ```bash
@@ -309,5 +347,6 @@ python -m pytest tests/test_export.py
 If a run fails or an energy disagrees, please report the engine version, the
 command and the message.
 
-Not yet done: a minimization in NAMD or CHARMM (see the section above for how
-to run one), and the engine runs as part of the test suite.
+Not yet done: a minimization in NAMD (see the commands above), CHARMM image
+patches for chains bonded across the box, and the engine runs as part of the
+test suite.

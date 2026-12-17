@@ -38,11 +38,21 @@ def _require_charmm(topology: Topology) -> None:
         )
 
 
+TITLE_WIDTH = 78
+
+
 def _title(topology: Topology, what: str) -> list[str]:
     lines = [f"* {what} written by PolySacc Studio {__version__}"]
-    lines.append(
-        f"* force field {topology.forcefield}: " + ", ".join(f.name for f in topology.files)
-    )
+    # CHARMM stops on a line longer than its command buffer, so the file
+    # names are wrapped (found by running the files in CHARMM c51b1)
+    line = f"* force field {topology.forcefield}:"
+    names = [f.name for f in topology.files]
+    for name, end in zip(names, [","] * (len(names) - 1) + [""]):
+        if len(line) + len(name) + 2 > TITLE_WIDTH:
+            lines.append(line)
+            line = "*  "
+        line += f" {name}{end}"
+    lines.append(line)
     if not topology.complete:
         lines.append(
             "* WARNING: INCOMPLETE TOPOLOGY, written on explicit request. Do not simulate."
@@ -65,6 +75,9 @@ def _index_section(count: int, label: str, table: np.ndarray, per_line: int) -> 
     width = per_line * table.shape[1]
     for start in range(0, len(flat), width):
         lines.append("".join(f"{v:10d}" for v in flat[start : start + width]))
+    if not flat:
+        # CHARMM reads one (empty) record for a section with no entries
+        lines.append("")
     return [*lines, ""]
 
 
@@ -112,6 +125,27 @@ def format_psf(system: System, topology: Topology) -> str:
     return "\n".join(lines)
 
 
+def _mass_lines(topology: Topology) -> list[str]:
+    """One MASS line per atom type in use, numbered alike in every file."""
+    lines = []
+    for number, name in enumerate(sorted(topology.nonbonded), start=1):
+        first = int(np.nonzero(topology.types == name)[0][0])
+        lines.append(f"MASS {number:5d} {name:<6s} {topology.masses[first]:10.5f}")
+    return lines
+
+
+def format_rtf(topology: Topology) -> str:
+    """A topology file that declares the atom types and their masses only.
+
+    CHARMM needs the types declared before it reads the parameters; the
+    structure itself comes from the PSF, so no residue is written.
+    """
+    lines = [*_title(topology, "atom types"), "*", "   36  1", ""]
+    lines += _mass_lines(topology)
+    lines += ["", "END", ""]
+    return "\n".join(lines)
+
+
 def format_crd(system: System, topology: Topology) -> str:
     """Coordinates as an extended CHARMM coordinate card."""
     _require_charmm(topology)
@@ -145,12 +179,8 @@ def format_prm(topology: Topology, waters: Waters | None = None) -> str:
     header of the CHARMM36 parameter files.
     """
     _require_charmm(topology)
-    lines = [*_title(topology, "parameters"), "*", "", "ATOMS"]
-    types = topology.types
+    lines = [*_title(topology, "parameters"), "*", "", "ATOMS", *_mass_lines(topology)]
     used = sorted(topology.nonbonded)
-    for number, name in enumerate(used, start=1):
-        first = int(np.nonzero(types == name)[0][0])
-        lines.append(f"MASS {number:5d} {name:<6s} {topology.masses[first]:10.5f}")
 
     lines += ["", "BONDS"]
     seen: set[tuple[str, ...]] = set()
@@ -230,10 +260,34 @@ def _fft_size(length: float) -> int:
         n += 1
 
 
+def _image_centering(system: System, topology: Topology) -> list[str]:
+    """Re-centring by residue, for the segments of one-residue molecules only.
+
+    CHARMM does not use the nearest image for bonds, so a molecule of several
+    residues must not be re-centred residue by residue: that pulls its
+    residues apart (seen in CHARMM c51b1 as a bond energy of 658 000 kcal/mol
+    for a chain in water). Such molecules are left where they are.
+    """
+    segments = np.array(_segments(system))
+    molecule = topology.molecule_of_atom
+    lines, left = [], 0
+    for segment in dict.fromkeys(segments.tolist()):
+        atoms = np.nonzero(segments == segment)[0]
+        pairs = np.unique(np.stack([system.resindex[atoms], molecule[atoms]]), axis=1)
+        if len(np.unique(pairs[0])) == pairs.shape[1] == len(np.unique(pairs[1])):
+            lines.append(f"image byres select segid {segment} end")
+        else:
+            left += 1
+    if left:
+        lines.insert(0, f"! {left} segment(s) of molecules with several residues: not re-centred")
+    return lines
+
+
 def format_charmm_input(system: System, topology: Topology, name: str) -> str:
     """A CHARMM input file that reads the files and minimizes."""
     lines = [*_title(topology, "minimization input"), "*", ""]
     lines += [
+        f"read rtf card name {name}.rtf",
         f"read para card flex name {name}.prm",
         f"read psf card name {name}.psf",
         f"read coor card name {name}.crd",
@@ -242,16 +296,22 @@ def format_charmm_input(system: System, topology: Topology, name: str) -> str:
     if system.box is not None:
         a, b, c, alpha, beta, gamma = system.box.parameters
         if is_periodic_molecule(system):
+            # without image patches CHARMM takes each such bond at its full
+            # length across the box (19 million kcal/mol for a small crystal
+            # in CHARMM c51b1), so the input stops instead of running wrongly
             lines += [
-                "! NOTE: chains in this structure are bonded to their own periodic images.",
-                "! CHARMM needs image patches (IMPATCH) for such bonds; they are not written",
-                "! here. Use the NAMD input, which handles bonds across the box directly.",
+                "! Chains in this structure are bonded to their own periodic images.",
+                "! CHARMM needs image patches (IMPATCH) for such bonds, and they are not",
+                "! written here. Use the NAMD input, which handles bonds across the box.",
+                "echo this structure has bonds across the box: use the NAMD input",
+                "stop",
                 "",
             ]
+            return "\n".join(lines)
         lines += [
             f"crystal define triclinic {a:.6f} {b:.6f} {c:.6f} {alpha:.6f} {beta:.6f} {gamma:.6f}",
             "crystal build cutoff 14.0 noper 0",
-            "image byres select all end",
+            *_image_centering(system, topology),
             "energy atom vatom vfswitch cutnb 14.0 ctofnb 12.0 ctonnb 10.0 -",
             "       ewald pmewald kappa 0.34 order 6 "
             f"fftx {_fft_size(a)} ffty {_fft_size(b)} fftz {_fft_size(c)}",
@@ -333,7 +393,7 @@ def write_charmm(
     *,
     allow_incomplete: bool = False,
 ) -> dict[str, Path]:
-    """Write ``name.psf``, ``name.crd``, ``name.pdb``, ``name.prm`` and the
+    """Write ``name.psf``, ``name.crd``, ``name.pdb``, ``name.rtf``, ``name.prm`` and the
     starter inputs ``charmm_min.inp`` and ``namd_min.conf``.
 
     The PDB file carries the same coordinates as the CRD file, for NAMD.
@@ -347,6 +407,7 @@ def write_charmm(
         "psf": directory / f"{name}.psf",
         "crd": directory / f"{name}.crd",
         "pdb": directory / f"{name}.pdb",
+        "rtf": directory / f"{name}.rtf",
         "prm": directory / f"{name}.prm",
         "charmm": directory / "charmm_min.inp",
         "namd": directory / "namd_min.conf",
@@ -354,6 +415,7 @@ def write_charmm(
     write_text(files["psf"], format_psf(system, topology))
     write_text(files["crd"], format_crd(system, topology))
     write_text(files["pdb"], _format_pdb(system, topology))
+    write_text(files["rtf"], format_rtf(topology))
     write_text(files["prm"], format_prm(topology, find_waters(system, topology)))
     write_text(files["charmm"], format_charmm_input(system, topology, name))
     write_text(files["namd"], format_namd_input(system, topology, name))
