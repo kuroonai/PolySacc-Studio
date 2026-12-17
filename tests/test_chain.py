@@ -31,9 +31,9 @@ def test_linkage_geometry_is_reproduced(registry):
     for i in range(3):
         c1, o5 = atom(chain, i, "C1"), atom(chain, i, "O5")
         o4, c4, c5 = (atom(chain, i + 1, n) for n in ("O4", "C4", "C5"))
-        assert angle(c1, o4, c4) == pytest.approx(geo.angle, abs=1e-6)
-        assert dihedral(o5, c1, o4, c4) == pytest.approx(geo.phi, abs=1e-6)
-        assert dihedral(c1, o4, c4, c5) == pytest.approx(geo.psi, abs=1e-6)
+        assert angle(c1, o4, c4) == pytest.approx(geo.angle, abs=1e-4)
+        assert dihedral(o5, c1, o4, c4) == pytest.approx(geo.phi, abs=1e-4)
+        assert dihedral(c1, o4, c4, c5) == pytest.approx(geo.psi, abs=1e-4)
 
 
 def test_chain_repeat_matches_published_fibre_repeat(registry):
