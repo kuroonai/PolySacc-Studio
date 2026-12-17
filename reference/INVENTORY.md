@@ -73,10 +73,20 @@ Checked on 2026-12-16 against the primary papers (text extracted from the PDFs
 in `papers/cellulose-structures/`): the Cellulose Modeler transcription of
 cellulose II agrees with Table 2 of doi:10.1021/bm005612q for all 36 atoms,
 and that of cellulose III_I agrees with Table 2 of doi:10.1021/ma0485585 for
-all 18 atoms, to every printed digit. Neither table contains hydroxyl
-hydrogens. The Iα and Iβ papers print no coordinate table (the coordinates are
-in their supporting information, which is what COD holds), so only the cell
-parameters could be compared there.
+its 18 atoms, to every printed digit. The III_I table also lists three hydroxyl
+deuterium positions (oH2, oH3, oH6) that the Cellulose Modeler file leaves
+out. The Iα and Iβ papers print no coordinate table (the coordinates are in
+their supporting information, which is what COD holds); their cell parameters
+agree with the COD files, except that the Iβ paper prints γ = 96.5° and COD
+96.55°.
+
+The files PolySacc uses for these two allomorphs are its own transcriptions
+of the printed tables, not copies of the Cellulose Modeler files:
+
+| Project | Type | URL | License | Local path | Status |
+|---|---|---|---|---|---|
+| Cellulose II (Langan, Nishiyama, Chanzy, Biomacromolecules 2001, 2, 410) | CIF transcribed from Table 2 and Table 1 of the paper | https://doi.org/10.1021/bm005612q | numerical data from the paper; cite the paper | `structures/cellulose/Langan2001_cellulose_II.cif` | transcribed 2026-12-16, in the repository |
+| Cellulose III_I (Wada, Chanzy, Nishiyama, Langan, Macromolecules 2004, 37, 8548) | CIF transcribed from Table 2 and Table 1 of the paper | https://doi.org/10.1021/ma0485585 | numerical data from the paper; cite the paper | `structures/cellulose/Wada2004_cellulose_IIII.cif` | transcribed 2026-12-16, in the repository |
 
 ## Needs manual download
 

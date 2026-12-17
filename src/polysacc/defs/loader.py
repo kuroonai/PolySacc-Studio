@@ -145,7 +145,7 @@ class Registry:
             if crystal.hydroxyl_orientation is not None:
                 for entry in crystal.asymmetric_unit:
                     residue = self.residues[entry.residue]
-                    for site in crystal.hydroxyl_orientation.donors:
+                    for site in crystal.hydroxyl_orientation.donors_for(entry.label):
                         if site not in residue.sites:
                             raise DefinitionError(
                                 f"crystal {crystal.id}: hydroxyl_orientation names site "

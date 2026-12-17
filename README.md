@@ -6,7 +6,8 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 **Status: early development (Phase 3 of 10).** What works today:
 
-- cellulose Iα and Iβ crystals of any size, from published crystal structures
+- cellulose Iα, Iβ, II and III_I crystals of any size, from published crystal
+  structures
 - cross-sections bounded by chosen crystal faces, for example (110), (1-10),
   (100), (010)
 - finite crystals and crystals with infinite (periodic) chains
@@ -137,6 +138,15 @@ writing a YAML file and loading its directory with
   (doi:10.1021/ja0257319), from Crystallography Open Database entry 4114994.
 - Cellulose Iα: Nishiyama, Sugiyama, Chanzy, Langan, *J. Am. Chem. Soc.* 2003,
   125, 14300 (doi:10.1021/ja037055w), from COD entry 4114383.
+- Cellulose II: Langan, Nishiyama, Chanzy, *Biomacromolecules* 2001, 2, 410
+  (doi:10.1021/bm005612q), transcribed from the table in the paper. Two
+  antiparallel chains. The table has no hydroxyl hydrogens; they are placed
+  to follow the hydrogen bonds of the neutron study of cellulose II (Langan,
+  Nishiyama, Chanzy, *J. Am. Chem. Soc.* 1999, 121, 9940,
+  doi:10.1021/ja9916254), which differ between the two chains.
+- Cellulose III_I: Wada, Chanzy, Nishiyama, Langan, *Macromolecules* 2004, 37,
+  8548 (doi:10.1021/ma0485585), transcribed from the table in the paper,
+  including its hydroxyl hydrogen positions.
 - The Iβ database entry has no hydroxyl hydrogens. They are placed to follow
   the hydrogen-bond pattern published in the paper; where a chain has no
   neighbour to bond to (surfaces, chain ends) they are placed to avoid other

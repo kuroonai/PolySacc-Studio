@@ -207,10 +207,26 @@ class CrystalResidue(_Model):
 
 
 class HydroxylOrientation(_Model):
-    """Published hydrogen-bond pattern: donor site -> acceptor atom name."""
+    """Published hydrogen-bond pattern: donor site -> acceptor atom name.
+
+    ``donors`` applies to every residue. ``donors_by_label`` gives the pattern
+    of the residues that come from one entry of the asymmetric unit, named by
+    its label, for crystals whose chains differ; it replaces ``donors`` for
+    those residues.
+    """
 
     source: Source
-    donors: dict[Identifier, AtomName]
+    donors: dict[Identifier, AtomName] = Field(default_factory=dict)
+    donors_by_label: dict[str, dict[Identifier, AtomName]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> HydroxylOrientation:
+        if not self.donors and not self.donors_by_label:
+            raise ValueError("a hydroxyl orientation needs donors or donors_by_label")
+        return self
+
+    def donors_for(self, label: str) -> dict[str, str]:
+        return dict(self.donors_by_label.get(label, self.donors))
 
 
 class ReferenceValue(_Model):
@@ -242,6 +258,14 @@ class CrystalDef(_Model):
             parse_symmetry_operation(op)
         if not self.asymmetric_unit:
             raise ValueError(f"crystal {self.id}: the asymmetric unit is empty")
+        if self.hydroxyl_orientation is not None:
+            labels = {entry.label for entry in self.asymmetric_unit}
+            unknown = set(self.hydroxyl_orientation.donors_by_label) - labels
+            if unknown:
+                raise ValueError(
+                    f"crystal {self.id}: hydroxyl_orientation names labels {sorted(unknown)} "
+                    "that the asymmetric unit does not have"
+                )
         return self
 
 

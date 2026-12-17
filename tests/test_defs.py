@@ -93,3 +93,14 @@ def test_duplicate_ids_are_rejected():
 def test_unknown_id_lists_what_exists(registry):
     with pytest.raises(DefinitionError, match="available"):
         registry.residue("nonexistent")
+
+
+def test_hydrogen_bond_pattern_per_chain_is_checked():
+    crystal = raw("crystals/cellulose_II.yaml")
+    crystal["hydroxyl_orientation"]["donors_by_label"]["third chain"] = {"O2": "O6"}
+    with pytest.raises(DefinitionError, match="third chain"):
+        parse_definition(crystal)
+    crystal = raw("crystals/cellulose_II.yaml")
+    crystal["hydroxyl_orientation"]["donors_by_label"] = {}
+    with pytest.raises(DefinitionError, match="donors"):
+        parse_definition(crystal)

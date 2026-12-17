@@ -9,8 +9,15 @@ from polysacc.core.elements import AVOGADRO, atomic_weight
 from polysacc.core.geometry import unit
 from polysacc.validate import check_residues, closest_contact
 
-CRYSTALS = ["cellulose_Ibeta", "cellulose_Ialpha"]
+CRYSTALS = ["cellulose_Ibeta", "cellulose_Ialpha", "cellulose_II", "cellulose_III_I"]
 BULK = Supercell(2, 2, (True, True))
+
+
+def published_volume(cdef) -> float:
+    """Cell volume printed in the source, or the volume of the printed cell."""
+    if "cell_volume" in cdef.reference_values:
+        return float(cdef.reference_values["cell_volume"].value)
+    return float(abs(np.linalg.det(cell_matrix(**cdef.cell.model_dump()))))
 
 
 def layer_profile(system, registry, crystal, hkl):
@@ -34,8 +41,7 @@ def test_bulk_crystal_reproduces_the_published_cell(registry, crystal):
     cell = cdef.cell
     assert (a / 2, b / 2, c / 3) == pytest.approx((cell.a, cell.b, cell.c), abs=1e-9)
     assert (alpha, beta, gamma) == pytest.approx((cell.alpha, cell.beta, cell.gamma), abs=1e-9)
-    published_volume = cdef.reference_values["cell_volume"].value
-    assert system.box.volume / 12 == pytest.approx(published_volume, abs=0.1)
+    assert system.box.volume / 12 == pytest.approx(published_volume(cdef), abs=0.1)
 
 
 @pytest.mark.parametrize("crystal", CRYSTALS)
@@ -49,7 +55,7 @@ def test_bulk_density_follows_from_cell_and_composition(registry, crystal):
         "C": 6 * system.n_residues, "H": 10 * system.n_residues, "O": 5 * system.n_residues
     }  # fmt: skip
     agu = 6 * atomic_weight("C") + 10 * atomic_weight("H") + 5 * atomic_weight("O")
-    volume_cm3 = cdef.reference_values["cell_volume"].value * 1e-24
+    volume_cm3 = published_volume(cdef) * 1e-24
     expected = per_cell * agu / AVOGADRO / volume_cm3
     assert system.density() == pytest.approx(expected, rel=2e-4)
 
@@ -205,3 +211,94 @@ def test_build_is_deterministic(registry):
 def test_bad_input(registry, kwargs, message):
     with pytest.raises(ValueError, match=message):
         build_crystal("cellulose_Ibeta", registry=registry, **kwargs)
+
+
+# ------------------------------------------------- cellulose II and III_I
+def hydrogen_bond_lengths(system, donor_hydrogen, acceptor, residues):
+    """Distance from each given hydroxyl hydrogen to the nearest acceptor atom."""
+    from polysacc.build.hydroxyl import Environment
+
+    env = Environment(
+        system.xyz, system.names, system.resindex, system.box.matrix, system.box.periodic
+    )
+    targets = env.points[env.names[env.index] == acceptor]
+    picked = (system.names == donor_hydrogen) & np.isin(system.resindex, residues)
+    return [float(np.linalg.norm(targets - h, axis=1).min()) for h in system.xyz[picked]]
+
+
+def test_cellulose_iii_reproduces_the_published_cell_and_density(registry):
+    """Wada et al. 2004, Table 1: V = 347.7 A^3, crystalline density 1.54 g/cm^3."""
+    system = build_crystal(
+        "cellulose_III_I", BULK, repeats=2, periodic_chain=True, registry=registry
+    )
+    reference = registry.crystal("cellulose_III_I").reference_values
+    cells = 2 * 2 * 2
+    assert system.box.volume / cells == pytest.approx(reference["cell_volume"].value, abs=0.1)
+    assert system.density() == pytest.approx(reference["density"].value, abs=0.015)
+    assert system.n_chains == 4 and system.n_residues == 16  # one chain per cell
+    # hydroxyl hydrogens are the neutron positions; the paper's Table 3 lists
+    # O2-H...O6 (H...O 1.642), O3-H...O5 (1.979) and O6-H...O2 (1.706)
+    assert system.provenance["modelled_hydroxyl_hydrogens"] == {
+        "hydrogen-bond pattern": 0, "steric": 0
+    }  # fmt: skip
+    everything = np.arange(system.n_residues)
+    for hydrogen, acceptor, published in (
+        ("HO2", "O6", 1.642),
+        ("HO3", "O5", 1.979),
+        ("HO6", "O2", 1.706),
+    ):
+        for length in hydrogen_bond_lengths(system, hydrogen, acceptor, everything):
+            assert length == pytest.approx(published, abs=0.05)
+
+
+def test_cellulose_ii_has_antiparallel_chains(registry):
+    system = build_crystal("cellulose_II", Supercell(2, 2), dp=6, registry=registry)
+    assert system.n_chains == 8
+    direction = []
+    for chain in range(system.n_chains):
+        residues = np.nonzero(system.res_chain == chain)[0]
+        first = system.xyz[(system.resindex == residues[0]) & (system.names == "C1")][0]
+        last = system.xyz[(system.resindex == residues[-1]) & (system.names == "C1")][0]
+        direction.append(float(np.sign(last[2] - first[2])))
+        # every chain is stored from its non-reducing end to its reducing end
+        assert "O1" in system.names[system.resindex == residues[-1]]
+        assert "HO4" in system.names[system.resindex == residues[0]]
+    assert direction == [1.0, -1.0] * 4  # origin chains up, center chains down
+    assert check_residues(system, registry) == []
+    contact = closest_contact(system)
+    assert contact is not None and contact.distance > 1.5
+
+
+def test_cellulose_ii_follows_the_published_hydrogen_bonds(registry):
+    """Langan et al. 1999, Table 3: the scheme differs between the two chains."""
+    system = build_crystal("cellulose_II", BULK, repeats=2, periodic_chain=True, registry=registry)
+    assert system.provenance["modelled_hydroxyl_hydrogens"] == {
+        "hydrogen-bond pattern": 3 * system.n_residues, "steric": 0
+    }  # fmt: skip
+    assert system.provenance["sources"] == ["10.1021/bm005612q", "10.1021/ja9916254"]
+    chain = system.res_chain
+    origin, center = np.nonzero(chain % 2 == 0)[0], np.nonzero(chain % 2 == 1)[0]
+    scheme = (
+        (origin, "HO2", "O6"), (origin, "HO3", "O5"), (origin, "HO6", "O6"),
+        (center, "HO2", "O2"), (center, "HO3", "O5"), (center, "HO6", "O2"),
+    )  # fmt: skip
+    for residues, hydrogen, acceptor in scheme:
+        lengths = hydrogen_bond_lengths(system, hydrogen, acceptor, residues)
+        assert len(lengths) == len(residues) and max(lengths) < 2.3
+
+
+@pytest.mark.parametrize("crystal", ["cellulose_II", "cellulose_III_I"])
+def test_new_allomorphs_can_be_cut_and_functionalized(registry, crystal):
+    from polysacc.chem import Counterions, Scope, Step, Target, functionalize
+
+    section = Faces((Face((1, 0, 0), 3), Face((0, 1, 0), 3)))
+    system = build_crystal(crystal, section, dp=8, registry=registry)
+    assert check_residues(system, registry) == []
+    assert closest_contact(system).distance > 1.5
+    step = Step("sulfate", Target(ds=0.1), Scope(positions=("O6",), location="surface"))
+    modified, report = functionalize(
+        system, [step], seed=1, registry=registry, counterions=Counterions()
+    )
+    assert report.degree_of_substitution == pytest.approx(0.1, abs=0.5 / system.n_residues)
+    assert report.net_charge == 0 and check_residues(modified, registry) == []
+    assert closest_contact(modified).distance >= 1.5

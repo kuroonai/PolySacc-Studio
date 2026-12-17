@@ -133,7 +133,7 @@ def assemble(
     chain_ids: Sequence[str],
     chain_periodic: Sequence[bool],
     links: Sequence[tuple[int, int, LinkageDef, tuple[int, int, int]]],
-    acceptor_names: dict[str, str] | None,
+    acceptor_names: Sequence[dict[str, str]] | None,
     lattice: Array | None,
     periodic: tuple[bool, bool, bool],
     box: Box | None,
@@ -145,6 +145,8 @@ def assemble(
     have no coordinates, writes atoms in definition order, and creates the
     intra-residue and glycosidic bonds. ``links`` holds (donor residue,
     acceptor residue, linkage, periodic image of the acceptor).
+    ``acceptor_names`` gives, for each residue, the published hydrogen-bond
+    pattern of its hydroxyl groups (site -> acceptor atom name).
     """
     # known atoms, for the neighbour search
     flat_xyz: list[Array] = []
@@ -182,7 +184,7 @@ def assemble(
                     f"{site.carbon}/{site.oxygen}"
                 )
             carbon, oxygen = slot[r][site.carbon], slot[r][site.oxygen]
-            wanted = acceptor_names.get(label) if acceptor_names else None
+            wanted = acceptor_names[r].get(label) if acceptor_names else None
             target = env.acceptor(oxygen, wanted) if wanted else None
             if target is not None:
                 directed.append((r, site.hydrogen, carbon, oxygen, target))

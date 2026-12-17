@@ -1,0 +1,59 @@
+# Cellulose II (mercerized ramie), synchrotron X-ray fibre diffraction.
+# Transcribed from Table 2 of Langan, Nishiyama, Chanzy, Biomacromolecules 2001, 2, 410-416,
+# doi:10.1021/bm005612q. Cell and space group from Table 1 of the same paper (P21, unique axis c).
+# Labels as printed: suffix o = origin chain, c = center chain. O1 is the glycosidic oxygen.
+# Hydrogens ride on their carbons; the table has no hydroxyl hydrogens.
+data_cellulose_II
+_symmetry_space_group_name_H-M 'P 1 1 21'
+_cell_length_a 8.10(1)
+_cell_length_b 9.03(1)
+_cell_length_c 10.31(1)
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 117.10(5)
+loop_
+_symmetry_equiv_pos_as_xyz
+'x, y, z'
+'-x, -y, z+1/2'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+C1o C -0.043(6) 0.007(7) 0.381(2)
+H1o H -0.1257 -0.1115 0.3924
+C2o C -0.125(7) 0.086(7) 0.286(3)
+H2o H -0.0411 0.2049 0.2764
+C3o C -0.151(7) -0.003(9) 0.156(3)
+H3o H -0.2396 -0.1205 0.1677
+O2o O -0.299(7) 0.062(8) 0.334(4)
+C4o C 0.034(7) 0.008(8) 0.112(3)
+H4o H 0.1198 0.1243 0.0929
+O3o O -0.224(10) 0.069(12) 0.066(4)
+C5o C 0.118(9) -0.057(9) 0.216(3)
+H5o H 0.0297 -0.1731 0.2320
+O1o O 0.011(6) -0.091(6) -0.001(2)
+O5o O 0.133(6) 0.034(8) 0.333(3)
+C6o C 0.298(13) -0.053(13) 0.183(5)
+H6oA H 0.2935 -0.0928 0.0947
+H6oB H 0.3960 0.0603 0.1874
+O6o O 0.337(12) -0.155(12) 0.270(8)
+C1c C 0.468(6) 0.522(6) -0.150(2)
+H1c H 0.5652 0.6374 -0.1577
+C2c C 0.318(7) 0.506(8) -0.054(3)
+H2c H 0.2243 0.3886 -0.0506
+C3c C 0.398(7) 0.559(8) 0.082(3)
+H3c H 0.4800 0.6792 0.0821
+O2c O 0.230(8) 0.603(9) -0.092(4)
+C4c C 0.509(6) 0.468(7) 0.119(3)
+H4c H 0.4232 0.3516 0.1370
+O3c O 0.250(8) 0.523(9) 0.170(4)
+C5c C 0.640(7) 0.474(10) 0.011(3)
+H5c H 0.7246 0.5920 -0.0036
+O1c O 0.621(5) 0.539(6) 0.232(2)
+O5c O 0.541(8) 0.413(8) -0.108(3)
+C6c C 0.757(12) 0.392(17) 0.037(5)
+H6cA H 0.8256 0.4356 0.1166
+H6cB H 0.6794 0.2739 0.0479
+O6c O 0.886(13) 0.418(15) -0.067(8)

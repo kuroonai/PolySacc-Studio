@@ -300,6 +300,8 @@ def build_crystal(
     coords: list[dict[str, Array]] = []
     removed: list[set[str]] = []
     chain_of: list[int] = []
+    label_of: list[str] = []
+    units = len(cdef.asymmetric_unit)
     links: list[tuple[int, int, LinkageDef, tuple[int, int, int]]] = []
     for chain_index, (i, j, k) in enumerate(selected):
         cell_chain = chains[k]
@@ -336,6 +338,7 @@ def build_crystal(
             coords.append(xyz)
             removed.append(gone)
             chain_of.append(chain_index)
+            label_of.append(cdef.asymmetric_unit[p % units].label)
             if m > 0:
                 links.append((first + m - 1, first + m, link, (0, 0, 0)))
         if periodic_chain:
@@ -372,7 +375,9 @@ def build_crystal(
         box = Box(box_matrix, (lateral_periodic[0], lateral_periodic[1], periodic_chain))
 
     acceptor_names = (
-        dict(cdef.hydroxyl_orientation.donors) if cdef.hydroxyl_orientation is not None else None
+        [cdef.hydroxyl_orientation.donors_for(label) for label in label_of]
+        if cdef.hydroxyl_orientation is not None
+        else None
     )
     sources = [cdef.source.doi or cdef.source.url or cdef.source.citation]
     if cdef.hydroxyl_orientation is not None:
