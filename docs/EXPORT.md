@@ -90,7 +90,9 @@ structure directly from the topology, with no cut-off. The tests require:
 - OpenMM, an independent program, reading the GROMACS, CHARMM and AMBER files
   to reproduce that energy (within 0.001 kcal/mol for the made-up test force
   fields and 0.01 kcal/mol for CHARMM36 and GLYCAM06 on a functionalized
-  chain). These tests run only where OpenMM is installed.
+  chain and on a finite crystal with sulfate and methyl groups on its
+  surface). OpenMM is installed with the development requirements; it is
+  not needed to use PolySacc.
 - the LAMMPS files, re-read by a small evaluator in the tests that follows the
   formulas of the LAMMPS manual, to reproduce it as well (finite structures
   only).
@@ -147,7 +149,7 @@ compare the bond, angle and dihedral terms.
 The energy checks against OpenMM can be run on any system:
 
 ```bash
-python -m pip install openmm
+python -m pip install -r requirements-dev.txt
 python -m pytest tests/test_export.py
 ```
 

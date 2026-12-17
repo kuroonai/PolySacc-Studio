@@ -6,4 +6,5 @@ ruff>=0.6
 mypy>=1.10
 types-PyYAML
 gemmi>=0.6        # only for tools/make_cellulose_data.py
+openmm>=8.1       # independent reader for the exported files (tests only)
 -e .

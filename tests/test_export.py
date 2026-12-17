@@ -23,7 +23,7 @@ import pytest
 
 from polysacc import __version__
 from polysacc.build import Supercell, build_chain, build_crystal, solvate
-from polysacc.chem import Counterions, Step, Target, functionalize
+from polysacc.chem import Counterions, Scope, Step, Target, functionalize
 from polysacc.export import (
     ExportError,
     format_prmtop,
@@ -571,25 +571,10 @@ def test_openmm_reproduces_the_energy_of_amber_files(amber_case, tmp_path):
     assert _read_with_openmm("amber", files) == pytest.approx(reference, abs=1e-3)
 
 
-@pytest.mark.parametrize("forcefield_id", ["charmm36", "glycam06"])
-def test_real_force_field_energies_agree_across_formats(tmp_path, registry, forcefield_id):
-    """Functionalized chain, real force-field files: every format gives the
-    reference energy within 0.01 kcal/mol (coordinates written with 6 decimals)."""
-    pytest.importorskip("openmm")
-    directory = forcefield_directory(forcefield_id) or REAL[forcefield_id]
-    if not directory.is_dir():
-        pytest.skip(f"the files of {forcefield_id} are not available")
-    forcefield = load_forcefield(forcefield_id, directory, registry=registry)
-    chain = build_chain([RES] * 4, LINK, registry)
-    steps = [
-        Step("methyl", Target(sites=((0, 1, "O3"),))),
-        Step("sulfate", Target(sites=((0, 2, "O6"),))),
-        Step("acetyl", Target(sites=((0, 3, "O2"),))),
-        Step("carboxylate", Target(sites=((0, 4, "O6"),))),
-    ]
-    ions = Counterions() if forcefield_id == "charmm36" else None
-    modified, _ = functionalize(chain, steps, seed=1, registry=registry, counterions=ions)
-    system, topology = assign(modified, forcefield, registry=registry)
+def _check_every_format(system, topology, tmp_path) -> None:
+    """Every format of a structure without a box gives the reference energy
+    within 0.01 kcal/mol (coordinates written with 6 decimals)."""
+    forcefield_id = "charmm36" if topology.family == "charmm" else "glycam06"
     arranged, moved = arrange_residues(system, topology)
     reference = single_point_energy(arranged, moved)["total"]
     native = "charmm" if forcefield_id == "charmm36" else "amber"
@@ -610,6 +595,48 @@ def test_real_force_field_energies_agree_across_formats(tmp_path, registry, forc
     for kind, energy in energies.items():
         assert energy == pytest.approx(reference, abs=0.01), kind
     assert format_top(arranged, moved).count("[ moleculetype ]") >= 1
+
+
+@pytest.mark.parametrize("forcefield_id", ["charmm36", "glycam06"])
+def test_real_force_field_energies_agree_across_formats(tmp_path, registry, forcefield_id):
+    """Functionalized chain, real force-field files: every format gives the
+    reference energy within 0.01 kcal/mol (coordinates written with 6 decimals)."""
+    pytest.importorskip("openmm")
+    directory = forcefield_directory(forcefield_id) or REAL[forcefield_id]
+    if not directory.is_dir():
+        pytest.skip(f"the files of {forcefield_id} are not available")
+    forcefield = load_forcefield(forcefield_id, directory, registry=registry)
+    chain = build_chain([RES] * 4, LINK, registry)
+    steps = [
+        Step("methyl", Target(sites=((0, 1, "O3"),))),
+        Step("sulfate", Target(sites=((0, 2, "O6"),))),
+        Step("acetyl", Target(sites=((0, 3, "O2"),))),
+        Step("carboxylate", Target(sites=((0, 4, "O6"),))),
+    ]
+    ions = Counterions() if forcefield_id == "charmm36" else None
+    modified, _ = functionalize(chain, steps, seed=1, registry=registry, counterions=ions)
+    system, topology = assign(modified, forcefield, registry=registry)
+    _check_every_format(system, topology, tmp_path)
+
+
+@pytest.mark.parametrize("forcefield_id", ["charmm36", "glycam06"])
+def test_real_force_field_functionalized_crystal(tmp_path, registry, forcefield_id):
+    """Reference system "functionalized crystal", real files: a finite crystal
+    with sulfate and methyl groups on its surface (and sodium with CHARMM36)."""
+    pytest.importorskip("openmm")
+    directory = forcefield_directory(forcefield_id) or REAL[forcefield_id]
+    if not directory.is_dir():
+        pytest.skip(f"the files of {forcefield_id} are not available")
+    forcefield = load_forcefield(forcefield_id, directory, registry=registry)
+    crystal = build_crystal("cellulose_Ibeta", Supercell(2, 2), dp=4, registry=registry)
+    surface = Scope(positions=("O2", "O3", "O6"), location="surface")
+    steps = [Step("sulfate", Target(ds=0.2), surface), Step("methyl", Target(ds=0.2), surface)]
+    ions = Counterions() if forcefield_id == "charmm36" else None
+    modified, report = functionalize(crystal, steps, seed=2, registry=registry, counterions=ions)
+    assert all(report.ds_by_modification[name] > 0 for name in ("sulfate", "methyl"))
+    system, topology = assign(modified, forcefield, registry=registry)
+    assert topology.complete and system.box is None
+    _check_every_format(system, topology, tmp_path)
 
 
 # ------------------------------------------------- water and periodic boxes
