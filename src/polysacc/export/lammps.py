@@ -39,7 +39,9 @@ from polysacc.export.common import (
     ExportError,
     arrange_residues,
     check,
+    find_waters,
     pairs_14,
+    with_reduced_box,
     write_text,
 )
 
@@ -204,11 +206,21 @@ def _build(system: System, topology: Topology) -> tuple[str, str, dict[str, floa
             "lj": 1.0 / (scnb if scnb is not None else AMBER_SCNB),
             "coul": 1.0 / (scee if scee is not None else AMBER_SCEE),
         }
+    waters = find_waters(system, topology)
+    if len(waters):
+        o, h1, _ = waters.atoms[0].tolist()
+        bond_row = next(r for r, (i, j) in enumerate(topology.bonds.tolist()) if {i, j} == {o, h1})
+        angle_row = next(r for r, (_, j, _) in enumerate(topology.angles.tolist()) if j == o)
+        factors["water_bond"], factors["water_angle"] = bonds[bond_row][0], angles[angle_row][0]
     return "\n".join(data) + "\n", "\n".join(settings) + "\n", factors
 
 
 def format_lammps_input(
-    system: System, topology: Topology, name: str, factors: dict[str, float]
+    system: System,
+    topology: Topology,
+    name: str,
+    factors: dict[str, float],
+    water_types: tuple[int, int] | None = None,
 ) -> str:
     """A starter input: styles, the data and settings files, a minimization."""
     charmm = topology.family == "charmm"
@@ -247,6 +259,11 @@ def format_lammps_input(
             f"special_bonds   lj 0.0 0.0 {factors['lj']:.10g} coul 0.0 0.0 {factors['coul']:.10g}",
         ]
     lines += [f"read_data       {name}.data", f"include         {name}.settings"]
+    if water_types is not None:
+        lines += [
+            "# water is flexible during this minimization. For dynamics hold it rigid:",
+            f"#   fix rigid_water all shake 1.0e-6 200 0 b {water_types[0]} a {water_types[1]}",
+        ]
     if periodic:
         lines.append("kspace_style    pppm 1.0e-5")
     lines += [
@@ -269,6 +286,7 @@ def write_lammps(
 ) -> dict[str, Path]:
     """Write ``name.data``, ``name.settings`` and the starter input ``in.min``."""
     check(system, topology, allow_incomplete)
+    system = with_reduced_box(system)
     system, topology = arrange_residues(system, topology)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -280,5 +298,10 @@ def write_lammps(
     }
     write_text(files["data"], data)
     write_text(files["settings"], settings)
-    write_text(files["input"], format_lammps_input(system, topology, name, factors))
+    water_types = (
+        (int(factors["water_bond"]), int(factors["water_angle"]))
+        if "water_bond" in factors
+        else None
+    )
+    write_text(files["input"], format_lammps_input(system, topology, name, factors, water_types))
     return files

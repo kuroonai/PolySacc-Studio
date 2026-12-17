@@ -1,0 +1,76 @@
+* parameters written by PolySacc Studio <v>
+* force field charmm36: t.rtf, t.prm, u.str
+*
+
+ATOMS
+MASS     1 CT       12.01100
+MASS     2 HC        1.00800
+MASS     3 HO        1.00800
+MASS     4 OE       15.99900
+MASS     5 OH       15.99900
+MASS     6 OS       15.99900
+MASS     7 SU       32.06000
+
+BONDS
+CT     HC        300.00000    1.10000
+CT     OE        350.00000    1.43000
+CT     CT        200.00000    1.53000
+CT     OH        350.00000    1.42000
+OH     HO        500.00000    0.96000
+OE     SU        250.00000    1.60000
+SU     OS        500.00000    1.45000
+
+ANGLES
+HC     CT     OE         45.00000  109.00000
+HC     CT     CT         35.00000  110.00000   20.00000    2.18000
+OE     CT     CT         60.00000  110.00000
+OE     CT     OE         80.00000  108.00000
+CT     CT     CT         50.00000  110.00000
+CT     OE     CT         90.00000  112.00000
+CT     CT     OH         60.00000  110.00000
+HC     CT     OH         45.00000  109.00000
+CT     OH     HO         55.00000  108.00000
+HC     CT     HC         35.00000  109.00000
+CT     OE     SU         15.00000  109.00000
+OE     SU     OS         85.00000   98.00000
+OS     SU     OS        130.00000  109.50000
+OH     CT     OE         80.00000  108.00000
+
+DIHEDRALS
+HC     CT     OE     CT          0.30000  3    0.00000
+CT     CT     OE     CT          0.30000  3    0.00000
+OE     CT     OE     CT          0.30000  3    0.00000
+HC     CT     CT     HC          0.20000  3    0.00000
+HC     CT     CT     OH          0.20000  3    0.00000
+HC     CT     CT     CT          0.20000  3    0.00000
+OE     CT     CT     HC          0.20000  3    0.00000
+OE     CT     CT     OH          1.00000  1  180.00000
+OE     CT     CT     OH          0.50000  2    0.00000
+OE     CT     CT     OH          0.10000  3    0.00000
+OE     CT     CT     CT          0.20000  3    0.00000
+CT     CT     OH     HO          0.15000  3    0.00000
+HC     CT     OH     HO          0.15000  3    0.00000
+CT     CT     CT     OH          0.20000  3    0.00000
+CT     CT     CT     CT          0.20000  3    0.00000
+OH     CT     CT     OH          0.20000  3    0.00000
+OE     CT     CT     OE          0.20000  3    0.00000
+CT     CT     OE     SU          0.30000  3    0.00000
+HC     CT     OE     SU          0.30000  3    0.00000
+OE     CT     OH     HO          0.15000  3    0.00000
+OH     CT     OE     CT          0.30000  3    0.00000
+CT     OE     SU     OS          0.25000  3    0.00000
+
+IMPROPER
+SU     OE     OS     OS         10.00000  0    0.00000
+
+NONBONDED nbxmod  5 atom cdiel fshift vatom vdistance vfswitch -
+cutnb 14.0 ctofnb 12.0 ctonnb 10.0 eps 1.0 e14fac 1.0 wmin 1.5
+CT     0.0   -0.03000    2.00000 0.0   -0.01000    1.90000
+HC     0.0   -0.03000    1.30000
+HO     0.0   -0.04000    0.22000
+OE     0.0   -0.10000    1.65000
+OH     0.0   -0.19000    1.76000
+OS     0.0   -0.12000    1.70000
+SU     0.0   -0.47000    2.10000
+
+END

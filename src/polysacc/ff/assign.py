@@ -585,6 +585,11 @@ def assign(
                 "or of any patch applied"
             )
     for i, j in sorted(typing.expected_bonds - actual):
+        constraint = forcefield.bond(types[i], types[j]) if types[i] and types[j] else None
+        if constraint is not None and constraint.k == 0.0:
+            # a distance written as a bond with no force constant (the H-H
+            # "bond" of rigid water): a constraint for the engine, not a bond
+            continue
         problems.append(
             f"the force field expects a bond {labels[i]} - {labels[j]}, which the structure "
             "does not have"

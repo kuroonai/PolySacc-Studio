@@ -1,0 +1,32 @@
+# Three-site water. The geometry is that of the TIP3P model, which the
+# supported force fields use for water.
+kind: residue
+id: water
+name: water (three-site)
+resname: "HOH"
+charge: 0
+source:
+  citation: "Jorgensen, Chandrasekhar, Madura, Impey, Klein, Comparison of simple potential
+    functions for simulating liquid water, J. Chem. Phys. 1983, 79, 926-935"
+  doi: "10.1063/1.445869"
+atoms:
+  - ["O", O]
+  - ["H1", H]
+  - ["H2", H]
+bonds:
+  - ["O", "H1"]
+  - ["O", "H2"]
+template:
+  source:
+    citation: "TIP3P geometry of the paper above: r(OH) = 0.9572 A, angle HOH = 104.52 deg;
+      oxygen at the origin, H1 on the x axis, H2 in the xy plane"
+    doi: "10.1063/1.445869"
+  coordinates:
+    "O": [0.0, 0.0, 0.0]
+    "H1": [0.9572, 0.0, 0.0]
+    "H2": [-0.239988, 0.926627, 0.0]
+# CHARMM36: residue TIP3 of toppar_water_ions.str. GLYCAM06j-1 has TIP3P bond,
+# angle and Lennard-Jones parameters, but its residue (charges) is in
+# solvents.lib of AmberTools, which is not part of the release read here.
+forcefields:
+  charmm36: {residue: TIP3, atoms: {"O": OH2}}

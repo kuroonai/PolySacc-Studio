@@ -38,12 +38,15 @@ from polysacc.export.common import (
     AMBER_SCNB,
     KJ_PER_KCAL,
     ExportError,
+    Waters,
     arrange_residues,
     check,
+    find_waters,
     is_periodic_molecule,
     molecule_blocks,
     pairs_14,
     residue_serial,
+    with_reduced_box,
     write_text,
 )
 
@@ -169,8 +172,14 @@ def _molecule(
     serial: np.ndarray,
     rows: dict[str, np.ndarray],
     pairs: np.ndarray,
+    water: Waters | None = None,
 ) -> str:
-    """The sections of one molecule type, without its name."""
+    """The sections of one molecule type, without its name.
+
+    A water molecule is written rigid (``[ settles ]``) unless the run file
+    defines FLEXIBLE, in which case its bonds and angle are used; this is the
+    convention of the water topologies that come with GROMACS.
+    """
     charmm = topology.family == "charmm"
     out = ["[ atoms ]", ";  nr  type  resnr  residue  atom  cgnr  charge  mass"]
     types, charges, masses = topology.types.tolist(), topology.charges, topology.masses
@@ -183,6 +192,20 @@ def _molecule(
             f"{names[a]:<5s} {n:7d} {charges[a]:12.6f} {masses[a]:10.4f}"
         )
     off = start - 1  # atom numbers in a molecule type start at 1
+    if water is not None:
+        out += [
+            "",
+            "#ifndef FLEXIBLE",
+            "[ settles ]",
+            ";  O  func  d(OH) (nm)  d(HH) (nm)",
+            f"      1 1 {water.oh / 10.0:.8e} {water.hh / 10.0:.8e}",
+            "",
+            "[ exclusions ]",
+            "      1 2 3",
+            "      2 1 3",
+            "      3 1 2",
+            "#else",
+        ]
 
     out += ["", "[ bonds ]", ";  i  j  func  b0 (nm)  k (kJ/mol/nm^2)"]
     for row in rows["bonds"].tolist():
@@ -216,6 +239,8 @@ def _molecule(
         for term in topology.dihedral_parameters[topology.dihedral_index[row]][1]:
             out.append(head + f"{term.delta:.8e} {term.k * KJ_PER_KCAL:.8e} {term.n:d}")
 
+    if water is not None:
+        out += ["#endif"]
     if len(rows["impropers"]):
         out += ["", "[ dihedrals ]", "; impropers"]
         for row in rows["impropers"].tolist():
@@ -243,6 +268,11 @@ def format_top(system: System, topology: Topology, title: str = "PolySacc struct
     }
     pair_rows = _split(pairs.atoms, starts)
     serial = residue_serial(system, topology)
+    waters = find_waters(system, topology)
+    water_starts = set(waters.atoms[:, 0].tolist())
+    for o, h1, h2 in waters.atoms.tolist():
+        if (h1, h2) != (o + 1, o + 2):
+            raise ExportError("a water molecule must be written as oxygen, hydrogen, hydrogen")
 
     lines = [
         f"; GROMACS topology written by PolySacc Studio {__version__}",
@@ -267,10 +297,19 @@ def format_top(system: System, topology: Topology, title: str = "PolySacc struct
     for number, block in enumerate(blocks):
         rows = {kind: split[kind][number] for kind in split}
         body = _molecule(
-            system, topology, block.start, block.stop, serial, rows, pairs.atoms[pair_rows[number]]
+            system,
+            topology,
+            block.start,
+            block.stop,
+            serial,
+            rows,
+            pairs.atoms[pair_rows[number]],
+            waters if block.start in water_starts and block.stop - block.start == 3 else None,
         )
         if body not in bodies:
-            bodies[body] = f"M{len(bodies) + 1}"
+            # GROMACS tools recognise the solvent by the name SOL
+            is_water = block.start in water_starts and "SOL" not in bodies.values()
+            bodies[body] = "SOL" if is_water else f"M{len(bodies) + 1}"
             lines += ["[ moleculetype ]", "; name  nrexcl", f"  {bodies[body]}  3", "", body]
         sequence.append(bodies[body])
 
@@ -365,6 +404,7 @@ def write_gromacs(
     ``allow_incomplete`` is true, and is then marked in the file.
     """
     check(system, topology, allow_incomplete)
+    system = with_reduced_box(system)
     system, topology = arrange_residues(system, topology)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)

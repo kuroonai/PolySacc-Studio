@@ -36,10 +36,12 @@ from polysacc.export.common import (
     ExportError,
     arrange_residues,
     check,
+    find_waters,
     is_periodic_molecule,
     molecule_blocks,
     pairs_14,
     residue_serial,
+    with_reduced_box,
     write_text,
 )
 
@@ -79,6 +81,11 @@ def _require_amber(system: System, topology: Topology, allow_periodic_bonds: boo
             "structure cannot be simulated correctly with them. Build finite chains, or use "
             "the GROMACS, NAMD or LAMMPS exporter (pass allow_periodic_bonds=True to write "
             "the files anyway)"
+        )
+    if len(find_waters(system, topology)):
+        raise ExportError(
+            "writing water to AMBER files is not supported yet; export the structure without "
+            "solvent and add it with the AMBER tools"
         )
     for label, names in (("atom", topology.atom_names), ("atom type", topology.types)):
         long = sorted({str(n) for n in names.tolist() if len(str(n)) > 4})
@@ -310,6 +317,7 @@ def write_amber(
     """Write ``name.prmtop``, ``name.inpcrd`` and starter inputs (``min.in``,
     and ``nvt.in``, ``npt.in`` for a periodic structure)."""
     check(system, topology, allow_incomplete)
+    system = with_reduced_box(system)
     system, topology = arrange_residues(system, topology)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)

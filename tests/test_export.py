@@ -14,13 +14,15 @@ Three kinds of checks:
 from __future__ import annotations
 
 import itertools
+import os
 import re
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from polysacc.build import Supercell, build_chain, build_crystal
+from polysacc import __version__
+from polysacc.build import Supercell, build_chain, build_crystal, solvate
 from polysacc.chem import Counterions, Step, Target, functionalize
 from polysacc.export import (
     ExportError,
@@ -32,7 +34,13 @@ from polysacc.export import (
     write_gromacs,
     write_lammps,
 )
-from polysacc.export.common import arrange_residues, molecule_blocks, pairs_14
+from polysacc.export.common import (
+    arrange_residues,
+    find_waters,
+    molecule_blocks,
+    pairs_14,
+    with_reduced_box,
+)
 from polysacc.ff import ForceField, assign, forcefield_directory, load_forcefield, read_charmm_file
 from polysacc.validate.energy import COULOMB, single_point_energy
 from test_forcefield import SYNTHETIC_PRM, SYNTHETIC_RTF, USER_STR, _amber_files
@@ -602,3 +610,318 @@ def test_real_force_field_energies_agree_across_formats(tmp_path, registry, forc
     for kind, energy in energies.items():
         assert energy == pytest.approx(reference, abs=0.01), kind
     assert format_top(arranged, moved).count("[ moleculetype ]") >= 1
+
+
+# ------------------------------------------------- water and periodic boxes
+# A made-up three-site water in CHARMM format (invented numbers except the
+# geometry), so that the solvent paths run without the real force field.
+SYNTHETIC_WATER = """* invented water for the tests
+*
+read rtf card append
+* water
+*
+36 1
+MASS -1 OT 15.9994 O
+MASS -1 HT 1.008 H
+
+RESI TIP3 0.000 NOANG NODIH
+GROUP
+ATOM OH2 OT -0.8
+ATOM H1 HT 0.4
+ATOM H2 HT 0.4
+BOND OH2 H1 OH2 H2 H1 H2
+ANGLE H1 OH2 H2
+END
+
+read para card flex append
+* water
+*
+BONDS
+HT HT 0.0 1.5139
+HT OT 450.0 0.9572
+ANGLES
+HT OT HT 55.0 104.52
+NONBONDED nbxmod 5 atom cdiel fshift vatom vdistance vfswitch -
+cutnb 14.0 ctofnb 12.0 ctonnb 10.0 eps 1.0 e14fac 1.0 wmin 1.5
+HT 0.0 -0.046 0.2245
+OT 0.0 -0.15 1.77
+END
+"""
+
+
+def _synthetic_charmm(tmp_path) -> ForceField:
+    forcefield = ForceField("charmm36", "charmm")
+    for name, text in (
+        ("t.rtf", SYNTHETIC_RTF), ("t.prm", SYNTHETIC_PRM), ("u.str", USER_STR),
+        ("w.str", SYNTHETIC_WATER),
+    ):  # fmt: skip
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        read_charmm_file(forcefield, tmp_path / name)
+    return forcefield
+
+
+@pytest.fixture
+def wet_case(tmp_path, registry):
+    """A sulfated chain with its counterion in water, made-up force field."""
+    chain = build_chain([RES] * 2, LINK, registry)
+    step = Step("sulfate", Target(sites=((0, 2, "O6"),)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry, counterions=Counterions())
+    system = solvate(system, padding=7.0, seed=5, registry=registry)
+    return assign(system, _synthetic_charmm(tmp_path), registry=registry)
+
+
+def test_water_is_assigned_and_found(wet_case):
+    system, topology = wet_case
+    waters = find_waters(system, topology)
+    assert len(waters) == system.provenance["solvent"]["molecules"] > 100
+    assert set(topology.atom_residue_names[waters.atoms[:, 0]].tolist()) == {"TIP3"}
+    assert waters.oh == 0.9572 and waters.hh == pytest.approx(1.5139, abs=1e-4)
+    assert waters.hydrogen_type == "HT"
+    # the H-H distance of the force-field residue is a constraint, not a bond or an angle
+    assert system.n_bonds == len(topology.bonds)
+    water_angles = np.isin(topology.angles[:, 1], waters.atoms[:, 0]).sum()
+    assert water_angles == len(waters)
+    assert topology.net_charge == pytest.approx(0.0, abs=1e-6)
+
+
+def test_gromacs_writes_rigid_water_with_a_flexible_alternative(wet_case, tmp_path):
+    system, topology = wet_case
+    files = write_gromacs(system, topology, tmp_path)
+    text = files["top"].read_text()
+    waters = len(find_waters(system, topology))
+    assert _sections(text)["molecules"] == [["M1", "1"], ["M2", "1"], ["SOL", str(waters)]]
+    water = text[text.index("  SOL  3") : text.index("[ system ]")]
+    assert water.index("#ifndef FLEXIBLE") < water.index("[ settles ]") < water.index("#else")
+    assert water.index("#else") < water.index("[ bonds ]") < water.index("#endif")
+    settles = water.split("[ settles ]")[1].splitlines()[2].split()
+    assert float(settles[2]) == pytest.approx(0.09572) and float(settles[3]) == pytest.approx(
+        0.15139, abs=1e-5
+    )
+    assert (
+        files["gro"].read_text().splitlines()[-1].split()[0]
+        == f"{system.box.matrix[0, 0] / 10:.5f}"
+    )
+
+
+def test_charmm_and_lammps_files_hold_water_rigid(wet_case, tmp_path):
+    system, topology = wet_case
+    waters = len(find_waters(system, topology))
+    files = write_charmm(system, topology, tmp_path / "charmm")
+    psf = files["psf"].read_text()
+    assert f"{system.n_bonds + waters:10d} !NBOND" in psf  # the H-H bond of each water
+    assert re.search(r"^HT +HT +0\.00000 +1\.5139\d ! rigid water", files["prm"].read_text(), re.M)
+    assert "rigidBonds         water" in files["namd"].read_text()
+    script = write_lammps(system, topology, tmp_path / "lammps")["input"].read_text()
+    assert re.search(r"fix rigid_water all shake 1\.0e-6 200 0 b \d+ a \d+", script)
+    assert "boundary        p p p" in script
+
+
+def test_box_is_written_in_reduced_form(tmp_path, registry):
+    crystal = build_crystal(
+        "cellulose_II", Supercell(2, 2, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    matrix = crystal.box.matrix
+    assert abs(matrix[1, 0]) > matrix[0, 0] / 2  # as built, b leans by more than half of a
+    reduced = with_reduced_box(crystal)
+    assert abs(reduced.box.matrix[1, 0]) <= reduced.box.matrix[0, 0] / 2
+    assert reduced.box.volume == pytest.approx(crystal.box.volume)
+    assert np.array_equal(reduced.xyz, crystal.xyz)
+    system, topology = assign(crystal, _synthetic_charmm(tmp_path), registry=registry)
+    files = write_gromacs(system, topology, tmp_path / "out")
+    box = [float(v) for v in files["gro"].read_text().splitlines()[-1].split()]
+    assert abs(box[5]) <= box[0] / 2 + 1e-5  # b_x against a_x
+    # the bonded energy does not depend on which equivalent box is used
+    before = single_point_energy(system, topology)["total"]
+    assert single_point_energy(reduced, topology)["total"] == pytest.approx(before, abs=1e-8)
+
+
+def _periodic_openmm(openmm_system, system):
+    """Total and bonded energy with every force applied across the box."""
+    import openmm
+    from openmm import unit
+
+    openmm_system.setDefaultPeriodicBoxVectors(
+        *[openmm.Vec3(*row) for row in system.box.matrix / 10.0]
+    )
+    bonded_groups = set()
+    for number, force in enumerate(openmm_system.getForces()):
+        force.setForceGroup(number)
+        if hasattr(force, "setUsesPeriodicBoundaryConditions"):
+            force.setUsesPeriodicBoundaryConditions(True)
+            bonded_groups.add(number)
+        # leave out what the two readers switch on differently by default
+        if isinstance(force, openmm.NonbondedForce):
+            force.setUseSwitchingFunction(False)
+            force.setUseDispersionCorrection(False)
+        if isinstance(force, openmm.CustomNonbondedForce):
+            force.setUseSwitchingFunction(False)
+            force.setUseLongRangeCorrection(False)
+    context = openmm.Context(
+        openmm_system, openmm.VerletIntegrator(0.001), openmm.Platform.getPlatformByName("CPU")
+    )
+    context.setPositions(system.xyz / 10.0)
+
+    def energy(**options) -> float:
+        state = context.getState(getEnergy=True, **options)
+        return float(state.getPotentialEnergy().value_in_unit(unit.kilocalorie_per_mole))
+
+    return energy(), energy(groups=bonded_groups), context
+
+
+def _openmm_systems(system, topology, tmp_path, cutoff_nm):
+    """The structure as OpenMM reads it from the GROMACS and from the CHARMM files."""
+    from openmm import app, unit
+
+    system = with_reduced_box(system)
+    vectors = [row * unit.nanometer for row in (system.box.matrix / 10.0).tolist()]
+    top = app.GromacsTopFile(
+        str(write_gromacs(system, topology, tmp_path / "gromacs")["top"]),
+        periodicBoxVectors=vectors, defines={"FLEXIBLE": "1"},
+    )  # fmt: skip
+    options = {"nonbondedMethod": app.PME, "constraints": None, "rigidWater": False,
+               "ewaldErrorTolerance": 1e-6}  # fmt: skip
+    from_gromacs = top.createSystem(nonbondedCutoff=cutoff_nm, **options)
+    files = write_charmm(system, topology, tmp_path / "charmm")
+    psf = app.CharmmPsfFile(str(files["psf"]))
+    a, b, c, alpha, beta, gamma = system.box.parameters
+    psf.setBox(a * unit.angstrom, b * unit.angstrom, c * unit.angstrom,
+               alpha * unit.degree, beta * unit.degree, gamma * unit.degree)  # fmt: skip
+    from_charmm = psf.createSystem(
+        app.CharmmParameterSet(str(files["prm"])), nonbondedCutoff=cutoff_nm * unit.nanometer,
+        switchDistance=0 * unit.nanometer, **options,
+    )  # fmt: skip
+    return system, from_gromacs, from_charmm
+
+
+def test_openmm_periodic_energies_of_a_solvated_chain(wet_case, tmp_path):
+    """Chain, counterion and water in a box: the bonded energy matches the
+    reference, the two formats give the same total with PME, and a short
+    minimization of the rigid-water topology runs."""
+    pytest.importorskip("openmm")
+    import openmm
+    from openmm import app, unit
+
+    system, topology = wet_case
+    reference = single_point_energy(system, topology)["total"]
+    system, from_gromacs, from_charmm = _openmm_systems(system, topology, tmp_path, 0.7)
+    total_g, bonded_g, _ = _periodic_openmm(from_gromacs, system)
+    total_c, bonded_c, _ = _periodic_openmm(from_charmm, system)
+    assert bonded_g == pytest.approx(reference, abs=1e-3)
+    assert bonded_c == pytest.approx(reference, abs=1e-3)
+    assert total_g == pytest.approx(total_c, abs=0.01)
+
+    vectors = [row * unit.nanometer for row in (system.box.matrix / 10.0).tolist()]
+    rigid = app.GromacsTopFile(str(tmp_path / "gromacs/system.top"), periodicBoxVectors=vectors)
+    rigid_system = rigid.createSystem(
+        nonbondedMethod=app.PME, nonbondedCutoff=0.7, constraints=app.HBonds
+    )
+    assert rigid_system.getNumConstraints() >= 3 * len(find_waters(system, topology))
+    start, _, context = _periodic_openmm(rigid_system, system)
+    openmm.LocalEnergyMinimizer.minimize(context, 10.0, 100)
+    state = context.getState(getEnergy=True)
+    end = state.getPotentialEnergy().value_in_unit(unit.kilocalorie_per_mole)
+    assert end < start - 100.0
+
+
+def test_openmm_bonded_energy_of_chains_bonded_across_the_box(tmp_path, registry):
+    pytest.importorskip("openmm")
+    crystal = build_crystal(
+        "cellulose_II", Supercell(2, 2, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    system, topology = assign(crystal, _synthetic_charmm(tmp_path), registry=registry)
+    assert np.any(system.bond_image != 0)
+    reference = single_point_energy(system, topology)["total"]
+    system, from_gromacs, from_charmm = _openmm_systems(system, topology, tmp_path, 0.6)
+    total_g, bonded_g, _ = _periodic_openmm(from_gromacs, system)
+    total_c, bonded_c, _ = _periodic_openmm(from_charmm, system)
+    assert bonded_g == pytest.approx(reference, abs=1e-3)
+    assert bonded_c == pytest.approx(reference, abs=1e-3)
+    assert total_g == pytest.approx(total_c, abs=0.01)
+
+
+@pytest.mark.parametrize("forcefield_id", ["charmm36", "glycam06"])
+def test_real_force_field_periodic_crystal(tmp_path, registry, forcefield_id):
+    """Reference system "plain crystal", real files: bonded energy across the box."""
+    pytest.importorskip("openmm")
+    from openmm import app, unit
+
+    directory = forcefield_directory(forcefield_id) or REAL[forcefield_id]
+    if not directory.is_dir():
+        pytest.skip(f"the files of {forcefield_id} are not available")
+    forcefield = load_forcefield(forcefield_id, directory, registry=registry)
+    crystal = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 2, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    system, topology = assign(crystal, forcefield, registry=registry)
+    reference = single_point_energy(system, topology)["total"]
+    vectors = [row * unit.nanometer for row in (system.box.matrix / 10.0).tolist()]
+    top = app.GromacsTopFile(
+        str(write_gromacs(system, topology, tmp_path)["top"]), periodicBoxVectors=vectors
+    )
+    openmm_system = top.createSystem(nonbondedMethod=app.PME, nonbondedCutoff=0.6, constraints=None)
+    _, bonded, _ = _periodic_openmm(openmm_system, system)
+    assert bonded == pytest.approx(reference, abs=0.01)
+
+
+def test_real_charmm36_chain_in_water(tmp_path, registry):
+    """Reference system "single chain in water", real CHARMM36 files."""
+    pytest.importorskip("openmm")
+    directory = forcefield_directory("charmm36") or REAL["charmm36"]
+    if not directory.is_dir():
+        pytest.skip("the files of charmm36 are not available")
+    forcefield = load_forcefield("charmm36", directory, registry=registry)
+    chain = build_chain([RES] * 4, LINK, registry)
+    step = Step("sulfate", Target(sites=((0, 2, "O6"),)))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry, counterions=Counterions())
+    system = solvate(system, padding=9.0, seed=3, registry=registry)
+    system, topology = assign(system, forcefield, registry=registry)
+    assert topology.complete and "TIP3" in topology.atom_residue_names
+    reference = single_point_energy(system, topology)["total"]
+    system, from_gromacs, from_charmm = _openmm_systems(system, topology, tmp_path, 0.9)
+    total_g, bonded_g, _ = _periodic_openmm(from_gromacs, system)
+    total_c, bonded_c, _ = _periodic_openmm(from_charmm, system)
+    assert bonded_g == pytest.approx(reference, abs=0.01)
+    assert bonded_c == pytest.approx(reference, abs=0.01)
+    assert total_g == pytest.approx(total_c, abs=0.05)  # includes the sodium pair parameters
+
+
+# ------------------------------------------------------------ golden files
+GOLDEN = Path(__file__).parent / "golden"
+
+
+def _golden_texts(charmm_case, amber_case, tmp_path) -> dict[str, str]:
+    """Topology files of the two made-up cases. Coordinate files are left out:
+    their last digits may differ between platforms."""
+    found = {}
+    files = write_gromacs(*charmm_case, tmp_path / "a")
+    found["charmm_family.top"] = files["top"].read_text(encoding="utf-8")
+    files = write_charmm(*charmm_case, tmp_path / "b")
+    found["charmm_family.psf"] = files["psf"].read_text(encoding="utf-8")
+    found["charmm_family.prm"] = files["prm"].read_text(encoding="utf-8")
+    files = write_lammps(*charmm_case, tmp_path / "c")
+    found["charmm_family.settings"] = files["settings"].read_text(encoding="utf-8")
+    found["charmm_family.in.min"] = files["input"].read_text(encoding="utf-8")
+    files = write_amber(*amber_case, tmp_path / "d")
+    found["amber_family.prmtop"] = files["prmtop"].read_text(encoding="utf-8")
+    # the tool version and the checksums of the temporary test files vary
+    return {
+        name: re.sub(r"SHA-1 [0-9a-f]{40}", "SHA-1 <checksum>", text).replace(__version__, "<v>")
+        for name, text in found.items()
+    }
+
+
+def test_exported_files_do_not_change_unintentionally(charmm_case, amber_case, tmp_path):
+    """Byte-for-byte comparison with the files in ``tests/golden``. After an
+    intended change, run pytest once with POLYSACC_UPDATE_GOLDEN=1 and review
+    the differences before committing them."""
+    texts = _golden_texts(charmm_case, amber_case, tmp_path)
+    if os.environ.get("POLYSACC_UPDATE_GOLDEN"):
+        GOLDEN.mkdir(exist_ok=True)
+        for name, text in texts.items():
+            (GOLDEN / name).write_text(text, encoding="utf-8", newline="\n")
+    for name, text in texts.items():
+        expected = (GOLDEN / name).read_text(encoding="utf-8")
+        assert text == expected, f"{name} differs from tests/golden/{name}"

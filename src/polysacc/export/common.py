@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
 
-from polysacc.core.system import System
+from polysacc.core.system import Box, System
 from polysacc.core.topology import Topology
 
 IntArray = NDArray[np.int64]
@@ -148,3 +148,82 @@ def arrange_residues(system: System, topology: Topology) -> tuple[System, Topolo
     if np.array_equal(order, np.arange(n)):
         return system, topology
     return system.reordered(order), topology.reordered(order)
+
+
+def with_reduced_box(system: System) -> System:
+    """The same structure with its box in reduced form.
+
+    The engines require a lower-triangular box whose off-diagonal elements are
+    at most half the diagonal element of their column (GROMACS manual,
+    "Periodic boundary conditions"; LAMMPS manual, "Triclinic simulation
+    boxes"). Adding a whole lattice vector to another describes the same
+    lattice, so nothing physical changes; atoms are not moved.
+    """
+    if system.box is None:
+        return system
+    m = np.array(system.box.matrix, dtype=float)
+    m[2] -= np.round(m[2, 1] / m[1, 1]) * m[1]
+    m[2] -= np.round(m[2, 0] / m[0, 0]) * m[0]
+    m[1] -= np.round(m[1, 0] / m[0, 0]) * m[0]
+    if np.allclose(m, system.box.matrix):
+        return system
+    # bond images refer to the lattice vectors, which have changed; the
+    # exporters only ask whether a bond crosses the box at all
+    return replace(system, box=Box(m, system.box.periodic))
+
+
+@dataclass(frozen=True)
+class Waters:
+    """The three-site water molecules of a structure.
+
+    ``atoms`` holds oxygen, hydrogen, hydrogen for each molecule. ``oh`` and
+    ``hh`` are the distances of the rigid model, in angstrom, taken from the
+    bond length and angle of the force field. Engines hold these molecules
+    rigid during dynamics; how that is asked for differs per engine.
+    """
+
+    atoms: IntArray
+    oh: float = 0.0
+    hh: float = 0.0
+    hydrogen_type: str = ""
+
+    def __len__(self) -> int:
+        return len(self.atoms)
+
+
+def find_waters(system: System, topology: Topology) -> Waters:
+    """Molecules made of one oxygen bonded to two hydrogens and nothing else."""
+    molecule = topology.molecule_of_atom
+    n = system.n_atoms
+    if n == 0:
+        return Waters(np.zeros((0, 3), dtype=np.int64))
+    size = np.bincount(molecule)
+    elements = system.elements
+    small = size[molecule] == 3
+    bonded: dict[int, list[int]] = {}
+    for i, j in topology.bonds[small[topology.bonds[:, 0]]].tolist() if system.n_bonds else []:
+        for a, b in ((i, j), (j, i)):
+            if elements[a] == "O" and elements[b] == "H":
+                bonded.setdefault(a, []).append(b)
+    found = [[o, *sorted(hs)] for o, hs in sorted(bonded.items()) if len(hs) == 2]
+    if not found:
+        return Waters(np.zeros((0, 3), dtype=np.int64))
+    atoms = np.array(found, dtype=np.int64)
+    types = topology.types
+    kinds = {(str(types[o]), str(types[h1]), str(types[h2])) for o, h1, h2 in found}
+    if len(kinds) != 1 or len({k[1:] for k in kinds} | {k[1:][::-1] for k in kinds}) != 1:
+        raise ExportError("the structure holds water molecules of more than one model")
+    o, h1, _ = found[0]
+    bond = next(
+        p for (i, j), p in (
+            (row, topology.bond_parameters[index][1])
+            for row, index in zip(topology.bonds.tolist(), topology.bond_index.tolist())
+        ) if {i, j} == {o, h1}
+    )  # fmt: skip
+    angle = next(
+        topology.angle_parameters[index][1]
+        for row, index in zip(topology.angles.tolist(), topology.angle_index.tolist())
+        if row[1] == o
+    )
+    hh = 2.0 * bond.b0 * float(np.sin(np.radians(angle.theta0) / 2.0))
+    return Waters(atoms, bond.b0, hh, str(types[h1]))

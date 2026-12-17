@@ -7,6 +7,7 @@ Bonds carry a periodic image so that a chain bonded to itself across the box
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -35,6 +36,7 @@ class Box:
             raise ValueError("box vectors are not linearly independent")
         if abs(m[0, 1]) > 1e-9 or abs(m[0, 2]) > 1e-9 or abs(m[1, 2]) > 1e-9:
             raise ValueError("box must be lower triangular (a along x, b in the xy plane)")
+        m[0, 1] = m[0, 2] = m[1, 2] = 0.0  # exactly, not to rounding error
         object.__setattr__(self, "matrix", m)
         object.__setattr__(self, "periodic", tuple(bool(p) for p in self.periodic))
 
@@ -310,6 +312,60 @@ class System:
             chain_periodic=np.concatenate([self.chain_periodic, [False]]),
             bonds=self.bonds.copy(),
             bond_image=self.bond_image.copy(),
+            box=self.box,
+            provenance=dict(self.provenance),
+        )
+        system.validate()
+        return system
+
+    def with_molecules(
+        self,
+        definition: str,
+        resname: str,
+        names: Sequence[str],
+        elements: Sequence[str],
+        xyz: FloatArray,
+        bonds: Sequence[tuple[int, int]],
+        chain_id: str,
+    ) -> System:
+        """Return a copy with one new chain of identical small molecules.
+
+        Each molecule is one residue. ``xyz`` has shape (molecules, atoms, 3);
+        ``bonds`` are pairs of atom positions within a molecule.
+        """
+        xyz = np.asarray(xyz, dtype=float).reshape(-1, len(names), 3)
+        count, size = xyz.shape[0], len(names)
+        if count == 0:
+            return self
+
+        def grown(old: NDArray[Any], values: Sequence[str]) -> NDArray[Any]:
+            width = max(old.dtype.itemsize // 4, max(len(v) for v in values), 1)
+            return np.concatenate([old.astype(f"<U{width}"), np.array(values, dtype=f"<U{width}")])
+
+        first = self.n_atoms + size * np.arange(count)
+        pairs = np.array(bonds, dtype=np.int64).reshape(-1, 2)
+        new_bonds = (first[:, None, None] + pairs[None, :, :]).reshape(-1, 2)
+        system = System(
+            names=grown(self.names, list(names) * count),
+            elements=grown(self.elements, list(elements) * count),
+            xyz=np.vstack([self.xyz, xyz.reshape(-1, 3)]),
+            resindex=np.concatenate(
+                [self.resindex, self.n_residues + np.repeat(np.arange(count), size)]
+            ),
+            charges=np.concatenate([self.charges, np.full(count * size, np.nan)]),
+            types=grown(self.types, [""] * (count * size)),
+            res_defs=grown(self.res_defs, [definition] * count),
+            res_names=grown(self.res_names, [resname] * count),
+            res_chain=np.concatenate([self.res_chain, np.full(count, self.n_chains)]),
+            res_seq=np.concatenate([self.res_seq, 1 + np.arange(count)]),
+            res_mods=[dict(m) for m in self.res_mods] + [{} for _ in range(count)],
+            res_links=[dict(m) for m in self.res_links] + [{} for _ in range(count)],
+            chain_ids=grown(self.chain_ids, [chain_id]),
+            chain_periodic=np.concatenate([self.chain_periodic, [False]]),
+            bonds=np.vstack([self.bonds.reshape(-1, 2), new_bonds]),
+            bond_image=np.vstack(
+                [self.bond_image.reshape(-1, 3), np.zeros((len(new_bonds), 3), dtype=np.int64)]
+            ),
             box=self.box,
             provenance=dict(self.provenance),
         )

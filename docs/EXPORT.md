@@ -23,6 +23,37 @@ Every topology file is self-contained: it holds exactly the parameters the
 structure uses, so no force-field directory is needed at run time. The header
 of each file names the force-field files (with checksums) it came from.
 
+## Adding water
+
+`polysacc.build.solvate` fills the box with three-site water before the force
+field is assigned:
+
+```python
+from polysacc.build import solvate
+
+wet = solvate(structure, padding=12.0, seed=0, registry=registry)
+typed, topology = assign(wet, forcefield, registry=registry)
+```
+
+A structure without a box gets a rectangular one, `padding` angstrom larger
+than the structure on every side. A structure with a box keeps it. Water
+molecules are placed on a lattice at the density of liquid water with random
+orientations, and those closer than `clearance` (2.4 A) to the structure are
+left out. This is a starting configuration, not an equilibrated liquid:
+minimize, then equilibrate at constant pressure. Counterions are added before
+solvation, by the functionalization step.
+
+In the written files water is rigid, the way each engine expects it:
+`[ settles ]` in GROMACS (with the flexible form under `#ifdef FLEXIBLE`), the
+hydrogen-hydrogen bond and `rigidBonds water` for NAMD and CHARMM, and a
+ready-made `fix shake` line, commented out for the minimization, for LAMMPS.
+
+Water has parameters in CHARMM36 (residue `TIP3`). For GLYCAM06 the water
+residue is in `solvents.lib` of AmberTools, which is not part of the GLYCAM
+release read here, so a solvated GLYCAM structure is refused at assignment;
+export the dry structure and add water with the AMBER tools. Extra salt beyond
+the counterions is not added.
+
 ## Things to know
 
 - **Incomplete topologies are refused.** Pass `allow_incomplete=True` to write
@@ -35,6 +66,9 @@ of each file names the force-field files (with checksums) it came from.
   CHARMM input carries a note that image patches are needed and are not
   written. AMBER files are refused, because the AMBER programs do not apply
   the box to bonded terms (override with `allow_periodic_bonds=True`).
+- **Box shape.** Engines want a box whose second and third vectors lean by at
+  most half a box length. Where a crystal's box leans more (cellulose II), the
+  exporters write the equivalent box that satisfies this; atoms are not moved.
 - **Atom order (GLYCAM06).** GLYCAM keeps the reducing-end hydroxyl group and
   each added group as residues of their own. The exporters move their atoms so
   that every residue is one run of atoms; the written atom order can therefore
@@ -58,7 +92,15 @@ structure directly from the topology, with no cut-off. The tests require:
   fields and 0.01 kcal/mol for CHARMM36 and GLYCAM06 on a functionalized
   chain). These tests run only where OpenMM is installed.
 - the LAMMPS files, re-read by a small evaluator in the tests that follows the
-  formulas of the LAMMPS manual, to reproduce it as well.
+  formulas of the LAMMPS manual, to reproduce it as well (finite structures
+  only).
+- for periodic structures (a crystal with chains bonded across the box; a
+  chain with a counterion in water), OpenMM to reproduce the bonded energy from
+  the GROMACS and CHARMM files, to give the same total energy with PME from
+  both, and to complete a short minimization of the solvated chain.
+- the topology files of two small test cases to stay byte-for-byte equal to
+  the copies in `tests/golden` (update them with `POLYSACC_UPDATE_GOLDEN=1`
+  after an intended change).
 
 ## Check the files in your engine
 
@@ -113,4 +155,5 @@ If a run fails or an energy disagrees, please report the engine version, the
 command and the message.
 
 Not yet done: a minimization in GROMACS, NAMD or CHARMM, AMBER and LAMMPS
-themselves; periodic structures in an engine; solvation and ion addition.
+themselves (see the section above for how to run one), and any check of
+periodic LAMMPS or AMBER files.

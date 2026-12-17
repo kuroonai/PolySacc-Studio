@@ -113,6 +113,7 @@ parameters within one force-field family.
 | Acetyl ester at O2, O3, O6 (`2BAC`, `3BAC`, `6TAC`) | yes |
 | Carboxylate at C6 (`6TCOO`) | yes |
 | Na⁺, K⁺, Ca²⁺, Cl⁻ (`SOD`, `POT`, `CAL`, `CLA`) | yes |
+| Water (`TIP3`) | yes |
 | Any of the groups at O1 or O4 (chain ends) | no patch; refused |
 
 The same structures are covered by GLYCAM06, except the ions (section 6).
@@ -148,7 +149,7 @@ How GLYCAM06 differs from CHARMM36:
   gets one if the parameter file has an entry for its atom types.
 - **1-4 scaling** is read per dihedral (`SCEE=1.0 SCNB=1.0` in the parameter
   file) and kept in the topology for the exporters.
-- **No ions.** This release contains none; AMBER takes them from
+- **No ions and no water residue.** This release contains neither; AMBER takes them from
   `atomic_ions.lib` and a `frcmod.ions*` file chosen to match the water model.
   A structure with counterions is therefore refused for now.
 

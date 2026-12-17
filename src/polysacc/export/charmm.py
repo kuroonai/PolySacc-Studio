@@ -18,7 +18,15 @@ import numpy as np
 from polysacc import __version__
 from polysacc.core.system import System
 from polysacc.core.topology import ImproperParameter, Topology
-from polysacc.export.common import ExportError, check, is_periodic_molecule, write_text
+from polysacc.export.common import (
+    ExportError,
+    Waters,
+    check,
+    find_waters,
+    is_periodic_molecule,
+    with_reduced_box,
+    write_text,
+)
 
 
 def _require_charmm(topology: Topology) -> None:
@@ -78,7 +86,11 @@ def format_psf(system: System, topology: Topology) -> str:
             f"{types[a]:<6s} {charges[a]:14.6f}{masses[a]:14.6f}{0:8d}"
         )
     lines.append("")
-    lines += _index_section(len(topology.bonds), "NBOND: bonds", topology.bonds, 4)
+    # rigid water carries a hydrogen-hydrogen "bond", which the engines use
+    # to hold the molecule rigid (the convention of the CHARMM water residues)
+    waters = find_waters(system, topology)
+    bonds = np.vstack([topology.bonds.reshape(-1, 2), waters.atoms[:, 1:]])
+    lines += _index_section(len(bonds), "NBOND: bonds", bonds, 4)
     lines += _index_section(len(topology.angles), "NTHETA: angles", topology.angles, 3)
     lines += _index_section(len(topology.dihedrals), "NPHI: dihedrals", topology.dihedrals, 2)
     lines += _index_section(len(topology.impropers), "NIMPHI: impropers", topology.impropers, 2)
@@ -122,8 +134,11 @@ def _canonical(key: Sequence[str]) -> tuple[str, ...]:
     return min(forward, backward)
 
 
-def format_prm(topology: Topology) -> str:
+def format_prm(topology: Topology, waters: Waters | None = None) -> str:
     """A parameter file with the parameters this structure uses, and no others.
+
+    ``waters`` (from :func:`polysacc.export.common.find_waters`) adds the
+    hydrogen-hydrogen distance of rigid water as a bond with no force constant.
 
     Every entry names its atom types in full, so that it does not depend on
     the wildcard rules of the reader. The non-bonded options are those in the
@@ -143,6 +158,9 @@ def format_prm(topology: Topology) -> str:
         if _canonical(key) not in seen:
             seen.add(_canonical(key))
             lines.append(f"{key[0]:<6s} {key[1]:<6s} {bond.k:12.5f} {bond.b0:10.5f}")
+    if waters is not None and len(waters):
+        h = waters.hydrogen_type
+        lines.append(f"{h:<6s} {h:<6s} {0.0:12.5f} {waters.hh:10.5f} ! rigid water, for SHAKE")
 
     lines += ["", "ANGLES"]
     seen = set()
@@ -240,6 +258,8 @@ def format_charmm_input(system: System, topology: Topology, name: str) -> str:
         ]
     else:
         lines.append("energy atom vatom vfswitch cutnb 14.0 ctofnb 12.0 ctonnb 10.0")
+    if len(find_waters(system, topology)):
+        lines += ["", "! for dynamics, hold water rigid: shake bonh param fast"]
     lines += [
         "",
         "mini sd nstep 500",
@@ -268,6 +288,8 @@ def format_namd_input(system: System, topology: Topology, name: str) -> str:
         "pairlistdist       14.0",
         "temperature        0",
     ]
+    if len(find_waters(system, topology)):
+        lines += ["rigidBonds         water", "useSettle          on"]
     if system.box is not None:
         m = system.box.matrix
         lines += [
@@ -317,6 +339,7 @@ def write_charmm(
     The PDB file carries the same coordinates as the CRD file, for NAMD.
     """
     check(system, topology, allow_incomplete)
+    system = with_reduced_box(system)
     _require_charmm(topology)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -331,7 +354,7 @@ def write_charmm(
     write_text(files["psf"], format_psf(system, topology))
     write_text(files["crd"], format_crd(system, topology))
     write_text(files["pdb"], _format_pdb(system, topology))
-    write_text(files["prm"], format_prm(topology))
+    write_text(files["prm"], format_prm(topology, find_waters(system, topology)))
     write_text(files["charmm"], format_charmm_input(system, topology, name))
     write_text(files["namd"], format_namd_input(system, topology, name))
     return files

@@ -26,9 +26,10 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 - export to GROMACS, CHARMM/NAMD, AMBER and LAMMPS files (in progress: the
   files are checked by energy against an independent reader, not yet run in
   the engines; see `docs/EXPORT.md`)
+- solvation with water (CHARMM36)
 
-Not yet available: solvation, the command-line tool, and the GUI. See the roadmap in `CLAUDE.md` and the design in
-`docs/ARCHITECTURE.md`.
+Not yet available: the command-line tool and the GUI. See the roadmap in
+`CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
 
 ## Install from source
 
@@ -123,9 +124,9 @@ number, position).
 src/polysacc/
   core/       molecule model (System), unit-cell mathematics
   defs/       schema and loader for definition files
-  data/       residue, linkage, crystal, modification and ion definitions
+  data/       residue, linkage, crystal, modification, ion and solvent definitions
               (YAML, each with its source)
-  build/      chain and crystal builders
+  build/      chain and crystal builders, solvation
   chem/       functionalization: site selection, group placement, counterions
   ff/         force fields: CHARMM and AMBER file readers, type and parameter assignment
   export/     GROMACS, CHARMM/NAMD, AMBER and LAMMPS writers
