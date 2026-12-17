@@ -81,10 +81,10 @@ reference/
 Added in Phase 2 (module rules are in `docs/ARCHITECTURE.md`, section 3):
 
 ```
-src/polysacc/   the library: core, defs, data, build, chem, ff, io, validate
+src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, validate
 tests/          pytest suite; run with .venv, see README.md
 tools/          development scripts (regenerate data files from the CIFs)
-docs/           ARCHITECTURE.md, FORCEFIELDS.md
+docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md
 pyproject.toml, requirements*.txt, .github/workflows/ci.yml
 ```
 

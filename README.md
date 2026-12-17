@@ -4,7 +4,7 @@ Polysaccharide structure and simulation-input builder. The goal is to build
 polysaccharide structures, functionalize them chemically, and write complete,
 ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
-**Status: early development (Phase 4 of 10).** What works today:
+**Status: early development (Phase 5 of 10).** What works today:
 
 - cellulose Iα, Iβ, II and III_I crystals of any size, from published crystal
   structures
@@ -23,8 +23,11 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
   anything missing
   (see `docs/FORCEFIELDS.md`; the force-field files are downloaded separately)
 
-Not yet available: topology files for the MD engines (Phase 5), the
-command-line tool, and the GUI. See the roadmap in `CLAUDE.md` and the design in
+- export to GROMACS, CHARMM/NAMD, AMBER and LAMMPS files (in progress: the
+  files are checked by energy against an independent reader, not yet run in
+  the engines; see `docs/EXPORT.md`)
+
+Not yet available: solvation, the command-line tool, and the GUI. See the roadmap in `CLAUDE.md` and the design in
 `docs/ARCHITECTURE.md`.
 
 ## Install from source
@@ -125,11 +128,12 @@ src/polysacc/
   build/      chain and crystal builders
   chem/       functionalization: site selection, group placement, counterions
   ff/         force fields: CHARMM and AMBER file readers, type and parameter assignment
+  export/     GROMACS, CHARMM/NAMD, AMBER and LAMMPS writers
   io/         PDB, mmCIF, GRO, XYZ
   validate/   checks on built structures
 tests/        test suite
 tools/        development scripts (regenerate data files from the CIFs)
-docs/         architecture, force-field guide
+docs/         architecture, force-field guide, export guide
 reference/    inventory of the codes, papers and force fields this work builds on
 ```
 

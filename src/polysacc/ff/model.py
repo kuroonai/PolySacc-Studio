@@ -9,16 +9,33 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from polysacc.core.topology import (
+    AngleParameter,
+    BondParameter,
+    DihedralTerm,
+    ImproperParameter,
+    NonbondedParameter,
+    PairParameter,
+    PeriodicImproperParameter,
+    SourceFile,
+)
+
+__all__ = [
+    "WILDCARD",
+    "AngleParameter",
+    "AtomType",
+    "BondParameter",
+    "DihedralTerm",
+    "ForceField",
+    "ImproperParameter",
+    "NonbondedParameter",
+    "PairParameter",
+    "PeriodicImproperParameter",
+    "SourceFile",
+    "Template",
+]
+
 WILDCARD = "X"
-
-
-@dataclass(frozen=True)
-class SourceFile:
-    """One file a force field was read from."""
-
-    name: str
-    sha1: str
-    user_supplied: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,66 +65,6 @@ class Template:
     impropers: list[tuple[str, str, str, str]] = field(default_factory=list)
     deletes: list[str] = field(default_factory=list)
     unsupported: list[str] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class BondParameter:
-    k: float  # kcal/mol/A^2, V = k (b - b0)^2
-    b0: float
-
-
-@dataclass(frozen=True)
-class AngleParameter:
-    k: float  # kcal/mol/rad^2, V = k (theta - theta0)^2
-    theta0: float
-    k_ub: float = 0.0  # Urey-Bradley, kcal/mol/A^2
-    s0: float = 0.0
-
-
-@dataclass(frozen=True)
-class DihedralTerm:
-    k: float  # kcal/mol, V = k (1 + cos(n phi - delta))
-    n: int
-    delta: float
-    # 1-4 scaling divisors this dihedral asks for (AMBER SCEE, SCNB); None
-    # where the file gives none and the default of the engine applies
-    scee: float | None = None
-    scnb: float | None = None
-
-
-@dataclass(frozen=True)
-class ImproperParameter:
-    k: float  # kcal/mol/rad^2, V = k (psi - psi0)^2
-    psi0: float
-
-
-@dataclass(frozen=True)
-class PeriodicImproperParameter:
-    """AMBER improper: V = k (1 + cos(n phi - delta)), third atom central."""
-
-    k: float
-    n: int
-    delta: float
-
-
-@dataclass(frozen=True)
-class NonbondedParameter:
-    """Lennard-Jones: well depth (stored negative, as CHARMM writes it) and Rmin/2."""
-
-    epsilon: float
-    rmin_half: float
-    epsilon_14: float | None = None
-    rmin_half_14: float | None = None
-
-
-@dataclass(frozen=True)
-class PairParameter:
-    """NBFIX: pair-specific well depth and Rmin (not halved)."""
-
-    epsilon: float
-    rmin: float
-    epsilon_14: float | None = None
-    rmin_14: float | None = None
 
 
 Key2 = tuple[str, str]

@@ -18,6 +18,7 @@ ALLOWED = {
     "build": {"core", "defs"},
     "chem": {"core", "defs"},
     "ff": {"core", "defs"},
+    "export": {"core", "defs"},
     "io": {"core"},
     "validate": {"core", "defs"},
 }

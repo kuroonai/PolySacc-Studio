@@ -7,7 +7,7 @@ Bonds carry a periodic image so that a chain bonded to itself across the box
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -132,6 +132,31 @@ class System:
         return out
 
     # ---------------------------------------------------------------- editing
+    def reordered(self, order: NDArray[np.int64]) -> System:
+        """Return a copy with the atoms in the given order.
+
+        ``order`` lists the present atom indices in their new sequence. It
+        must keep the atoms of each residue together and the residues in
+        their sequence; bonds keep their order and follow the atoms.
+        """
+        order = np.asarray(order, dtype=np.int64)
+        if not np.array_equal(np.sort(order), np.arange(self.n_atoms)):
+            raise ValueError("order must be a permutation of the atom indices")
+        if not np.array_equal(self.resindex[order], self.resindex):
+            raise ValueError("reordering must keep every atom in its residue's place")
+        new_index = np.empty(self.n_atoms, dtype=np.int64)
+        new_index[order] = np.arange(self.n_atoms)
+        return replace(
+            self,
+            names=self.names[order],
+            elements=self.elements[order],
+            xyz=self.xyz[order].copy(),
+            charges=self.charges[order].copy(),
+            types=self.types[order],
+            bonds=new_index[self.bonds] if self.n_bonds else self.bonds.copy(),
+            bond_image=self.bond_image.copy(),
+        )
+
     def select(self, mask: NDArray[np.bool_]) -> System:
         """Return a new system with only the atoms where ``mask`` is true.
 

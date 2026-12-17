@@ -22,6 +22,11 @@ ATOMIC_WEIGHTS: dict[str, float] = {
     "Ca": 40.078,
 }
 
+ATOMIC_NUMBERS: dict[str, int] = {
+    "H": 1, "C": 6, "N": 7, "O": 8, "F": 9, "Na": 11, "Mg": 12, "P": 15, "S": 16, "Cl": 17,
+    "K": 19, "Ca": 20,
+}  # fmt: skip
+
 AVOGADRO = 6.02214076e23  # 1/mol, exact (SI 2019)
 
 

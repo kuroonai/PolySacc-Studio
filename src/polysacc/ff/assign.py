@@ -11,7 +11,7 @@ explicitly accepts an incomplete one.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -19,6 +19,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from polysacc.core.system import System
+from polysacc.core.topology import MissingTerm, Topology
 from polysacc.defs.loader import Registry
 from polysacc.ff.model import (
     AngleParameter,
@@ -27,101 +28,12 @@ from polysacc.ff.model import (
     ForceField,
     ImproperParameter,
     NonbondedParameter,
-    PairParameter,
     PeriodicImproperParameter,
-    SourceFile,
     Template,
 )
 
 IntArray = NDArray[np.int64]
 CHARGE_TOLERANCE = 1e-6
-
-
-@dataclass
-class MissingTerm:
-    """A term with no parameters: its kind, its atom types and every instance."""
-
-    kind: str
-    types: tuple[str, ...]
-    atoms: list[tuple[int, ...]]
-
-
-@dataclass
-class Topology:
-    """A structure with its force-field terms and parameters."""
-
-    forcefield: str
-    files: list[SourceFile]
-    citations: list[str]
-    types: NDArray[np.str_]
-    charges: NDArray[np.float64]
-    masses: NDArray[np.float64]
-    atom_names: NDArray[np.str_]  # names in the force field
-    residue_names: NDArray[np.str_]  # per residue, names in the force field
-    # per atom, the force-field residue it belongs to; in the AMBER family a
-    # group added by a modification is a residue of its own
-    atom_residue_names: NDArray[np.str_]
-    patches: list[tuple[str, tuple[int, ...]]]  # patch name, residue indices in patch order
-    bonds: IntArray
-    angles: IntArray
-    dihedrals: IntArray
-    impropers: IntArray
-    bond_index: IntArray  # into bond_parameters, -1 where missing
-    angle_index: IntArray
-    dihedral_index: IntArray
-    improper_index: IntArray
-    bond_parameters: list[tuple[tuple[str, ...], BondParameter]]
-    angle_parameters: list[tuple[tuple[str, ...], AngleParameter]]
-    dihedral_parameters: list[tuple[tuple[str, ...], list[DihedralTerm]]]
-    improper_parameters: list[tuple[tuple[str, ...], ImproperParameter | PeriodicImproperParameter]]
-    nonbonded: dict[str, NonbondedParameter]
-    pairs: dict[tuple[str, str], PairParameter]
-    residue_charges: NDArray[np.float64]
-    molecule_of_atom: IntArray
-    molecule_charges: NDArray[np.float64]
-    net_charge: float
-    formal_charge: int
-    missing: list[MissingTerm] = field(default_factory=list)
-    problems: list[str] = field(default_factory=list)
-    atom_labels: list[str] = field(default_factory=list, repr=False)
-
-    @property
-    def complete(self) -> bool:
-        return not self.missing and not self.problems
-
-    def report(self, examples: int = 5) -> str:
-        """Plain-text account: sources, counts, charges and anything missing."""
-        user = [f.name for f in self.files if f.user_supplied]
-        lines = [
-            f"force field: {self.forcefield}",
-            "files: " + ", ".join(f"{f.name} (SHA-1 {f.sha1[:12]})" for f in self.files),
-        ]
-        if user:
-            lines.append("USER-SUPPLIED parameter files: " + ", ".join(user))
-        lines += [
-            f"atoms {len(self.types)}, bonds {len(self.bonds)}, angles {len(self.angles)}, "
-            f"dihedrals {len(self.dihedrals)}, impropers {len(self.impropers)}",
-            f"atom types used: {len(set(self.types.tolist()) - {''})}",
-            f"net charge {round(self.net_charge, 4) + 0.0:+.4f} "
-            f"(formal charge {self.formal_charge:+d}), "
-            f"molecules {len(self.molecule_charges)}",
-        ]
-        if self.complete:
-            lines.append("complete: every atom has a type and every term has parameters")
-            return "\n".join(lines)
-        lines.append(
-            f"INCOMPLETE: {len(self.problems)} problems, "
-            f"{len(self.missing)} kinds of terms without parameters"
-        )
-        lines += [f"  problem: {p}" for p in self.problems]
-        for term in self.missing:
-            lines.append(
-                f"  no {term.kind} parameters for {'-'.join(term.types)} "
-                f"({len(term.atoms)} occurrences), for example:"
-            )
-            for atoms in term.atoms[:examples]:
-                lines.append("    " + "  ".join(self.atom_labels[a] for a in atoms))
-        return "\n".join(lines)
 
 
 class IncompleteTopologyError(ValueError):
@@ -775,6 +687,7 @@ def assign(
 
     topology = Topology(
         forcefield=forcefield.id,
+        family=forcefield.family,
         files=list(forcefield.files),
         citations=list(forcefield.citations),
         types=np.array(types, dtype=np.str_),
