@@ -1,2 +1,127 @@
-# CNC_simulation_builder
-GUI tool to setup CNC simulation using popular MD engines and forcefields
+# PolySacc Studio
+
+Polysaccharide structure and simulation-input builder. The goal is to build
+polysaccharide structures, functionalize them chemically, and write complete,
+ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
+
+**Status: early development (Phase 2 of 10).** What works today:
+
+- cellulose Iα and Iβ crystals of any size, from published crystal structures
+- cross-sections bounded by chosen crystal faces, for example (110), (1-10),
+  (100), (010)
+- finite crystals and crystals with infinite (periodic) chains
+- single chains of any length
+- PDB, mmCIF, GRO, and XYZ files
+
+Not yet available: functionalization, force-field assignment, topology files,
+the command-line tool, and the GUI. See the roadmap in `CLAUDE.md` and the
+design in `docs/ARCHITECTURE.md`.
+
+## Install from source
+
+You need Python 3.11 or newer and git.
+
+```bash
+git clone https://github.com/kuroonai/PolySacc-Studio.git
+cd PolySacc-Studio
+python -m venv .venv
+```
+
+Activate the environment:
+
+| System | Command |
+|---|---|
+| Windows (PowerShell) | `.venv\Scripts\Activate.ps1` |
+| Windows (cmd) | `.venv\Scripts\activate.bat` |
+| macOS, Linux | `source .venv/bin/activate` |
+
+Then install:
+
+```bash
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+```
+
+That installs the dependencies, the development tools, and PolySacc itself in
+editable mode. To install only what is needed to use the library:
+
+```bash
+python -m pip install .
+```
+
+`requirements-lock.txt` lists the exact versions the tests last passed with,
+for a reproducible setup.
+
+## Check the installation
+
+```bash
+pytest          # all tests
+ruff check src tests tools
+mypy
+```
+
+## Example
+
+```python
+from polysacc.build import Face, Faces, Supercell, build_chain, build_crystal
+from polysacc.io import write_gro, write_pdb
+
+# An 18-chain cellulose I-beta crystal, 20 residues long, with
+# (110), (1-10) and (100) faces exposed.
+section = Faces((Face((1, 1, 0), 4), Face((1, -1, 0), 5), Face((1, 0, 0), 6)))
+crystal = build_crystal("cellulose_Ibeta", section, dp=20)
+write_pdb(crystal, "cnc_18chain.pdb")
+
+# Bulk cellulose I-alpha with infinite chains, periodic in all directions.
+bulk = build_crystal(
+    "cellulose_Ialpha", Supercell(4, 4, periodic=(True, True)), repeats=4, periodic_chain=True
+)
+print(bulk.density())  # g/cm^3
+write_gro(bulk, "bulk.gro")
+
+# A single chain of 12 residues.
+chain = build_chain(["bDGlcp"] * 12, "b14")
+```
+
+## How it is organized
+
+```
+src/polysacc/
+  core/       molecule model (System), unit-cell mathematics
+  defs/       schema and loader for definition files
+  data/       residue, linkage and crystal definitions (YAML, each with its source)
+  build/      chain and crystal builders
+  io/         PDB, mmCIF, GRO, XYZ
+  validate/   checks on built structures
+tests/        test suite
+tools/        development scripts (regenerate data files from the CIFs)
+docs/         architecture
+reference/    inventory of the codes, papers and force fields this work builds on
+```
+
+Residues, linkages and crystals are data, not code. A new one is added by
+writing a YAML file and loading its directory with
+`Registry.add_directory(...)`; no source change is needed.
+
+## Sources and modelling choices
+
+- Cellulose Iβ: Nishiyama, Langan, Chanzy, *J. Am. Chem. Soc.* 2002, 124, 9074
+  (doi:10.1021/ja0257319), from Crystallography Open Database entry 4114994.
+- Cellulose Iα: Nishiyama, Sugiyama, Chanzy, Langan, *J. Am. Chem. Soc.* 2003,
+  125, 14300 (doi:10.1021/ja037055w), from COD entry 4114383.
+- The Iβ database entry has no hydroxyl hydrogens. They are placed to follow
+  the hydrogen-bond pattern published in the paper; where a chain has no
+  neighbour to bond to (surfaces, chain ends) they are placed to avoid other
+  atoms. These positions are modelled and should be relaxed by energy
+  minimization. Each built structure records how many were placed each way.
+- Carbon-bound hydrogens come from the crystal files as deposited.
+
+## Reference material
+
+`reference/INVENTORY.md` lists every third-party code, paper and force field
+studied, with its URL, version and checksum. That material is not stored in
+this repository.
+
+## License
+
+MIT. See `LICENSE`.

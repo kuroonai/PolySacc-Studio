@@ -1,0 +1,98 @@
+# Reference inventory
+
+Collected 2026-12-16. Paths are relative to `reference/`. Everything under
+`code/`, `forcefields/`, and `papers/` is git-ignored; this file is the record.
+SHA-1 is of the downloaded archive or file.
+
+License flags: **GPL** = copyleft, reimplement the method only, do not copy code
+or transcribed data. **NONE** = no license granted, ideas only.
+
+## Codes
+
+| Project | Type | URL | Version / commit | License | Local path | Status |
+|---|---|---|---|---|---|---|
+| Cellulose-Builder | code (Bash, Octave, psfgen) | https://code.google.com/archive/p/cellulose-builder/ | July 2013 release, SHA-1 `92d8d86ea0c74992aaaae2783a53a77f435f8365` (matches the archive's published checksum) | **GPL-3.0-or-later** | `code/cellulose-builder/cellulose-builder_July_2013/` | downloaded |
+| Cellulose-Builder wiki | docs | same (source-archive.zip; contains only wiki pages, no trunk code) | SHA-1 `5d9661646132aa91081d30cd782d4f10ef45e783` | **GPL-3.0** | `code/cellulose-builder/cellulose-builder/wiki/` | downloaded |
+| CelluloseForge | code (Python) | https://github.com/askforarun/cellulose-forge | v1.1.0 source zip, tag commit `1bb82d8`; SHA-1 `8920643d85bfac527468074090733f4dfb1db987` | **GPL-3.0-or-later** | `code/cellulose-forge/cellulose-forge-1.1.0/` | already present (extracted in place) |
+| Cellulose Modeler | code (Python) | https://github.com/andre-aracaetano/cellulose-modeler | v0.8.0, commit `f9a15997b95e13e0b4073bb9d5a4b79927621a18` (2026-10-19) | MIT | `code/cellulose-modeler/` | downloaded (git clone) |
+| Nanocraft | code (Python, Jupyter) | https://github.com/jgrll/Nanocraft/ | v1.0.0, commit `84e57715692c27c93cb1026f8e8245739bb35717` (2026-12-15) | MIT | `code/Nanocraft/` | downloaded (git clone) |
+| functionalizedCellulose | code (Python 2 scripts) | https://github.com/jordancaraballo/functionalizedCellulose | commit `1bbd48be275706b8030f8f92e93dcdf20f080d22` (2019-09-04) | **NONE** (no license file or statement anywhere in the tree) | `code/functionalizedCellulose/` | downloaded (git clone) |
+
+Notes
+
+- CelluloseForge upstream is now at v1.2.0 (tags v1.1.1, v1.1.2, v1.2.0 exist).
+  The local copy is v1.1.0 as supplied; it was not re-downloaded. Fetch v1.2.0
+  if the newer features matter for the comparison.
+- CelluloseForge's crystallographic JSON files are transcribed from
+  Cellulose-Builder, so they inherit the GPL question. Use the COD CIFs and the
+  primary papers instead (see Structures).
+- functionalizedCellulose depends on Wolffia classes that are not in its repo.
+- The Cellulose-Builder archive bundles `top_all36_carb.rtf` (CHARMM, v1.98,
+  2011-07-20). It is superseded by the Feb 2026 toppar below.
+
+## Papers
+
+| Project | Type | URL / DOI | License | Local path | Status |
+|---|---|---|---|---|---|
+| Cellulose-Builder (Gomes & Skaf, J. Comput. Chem. 2012, 33, 1338) | paper | https://doi.org/10.1002/jcc.22959 | publisher copyright | `papers/cellulose-builder/J Comput Chem - 2012 - Gomes - Cellulose‐Builder  A toolkit for building crystalline structures of cellulose.pdf` | already present |
+| Nanocraft (Grill et al., ChemRxiv 2026) | preprint | https://doi.org/10.26434/chemrxiv.15009532/v1 | see ChemRxiv page | `papers/nanocraft/chemrxiv.15009532_v1.pdf` | already present |
+| Nanocraft user guide | docs | in repo | MIT | `code/Nanocraft/docs/Nanocraft_User_Guide_release.pdf` | downloaded (with clone) |
+| Cellulose Modeler citation file | citation | https://github.com/andre-aracaetano/cellulose-modeler/blob/main/CITATION.cff | MIT | `code/cellulose-modeler/CITATION.cff` | downloaded (with clone) |
+
+## Force fields
+
+| Project | Type | URL | Version | License | Local path | Status |
+|---|---|---|---|---|---|---|
+| CHARMM36 toppar (CHARMM format) | force field | https://mackerell.umaryland.edu/charmm_ff.shtml (`toppar_c36_feb26.tgz`) | Feb 2026; SHA-1 `b344e0e1b9756713f35b7ce217ef5f296483ed1d` | No explicit license; freely distributed by the MacKerell lab, citation required. **Confirm redistribution terms before bundling.** | `forcefields/charmm36/toppar/` | downloaded |
+| CHARMM36 GROMACS port | force field | same page (`charmm36-feb2026_cgenff-5.0.ff.tgz`) | Feb 2026 + CGenFF 5.0, charmm2gmx 1.0.4.dev2; SHA-1 `2af52602f293394d3481cf193e9d2049dd39f4db` | as above | `forcefields/charmm36/charmm36-feb2026_cgenff-5.0.ff/` | downloaded |
+| GLYCAM06j-1 | force field | https://glycam.org/docs/forcefield/all-parameters/ (`leaprc_GLYCAM_06j-1_2014-03-14.zip`) | 06j-1 (2014-03-14); SHA-1 `70fe87100800c09dcc43bab7e08f32008a6bc60e` | "Copyright CCRC 2011" header, no license text; freely downloadable, also shipped in AmberTools. **Confirm redistribution terms before bundling.** | `forcefields/glycam06/leaprc_GLYCAM_06j-1_2014-03-14/` | downloaded |
+| GLYCAM06 update notes | docs | same site | `06_updates-1.txt`, `06j-1_docs.txt` | as above | `forcefields/glycam06/` | downloaded |
+| GROMOS 56A6@CARBO (GROMOS11 format) | force field | https://atb.uq.edu.au/forcefield_files/ (`ifp/56a6@CARBO.ifp`, `mtb/56a6@CARBO.mtb`, `mtb/56a6@CARBO_carbo.mtb`) | files dated Jul–Aug 2012 | No license text. File header says "local usage only (no web distribution yet)". **Confirm with the authors before bundling.** | `forcefields/gromos56a6carbo/` | downloaded |
+| GROMOS 56A_CARBO GROMACS port (Plazinski & Drach) | force field | https://www.gromacs.org/user_contributions.html (`56a_CARBO4GROMACS.rar`) | based on gromos53a6.ff from GROMACS 4.5.3; SHA-1 `eafa88e003ced96bae966603cb6fa981f3a0358e` | none stated; "not verified or tested by the GROMACS developers" | `forcefields/gromos56a6carbo/56a_CARBO4GROMACS/` | downloaded |
+| GROMOS 56A6_CARBO_R GROMACS files | force field | same page (`GROMOS_56a6_CARBO_R.zip`) | Jan 2016; SHA-1 `5c0ebf66721d72717ae25d84801f5939d4927664` | none stated | `forcefields/gromos56a6carbo/GROMOS_56a6_CARBO_R/` | downloaded |
+
+`GLYCAM_06j.html` and `sulfate.html` in `forcefields/glycam06/` are raw text
+copies of the parameter file and the SO3 prep entry served with an `.html`
+name by the glycam.org mirror; the zip is the authoritative copy.
+
+## Structures
+
+| Project | Type | URL | License | Local path | Status |
+|---|---|---|---|---|---|
+| Cellulose Iα (Nishiyama et al., JACS 2003, 125, 14300; doi 10.1021/ja037055w) | CIF, COD 4114383 | https://www.crystallography.net/cod/4114383.cif | CC0 (COD) | `structures/cellulose/COD_4114383.cif` | downloaded |
+| Cellulose Iβ (Nishiyama et al., JACS 2002, 124, 9074; doi 10.1021/ja0257319) | CIF, COD 4114994 | https://www.crystallography.net/cod/4114994.cif | CC0 (COD) | `structures/cellulose/COD_4114994.cif` | downloaded |
+| Cellulose II (Langan et al., Biomacromolecules 2001, 2, 410) | CIF transcribed by Cellulose Modeler | in clone | MIT repo; no separate data license | `code/cellulose-modeler/cellulose_modeler/data/cellulose_II_Langan2001.cif` | downloaded (with clone) |
+| Cellulose III_I (Wada et al., Macromolecules 2004, 37, 8548) | CIF transcribed by Cellulose Modeler | in clone | MIT repo; no separate data license | `code/cellulose-modeler/cellulose_modeler/data/cellulose_IIII_Wada2004.cif` | downloaded (with clone) |
+
+## Needs manual download
+
+Not attempted or not obtainable automatically. Nothing was worked around.
+
+Primary structure papers (ACS, paywalled; needed to verify transcribed
+coordinates against the original tables):
+
+- Cellulose II: https://doi.org/10.1021/bm005612q
+- Cellulose II, neutron: https://doi.org/10.1021/ja9916254
+- Cellulose III_I: https://doi.org/10.1021/ma0485585
+- Cellulose Iα: https://doi.org/10.1021/ja037055w
+- Cellulose Iβ: https://doi.org/10.1021/ja0257319
+
+Force-field papers:
+
+- GROMOS 56A6_CARBO: Hansen & Hünenberger, https://doi.org/10.1002/jcc.21675
+- GROMOS 56A6_CARBO_R: Plazinski, Lonardi & Hünenberger, J. Comput. Chem. 2016, 37, 354 (DOI to be confirmed)
+- GLYCAM06: Kirschner et al., https://doi.org/10.1002/jcc.20820
+- CHARMM36 carbohydrates: Guvench et al. 2008 (PMID 18470966), https://doi.org/10.1021/ct900242e, https://doi.org/10.1021/ct9000608; later papers are cited in the header of `top_all36_carb.rtf`
+
+Functionalization models:
+
+- TEMPO-oxidized surface model: Paajanen et al., https://doi.org/10.1007/s10570-016-1076-x
+
+Not yet collected (Phase 6 targets, no source chosen yet): crystal structures
+for α/β-chitin, chitosan, xylan, mannan, amylose (A/B/V), alginate, pectin,
+hyaluronan. A COD text search for chitin returned no usable result; these need
+a deliberate literature pass.
+
+Not in `sources.txt` but relevant, not downloaded: CHARMM-GUI Glycan
+Modeler / Polymer Builder, doGlycans, GLYCAM-Web carbohydrate builder, PolyGraft.
+Add them to `sources.txt` if they should be part of the comparison.

@@ -1,0 +1,59 @@
+"""Tests that guard the architecture rules in docs/ARCHITECTURE.md."""
+
+from __future__ import annotations
+
+import ast
+import re
+from pathlib import Path
+
+import polysacc
+
+PACKAGE = Path(polysacc.__file__).parent
+SOURCES = sorted(PACKAGE.rglob("*.py"))
+
+# Which subpackages each subpackage may import from.
+ALLOWED = {
+    "core": set(),
+    "defs": {"core"},
+    "build": {"core", "defs"},
+    "io": {"core"},
+    "validate": {"core", "defs"},
+}
+
+
+def imported_subpackages(path: Path) -> set[str]:
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        names = []
+        if isinstance(node, ast.ImportFrom) and node.module:
+            names = [node.module]
+        elif isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        for name in names:
+            parts = name.split(".")
+            if parts[0] == "polysacc" and len(parts) > 1:
+                found.add(parts[1])
+    return found
+
+
+def test_layering():
+    for path in SOURCES:
+        relative = path.relative_to(PACKAGE)
+        if len(relative.parts) < 2:
+            continue
+        package = relative.parts[0]
+        allowed = ALLOWED[package] | {package}
+        extra = imported_subpackages(path) - allowed
+        assert not extra, f"{relative} must not import from {sorted(extra)}"
+
+
+def test_no_polysaccharide_specific_names_in_code():
+    """Residues, linkages and crystals live in data files, never in code."""
+    forbidden = re.compile(
+        r"cellulose|glucose|glucan|bDGlcp|\bb14\b|\bBGC\b|\bBGLC\b|chitin|xylan", re.IGNORECASE
+    )
+    for path in SOURCES:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            assert not forbidden.search(line), (
+                f"{path.relative_to(PACKAGE)}:{number}: {line.strip()}"
+            )
