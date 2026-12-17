@@ -135,6 +135,9 @@ class Topology:
     # to hold the molecule rigid; they are not among ``bonds``.
     rigid_bonds: IntArray = field(default_factory=lambda: np.zeros((0, 2), dtype=np.int64))
     rigid_bond_parameters: list[BondParameter] = field(default_factory=list)
+    # per atom, a number for the force-field residue it belongs to. It tells
+    # apart two groups of the same name on one residue (two sulfates).
+    atom_unit: IntArray = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     atom_labels: list[str] = field(default_factory=list, repr=False)
 
     @property
@@ -192,6 +195,7 @@ class Topology:
             masses=self.masses[order],
             atom_names=self.atom_names[order],
             atom_residue_names=self.atom_residue_names[order],
+            atom_unit=self.atom_unit[order] if len(self.atom_unit) else self.atom_unit,
             bonds=moved(self.bonds),
             rigid_bonds=moved(self.rigid_bonds),
             angles=moved(self.angles),

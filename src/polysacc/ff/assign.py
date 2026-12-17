@@ -725,6 +725,20 @@ def assign(
                 f"{formal_molecule[m]:+.0f}"
             )
 
+    # a number per force-field residue: the residue itself, or in the AMBER
+    # family each of the units it is made of
+    tags = getattr(typing, "unit_of", None)
+    if tags is None:
+        atom_unit = np.asarray(system.resindex, dtype=np.int64).copy()
+    else:
+        numbers: dict[object, int] = {}
+        atom_unit = np.array(
+            [
+                numbers.setdefault((int(system.resindex[a]), tags[a]), len(numbers))
+                for a in range(n)
+            ],
+            dtype=np.int64,
+        )
     topology = Topology(
         forcefield=forcefield.id,
         family=forcefield.family,
@@ -740,6 +754,7 @@ def assign(
         bonds=system.bonds.copy(),
         rigid_bonds=np.array(rigid, dtype=np.int64).reshape(-1, 2),
         rigid_bond_parameters=rigid_parameters,
+        atom_unit=atom_unit,
         angles=angles,
         dihedrals=dihedrals,
         impropers=impropers,

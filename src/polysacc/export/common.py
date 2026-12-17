@@ -120,6 +120,8 @@ def residue_serial(system: System, topology: Topology) -> IntArray:
         return np.zeros(0, dtype=np.int64)
     names = topology.atom_residue_names
     new = (np.diff(system.resindex) != 0) | (names[1:] != names[:-1])
+    if len(topology.atom_unit):
+        new |= np.diff(topology.atom_unit) != 0
     return np.concatenate([[1], 1 + np.cumsum(new)]).astype(np.int64)
 
 
@@ -138,12 +140,18 @@ def arrange_residues(system: System, topology: Topology) -> tuple[System, Topolo
     if n == 0:
         return system, topology
     unit = topology.atom_residue_names
+    number = topology.atom_unit if len(topology.atom_unit) else np.zeros(n, dtype=np.int64)
     rank = np.zeros(n, dtype=np.int64)
     starts = np.searchsorted(system.resindex, np.arange(system.n_residues + 1))
     for res in range(system.n_residues):
-        seen = {str(topology.residue_names[res]): 0}
-        for a in range(int(starts[res]), int(starts[res + 1])):
-            rank[a] = seen.setdefault(str(unit[a]), len(seen))
+        seen: dict[tuple[str, int], int] = {}
+        first, last = int(starts[res]), int(starts[res + 1])
+        for a in range(first, last):  # the carbohydrate itself comes first
+            if str(unit[a]) == str(topology.residue_names[res]):
+                seen[(str(unit[a]), int(number[a]))] = 0
+                break
+        for a in range(first, last):
+            rank[a] = seen.setdefault((str(unit[a]), int(number[a])), len(seen))
     order = np.lexsort((np.arange(n), rank, system.resindex)).astype(np.int64)
     if np.array_equal(order, np.arange(n)):
         return system, topology

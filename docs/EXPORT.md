@@ -3,8 +3,8 @@
 After a structure has a complete topology (see `docs/FORCEFIELDS.md`), an
 exporter writes the files an MD engine reads. Phase 5 is in progress: the
 writers below exist and are checked as described under "How the files are
-checked". GROMACS and LAMMPS have run the reference systems (see "Runs in the
-engines"); NAMD, CHARMM and AMBER have not yet.
+checked". GROMACS, LAMMPS and AMBER (sander) have run the reference systems
+(see "Runs in the engines"); NAMD and CHARMM have not yet.
 
 ```python
 from polysacc.export import write_amber, write_charmm, write_gromacs, write_lammps
@@ -199,6 +199,44 @@ Energies before the minimization, against `single_point_energy`:
 - The non-bonded energies of the two engines were not compared: the starter
   files use each engine's own cut-off treatment.
 
+### AMBER: sander and tleap
+
+AmberTools 26 (conda-forge package, in WSL) was used on 2026-12-17 in two ways.
+
+`sander` read the GLYCAM06 files of four systems and minimized each for 2000
+steps without errors: a chain in vacuum (87 atoms), a finite cellulose I-beta
+crystal (696), the same crystal with sulfate and methyl groups and sodium (738),
+and a sulfated chain with sodium in TIP3P water (4753). Before the
+minimization its bond, angle, dihedral, van der Waals and 1-4 van der Waals
+energies equal the reference in every printed digit (4 decimals). Its
+electrostatic energies are lower in size by 3.4 parts in 100 000, because
+AMBER's conversion factor (18.2223 squared = 332.0522) differs from the
+332.0636 kcal A/mol/e^2 of the reference.
+
+`tleap` built a topology for the same coordinates from a PDB file with the
+GLYCAM names, and the two `prmtop` files were compared term by term: atom
+types, masses, charges, Lennard-Jones coefficients, bonds, angles, every
+dihedral term with its 1-4 scaling, impropers (central atom and parameters),
+1-4 pairs, excluded atoms and, with water, the solvent pointers. Eight
+structures were compared: a chain, a finite crystal of each of cellulose
+I-alpha, II and III_I, a chain with methyl, sulfate, acetyl and carboxylate
+groups, a chain with two or three groups on one residue, the functionalized
+I-beta crystal, and a sulfated chain with sodium in water.
+
+- The five structures without added groups on a linking oxygen or carbon are
+  identical to tleap's in every compared term.
+- The others differ only in the charges that PolySacc adjusts where a group
+  is attached (+0.031, -0.039, +0.008; see `docs/FORCEFIELDS.md`). tleap leaves
+  that adjustment to the user.
+- This confirms the improper rule taken from LEaP and the way water is written.
+  The order of the outer atoms within an improper was not compared.
+- The comparison found one error, now fixed: two groups of the same kind on
+  one residue (two sulfates) were written as a single residue with every atom
+  name twice.
+
+The atoms within a residue are in the order of the structure, not in the
+order of the GLYCAM residue as tleap writes them.
+
 What the runs changed in the exporters:
 
 - GROMACS has no run mode without periodic boundaries. A structure without a
@@ -271,6 +309,5 @@ python -m pytest tests/test_export.py
 If a run fails or an energy disagrees, please report the engine version, the
 command and the message.
 
-Not yet done: a minimization in NAMD or CHARMM and in AMBER (see the section
-above for how to run one), any check of periodic AMBER files, and the engine
-runs as part of the test suite.
+Not yet done: a minimization in NAMD or CHARMM (see the section above for how
+to run one), and the engine runs as part of the test suite.

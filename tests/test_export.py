@@ -17,6 +17,7 @@ import itertools
 import os
 import re
 import warnings
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +42,7 @@ from polysacc.export.common import (
     find_waters,
     molecule_blocks,
     pairs_14,
+    residue_serial,
     with_reduced_box,
 )
 from polysacc.export.gromacs import EMPTY_BOX_MARGIN
@@ -1251,6 +1253,38 @@ def test_real_glycam06_chain_in_water(tmp_path, registry, ion):
     _, bonded, _ = _periodic_openmm(from_gromacs, arranged)
     assert bonded == pytest.approx(reference, abs=0.01)
     write_lammps(system, topology, tmp_path / "lammps")
+
+
+def test_groups_of_the_same_name_on_one_residue_stay_separate(amber_case):
+    """Two groups of one kind on a residue (two sulfates) are two residues in
+    the files, not one residue with every atom name twice."""
+    system, topology = arrange_residues(*amber_case)
+    assert len(topology.atom_unit) == system.n_atoms
+    serial = residue_serial(system, topology)
+    group = np.nonzero(topology.atom_residue_names == "SO3")[0]
+    assert len(set(serial[group].tolist())) == 1
+    unit = topology.atom_unit.copy()
+    unit[group[2:]] = unit.max() + 1  # as if the four atoms were two groups
+    split = residue_serial(system, replace(topology, atom_unit=unit))
+    assert len(set(split[group].tolist())) == 2 and split.max() == serial.max() + 1
+
+
+def test_real_glycam06_two_sulfates_on_one_residue(tmp_path, registry):
+    directory = forcefield_directory("glycam06") or REAL["glycam06"]
+    if not directory.is_dir():
+        pytest.skip("the files of glycam06 are not available")
+    forcefield = load_forcefield("glycam06", directory, registry=registry)
+    chain = build_chain([RES] * 4, LINK, registry)
+    step = Step("sulfate", Target(sites=((0, 2, "O2"), (0, 2, "O3"), (0, 2, "O6"))))
+    system, _ = functionalize(chain, [step], seed=1, registry=registry)
+    system, topology = assign(system, forcefield, registry=registry)
+    assert topology.complete
+    top = _prmtop(write_amber(system, topology, tmp_path)["prmtop"].read_text())
+    assert top["RESIDUE_LABEL"].count("SO3") == 3
+    starts = [int(v) - 1 for v in top["RESIDUE_POINTER"]] + [system.n_atoms]
+    for first, last in itertools.pairwise(starts):
+        names = top["ATOM_NAME"][first:last]
+        assert len(set(names)) == len(names)
 
 
 # ------------------------------------------------------------ golden files
