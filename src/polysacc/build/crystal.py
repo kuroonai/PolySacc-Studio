@@ -303,6 +303,8 @@ def build_crystal(
     label_of: list[str] = []
     units = len(cdef.asymmetric_unit)
     links: list[tuple[int, int, LinkageDef, tuple[int, int, int]]] = []
+    inverse = np.linalg.inv(matrix)
+    reference_height: float | None = None
     for chain_index, (i, j, k) in enumerate(selected):
         cell_chain = chains[k]
         period = np.array(cell_chain.period, dtype=float)
@@ -343,6 +345,19 @@ def build_crystal(
                 links.append((first + m - 1, first + m, link, (0, 0, 0)))
         if periodic_chain:
             links.append((first + n_res - 1, first, link, (0, 0, cell_chain.period[2])))
+        else:
+            # A chain that runs down the chain axis (antiparallel packings) is
+            # built downwards from its first residue. Move it by whole cells
+            # so that every finite chain covers the same stretch of the axis.
+            middle = np.mean([x for xyz in coords[first:] for x in xyz.values()], axis=0)
+            height = float((middle @ inverse)[2])
+            if reference_height is None:
+                reference_height = height
+            lift = float(np.round(reference_height - height))
+            if lift:
+                for xyz in coords[first:]:
+                    for name in xyz:
+                        xyz[name] = xyz[name] + lift * matrix[2]
 
     # ---- box
     box: Box | None = None

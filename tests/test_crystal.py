@@ -264,6 +264,18 @@ def test_cellulose_ii_has_antiparallel_chains(registry):
         assert "O1" in system.names[system.resindex == residues[-1]]
         assert "HO4" in system.names[system.resindex == residues[0]]
     assert direction == [1.0, -1.0] * 4  # origin chains up, center chains down
+    # up and down chains lie side by side: each covers the same stretch of the
+    # chain axis to within one cell, and chains inside the block are buried
+    low = [system.xyz[system.res_chain[system.resindex] == c][:, 2].min() for c in range(8)]
+    high = [system.xyz[system.res_chain[system.resindex] == c][:, 2].max() for c in range(8)]
+    assert max(low) - min(low) < 10.4 and max(high) - min(high) < 10.4
+    from polysacc.chem.exposure import exposure
+
+    block = build_crystal("cellulose_II", Supercell(3, 3), dp=8, registry=registry)
+    inner = np.nonzero(
+        (block.res_chain[block.resindex] == 8) & np.isin(block.res_seq[block.resindex], [4, 5])
+    )[0]
+    assert exposure(block, inner)[0].max() == 0.0
     assert check_residues(system, registry) == []
     contact = closest_contact(system)
     assert contact is not None and contact.distance > 1.5
