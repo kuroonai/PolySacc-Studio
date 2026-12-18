@@ -1,0 +1,801 @@
+% PolySacc Studio user manual.
+% Build:  tectonic polysacc_manual.tex      (or: pdflatex, twice)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!55!black,citecolor=black]{hyperref}
+
+\graphicspath{{figures/}}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist{itemsep=0.15em,topsep=0.3em}
+\captionsetup{font=small,labelfont=bf}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\definecolor{codeback}{gray}{0.955}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codeback},
+  frame=single, rulecolor=\color{gray!40},
+  columns=fullflexible, keepspaces=true,
+  breaklines=true, breakatwhitespace=false,
+  showstringspaces=false,
+  xleftmargin=0.4em, xrightmargin=0.4em,
+  aboveskip=0.8em, belowskip=0.6em,
+  literate={~}{{\textasciitilde}}1,
+}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\menu}[1]{\textsf{#1}}
+\newcommand{\A}{\,\AA}
+\newcommand{\Ibeta}{I$\beta$}
+\newcommand{\Ialpha}{I$\alpha$}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small PolySacc Studio}
+\fancyhead[R]{\small User manual}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.7em}{}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title
+\begin{titlepage}
+\centering
+\vspace*{2.5cm}
+{\Huge\bfseries PolySacc Studio\par}
+\vspace{0.6cm}
+{\Large User manual\par}
+\vspace{0.4cm}
+{\large Version 0.1.0.dev0 (development version, December 2026)\par}
+\vspace{1.2cm}
+\includegraphics[width=0.62\textwidth]{structure_end.png}\par
+\vspace{0.2cm}
+{\small A sulfated cellulose I$\beta$ nanocrystal with sodium counterions, seen along the
+chain axis.\par}
+\vfill
+{\large Builds polysaccharide structures, functionalizes them, and writes\\
+ready-to-run structure and parameter files for\\
+GROMACS, CHARMM, NAMD, AMBER and LAMMPS.\par}
+\vspace{1.5cm}
+{\small \url{https://github.com/kuroonai/PolySacc-Studio}\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------- 1
+\section{What PolySacc Studio does}
+
+PolySacc Studio builds an atomistic model of a polysaccharide, attaches chemical
+groups to it, assigns a carbohydrate force field, and writes matching coordinate and
+topology files for a molecular-dynamics program. The work is described by one small
+text file, the \emph{recipe}. The same recipe and random seed always give the same
+files, whether it is run from the window (\code{polysacc studio}) or from the command
+line (\code{polysacc run}).
+
+\subsection{What works in this version}
+
+This is a development version. Cellulose is the supported case from start to finish;
+other polysaccharides are partly in place.
+
+\begin{itemize}
+\item \textbf{Cellulose crystals} of any size from published crystal structures:
+  \Ialpha, \Ibeta, II and III$_\mathrm{I}$. Cross-sections bounded by chosen crystal
+  faces, finite crystals, and crystals with infinite (periodic) chains.
+\item \textbf{Single molecules} from a sequence: linear or branched oligo- and
+  polysaccharides of glucose, galactose, mannose and xylose.
+\item \textbf{Functionalization}: sulfate half-ester, carboxylate (oxidized C6),
+  acetyl and methyl groups, placed by hydroxyl position, crystal face, surface or
+  interior, chain end or exact site; to a degree of substitution or a surface degree
+  of substitution; with counterions.
+\item \textbf{Force fields}: CHARMM36 carbohydrates and GLYCAM06j-1, with a report of
+  anything that is missing. Parameters are never guessed.
+\item \textbf{Export} to GROMACS, CHARMM, NAMD, AMBER and LAMMPS, with starter inputs
+  for minimization and equilibration; optional solvation with water.
+\item \textbf{Running}: the starter minimization can be started in the simulation
+  programs installed on your computer, from the window or the command line.
+\end{itemize}
+
+\subsection{What it does not do yet}
+
+\begin{itemize}
+\item Crystal structures other than cellulose (chitin, xylan, amylose and others).
+\item Force fields other than CHARMM36 and GLYCAM06j-1.
+\item Parameter sweeps from the window (they run from the command line).
+\item Installers. The program is installed from its source (Section~\ref{sec:install}).
+\item It has been tested on Windows. The automated tests also run on macOS and Linux,
+  but without the window.
+\end{itemize}
+
+% ---------------------------------------------------------------- 2
+\section{Installation}\label{sec:install}
+
+\subsection{The program}
+
+You need Python 3.11 or newer and git.
+
+\begin{lstlisting}
+git clone https://github.com/kuroonai/PolySacc-Studio.git
+cd PolySacc-Studio
+python -m venv .venv
+\end{lstlisting}
+
+Activate the environment: \code{.venv\textbackslash Scripts\textbackslash Activate.ps1}
+in Windows PowerShell, or \code{source .venv/bin/activate} on macOS and Linux. Then
+install the program with the packages of the window:
+
+\begin{lstlisting}
+python -m pip install --upgrade pip
+python -m pip install ".[gui]"
+\end{lstlisting}
+
+Without \code{[gui]} only the library and the command line are installed (NumPy,
+SciPy, PyYAML, pydantic). The window adds PySide6 (Qt~6), VTK, PyVista and pyvistaqt.
+
+\subsection{The force-field files}\label{sec:fffiles}
+
+The files of the force fields are \emph{not} part of PolySacc Studio; their releases
+have their own terms. Get them once and tell the program where they are.
+
+\begin{tabularx}{\textwidth}{@{}P{2.6cm}P{3.6cm}L@{}}
+\toprule
+Force field & Id & Where the files come from \\
+\midrule
+CHARMM36 carbohydrates & \code{charmm36} &
+  The \code{toppar} release from \url{https://mackerell.umaryland.edu/charmm_ff.shtml} \\
+GLYCAM06j-1 & \code{glycam06} &
+  The parameter set from \url{https://glycam.org/docs/forcefield/all-parameters/}.
+  Water (TIP3P) and ions are read from the \code{dat/leap} directory of AmberTools,
+  given as a second directory. \\
+\bottomrule
+\end{tabularx}
+
+Store the directories once, in the window under \menu{Tools > Settings}, or with:
+
+\begin{lstlisting}
+polysacc config --ff-dir charmm36 /path/to/toppar
+polysacc config --ff-dir glycam06 /path/to/glycam06 --water-dir glycam06 /path/to/amber/dat/leap
+\end{lstlisting}
+
+The program checks each standard file against a checksum, so a different release is
+noticed and refused.
+
+\subsection{Checking the installation}
+
+\begin{lstlisting}
+polysacc --version
+polysacc config        # packages, force-field directories, simulation programs
+polysacc list          # crystals, residues, modifications, force fields, engines
+\end{lstlisting}
+
+% ---------------------------------------------------------------- 3
+\section{Quick start}
+
+Both routes below build the same system: a cellulose \Ibeta\ nanocrystal bounded by the
+(110) and (1$\bar{1}$0) faces, sulfated on its surface, neutralized with sodium, with
+CHARMM36 parameters, written for GROMACS.
+
+\subsection{In the window}
+
+Start the window with \code{polysacc studio}. The form on the left has one page for
+each stage (Figure~\ref{fig:window}).
+
+\begin{enumerate}
+\item \textbf{1 Project}: give the files a name, a random seed and an output directory.
+\item \textbf{2 Structure}: a new form already holds a cellulose \Ibeta\ crystal with
+  the (110) and (1$\bar{1}$0) faces. Set the number of chain layers between each pair
+  of faces (6 and 6 gives 36 chains) and the length in residues.
+\item \textbf{3 Modifications}: press \menu{Add...}, choose \emph{sulfate}, the amount
+  \emph{Surface degree of substitution} with the value 0.15, and the position O6.
+  Choose \emph{sodium} as the counterion.
+\item \textbf{4 Force field and files}: choose CHARMM36 and tick GROMACS. The page
+  says which directory the force-field files are read from.
+\item Watch the summary at the top right: atoms, charge, degree of substitution, and
+  warnings. The 3D view shows the structure.
+\item Press \menu{Build and export}. The log lists the files written.
+\item Optional: \menu{Build > Run the minimization in > GROMACS}
+  (Section~\ref{sec:running}).
+\end{enumerate}
+
+\menu{File > Save recipe} stores the form as a recipe file that \code{polysacc run}
+accepts.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{window_modifications.png}
+\caption{The window: the form on the left (page 3, Modifications), the summary of the
+structure, and the 3D view. The picture was taken without a display, so the buttons
+look plainer than on a desktop.}\label{fig:window}
+\end{figure}
+
+\subsection{On the command line}
+
+\begin{lstlisting}
+# 1. the crystal: (110) and (1-10) faces, 6 layers each, 20 residues long
+polysacc build crystal cellulose_Ibeta --face 1 1 0 6 --face 1 -1 0 6 --dp 20 --name cnc --seed 2026 -p my_cnc
+
+# 2. sulfate half-esters on O6 at the surface, with sodium counterions
+polysacc functionalize sulfate --surface-ds 0.15 --positions O6 --counterion sodium -p my_cnc
+
+# 3. CHARMM36, in water, files for GROMACS
+polysacc export gromacs --forcefield charmm36 --solvate 12 -p my_cnc
+\end{lstlisting}
+
+The directory \code{my\_cnc} then holds:
+
+\begin{lstlisting}
+recipe.yaml                   the recipe of the project
+cnc.pdb                       the structure
+cnc_functionalization.json    every modified site and the achieved degree of substitution
+cnc.log                       version, inputs, seed, reports, citations
+gromacs/  cnc.top cnc.gro em.mdp nvt.mdp npt.mdp
+\end{lstlisting}
+
+Each command runs the whole recipe again, so the files always belong together.
+
+% ---------------------------------------------------------------- 4
+\section{Building structures}
+
+\subsection{Cellulose crystals}
+
+\begin{tabularx}{\textwidth}{@{}P{2.9cm}P{3.1cm}L@{}}
+\toprule
+Id & Allomorph & Source of the structure \\
+\midrule
+\code{cellulose\_Ibeta} & cellulose \Ibeta &
+  Nishiyama, Langan, Chanzy, J.~Am.\ Chem.\ Soc.\ 2002, 124, 9074. doi:10.1021/ja0257319 \\
+\code{cellulose\_Ialpha} & cellulose \Ialpha &
+  Nishiyama, Sugiyama, Chanzy, Langan, J.~Am.\ Chem.\ Soc.\ 2003, 125, 14300.
+  doi:10.1021/ja037055w \\
+\code{cellulose\_II} & cellulose II (mercerized) &
+  Langan, Nishiyama, Chanzy, Biomacromolecules 2001, 2, 410. doi:10.1021/bm005612q \\
+\code{cellulose\_III\_I} & cellulose III$_\mathrm{I}$ &
+  Wada, Chanzy, Nishiyama, Langan, Macromolecules 2004, 37, 8548. doi:10.1021/ma0485585 \\
+\bottomrule
+\end{tabularx}
+
+A crystal is described by its cross-section and its length.
+
+\textbf{Cross-section by faces.} Give pairs of opposite crystal faces by their Miller
+indices and the number of chain layers between them. The faces must be parallel to
+the chain axis. Two pairs give a parallelogram, three a hexagon. For example (110) and
+(1$\bar{1}$0) with 6 layers each give the 36-chain diamond-shaped model of
+cellulose \Ibeta.
+
+\textbf{Cross-section by unit cells.} A block of $n_a \times n_b$ unit cells, which can
+be made periodic along $a$ and $b$ for a bulk crystal or a slab.
+
+\textbf{Length.} Either the number of residues per chain (finite chains with free
+ends) or a number of unit cells with infinite chains, bonded across the box.
+
+\subsection{Crystal faces described in the literature}\label{sec:faces}
+
+For some faces the crystal definition records what the literature says about them. The
+window offers these faces first and shows the description when a face is picked.
+For cellulose II and III$_\mathrm{I}$ no such statement was found in the collected
+sources; any face can still be used, but the program says nothing about it.
+
+\begin{tabularx}{\textwidth}{@{}P{2.3cm}P{1.6cm}P{2.2cm}L@{}}
+\toprule
+Crystal & Face & Character & Note and source \\
+\midrule
+\Ibeta & (110) & hydrophilic & With (1$\bar{1}$0), the faces of the diamond-shaped
+  36-chain model. Oehme et al., Plant Physiol.\ 2015, 168, 3. doi:10.1104/pp.114.254664 \\
+\Ibeta & (1$\bar{1}$0) & hydrophilic & See (110). \\
+\Ibeta & (100) & hydrophobic & Also written (200); parallel to the hydrogen-bonded
+  sheets. Oehme et al.\ 2015; Gomes and Skaf, J.~Comput.\ Chem.\ 2012, 33, 1338;
+  Nishiyama et al.\ 2003. \\
+\Ibeta & (010) & hydrophilic & Exposed together with (100) by square models.
+  Gomes and Skaf 2012; Oehme et al.\ 2015. \\
+\Ialpha & (110) & & Parallel to the hydrogen-bonded sheets. Nishiyama et al.\ 2003. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{A molecule from a sequence}
+
+One linear or branched molecule is written as a sequence in the condensed notation
+used by glycan builders, from the non-reducing end to the reducing end, with branches
+in square brackets:
+
+\begin{lstlisting}
+polysacc build chain "DGlcpb1-4DGlcpb1-4DGlcpb1-OH" -p cellotriose
+polysacc build chain "DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH" -p branched
+\end{lstlisting}
+
+Available residues are $\alpha$ and $\beta$ D-glucose, D-galactose, D-mannose and
+D-xylose (pyranose forms), with (1$\to$2), (1$\to$3), (1$\to$4) and (1$\to$6)
+linkages. \code{polysacc list} shows the ids.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.7\textwidth]{structure_side.png}
+\caption{The 36-chain crystal of the quick start, coloured by modification: the
+sulfate groups stand out against the unmodified residues.}
+\end{figure}
+
+% ---------------------------------------------------------------- 5
+\section{Functionalization}
+
+Groups are added in \emph{steps}, applied from top to bottom. Each step names a
+modification, an amount, and where the groups may go.
+
+\subsection{Modifications}
+
+\begin{tabularx}{\textwidth}{@{}P{2.6cm}L P{2.2cm}@{}}
+\toprule
+Id & Group & Charge \\
+\midrule
+\code{sulfate} & sulfate half-ester, $-$O$-$SO$_3^-$ & $-1$ \\
+\code{carboxylate} & carboxylate from the oxidized primary alcohol (C6) & $-1$ \\
+\code{acetyl} & acetate ester (O-acetyl) & 0 \\
+\code{methyl} & methyl ether (O-methyl) & 0 \\
+\bottomrule
+\end{tabularx}
+
+Which force field has parameters for which group is checked when the force field is
+assigned; a group without published parameters is reported, never filled in with
+guessed values.
+
+\subsection{How much: the amounts}\label{sec:amounts}
+
+Give exactly one amount per step.
+
+\begin{tabularx}{\textwidth}{@{}P{3.0cm}P{4.1cm}L@{}}
+\toprule
+Amount & Counted over & Use \\
+\midrule
+\code{ds} & every residue of the structure & a bulk degree of substitution \\
+\code{surface\_ds} & the surface residues & the surface degree of substitution; the
+  groups go to the surface \\
+\code{fraction} & the sites in scope & for example ``every third exposed O6'' \\
+\code{count} & & an exact number of groups \\
+\code{sites} & & an exact list of (chain, residue, position) \\
+\bottomrule
+\end{tabularx}
+
+\textbf{Surface degree of substitution.} Experiments report the groups on a
+nanocrystal per mass (mmol/kg, or sulfur in wt\%) or per surface unit, not per residue
+of the whole crystal. \code{surface\_ds} is the number of substituents per surface
+residue, the definition of Eyley and Thielemans (Nanoscale 2014, 6, 7764,
+doi:10.1039/C4NR01756K). A surface residue is a residue with at least one non-hydrogen
+atom accessible to a water-sized probe: in a crystal, the residues of the outer chains
+and the end residues of the inner ones.
+
+On a flat crystal face one O2, one O3 and one O6 hydroxyl point outwards for every two
+surface residues (same reference). A surface degree of substitution therefore cannot
+exceed about 1.5 over all positions and about 0.5 at one position. A request beyond
+the sites that exist places what fits and gives a warning.
+
+Where sulfate half-esters sit on cellulose nanocrystals has not been established
+experimentally; O6 is the usual assumption in models. You choose the positions.
+
+For orientation, values reported for nanocrystals made by sulfuric acid hydrolysis:
+
+\begin{tabularx}{\textwidth}{@{}P{5.6cm}L@{}}
+\toprule
+Reported value & Source \\
+\midrule
+200--300 mmol/kg sulfate half-ester (wood pulp) &
+  Beck, M\'ethot, Bouchard, Cellulose 2015, 22, 101. doi:10.1007/s10570-014-0513-y
+  (abstract) \\
+80--350 mmol/kg, about 0.1--1 charges per nm$^2$ &
+  Vanderfleet, Osorio, Cranston, Phil.\ Trans.\ R.\ Soc.\ A 2018, 376, 20170041.
+  doi:10.1098/rsta.2017.0041 \\
+0.6 wt\% sulfur corresponds to a surface degree of substitution of about 0.16--0.19 &
+  Eyley and Thielemans 2014 \\
+0.63 wt\% sulfur; about 15\% of the surface units carry a group &
+  Spiliopoulos et al., Carbohydr.\ Polym.\ 2024, 332, 121857.
+  doi:10.1016/j.carbpol.2024.121857 \\
+\bottomrule
+\end{tabularx}
+
+A model crystal is usually much thinner than a real one, so at the same surface degree
+of substitution its content per mass is higher. Match the surface value, not the
+weight per cent.
+
+\subsection{Where: the scope}
+
+\begin{tabularx}{\textwidth}{@{}P{3.4cm}L@{}}
+\toprule
+Setting & Meaning \\
+\midrule
+Positions & hydroxyl positions such as O2, O3, O6; none means any \\
+Location & \code{surface} (solvent-exposed sites), \code{bulk} (buried sites) or
+  \code{any} \\
+Crystal faces & only sites on these faces, for example (110) and ($\bar{1}\bar{1}$0),
+  which are the two opposite faces \\
+Chains, residues & only these chain indices (from 0) or residue numbers \\
+Chain end & only the reducing or the non-reducing end \\
+Pattern & \code{random}; \code{uniform} (spread as evenly as possible);
+  \code{blockwise} (runs of neighbouring residues) \\
+\bottomrule
+\end{tabularx}
+
+A site is never substituted twice. A group is placed only where it comes no closer
+than the smallest allowed distance (1.5\A\ by default) to other atoms; a site where
+that is not possible is skipped and another one is tried.
+
+\subsection{Counterions and the report}
+
+Charged groups can be neutralized with sodium, potassium, calcium or chloride ions
+placed next to them. Every functionalized build reports:
+
+\begin{itemize}
+\item the sites modified in each step, and any shortfall against the request;
+\item the degree of substitution, in total, per position and per modification;
+\item the number of surface residues, the achieved surface degree of substitution, and
+  the free exposed sites per position before the run;
+\item the content of each group in mmol per kg of modified polymer (without
+  counterions and water), and the mass per cent of each element the groups brought in,
+  for example sulfur;
+\item the charge before counterions, the ions placed, and the net charge.
+\end{itemize}
+
+% ---------------------------------------------------------------- 6
+\section{Force fields, water and export}
+
+\subsection{Force fields and engines}
+
+\begin{tabularx}{\textwidth}{@{}P{3.2cm}P{4.6cm}L@{}}
+\toprule
+Force field & Engines & Water models \\
+\midrule
+CHARMM36 carbohydrates & GROMACS, CHARMM, NAMD, LAMMPS &
+  TIP3P (CHARMM form) is the standard. SPC, SPC/E and TIP3P-PME can be chosen and
+  give a warning, because the force field was developed with TIP3P. \\
+GLYCAM06j-1 & AMBER, GROMACS, LAMMPS & TIP3P, with the water and ion files of
+  AmberTools \\
+\bottomrule
+\end{tabularx}
+
+Assignment gives every atom a type and a charge and collects all bonded and
+non-bonded parameters. If anything is missing, the report names the atoms involved
+and no topology is written unless you allow an incomplete one explicitly. Parameters
+of different force-field families are never mixed.
+
+\subsection{Files written}
+
+\begin{tabularx}{\textwidth}{@{}P{2.4cm}L@{}}
+\toprule
+Engine & Files (for a system named \code{cnc}) \\
+\midrule
+GROMACS & \code{cnc.top}, \code{cnc.gro}, \code{em.mdp}, \code{nvt.mdp}, and
+  \code{npt.mdp} with a box \\
+CHARMM, NAMD & \code{cnc.psf}, \code{cnc.crd}, \code{cnc.pdb}, \code{cnc.coor},
+  \code{cnc.rtf}, \code{cnc.prm}, \code{charmm\_min.inp}, \code{namd\_min.conf} \\
+AMBER & \code{cnc.prmtop}, \code{cnc.inpcrd}, \code{min.in}, and \code{nvt.in},
+  \code{npt.in} with a box \\
+LAMMPS & \code{cnc.data}, \code{cnc.settings}, \code{in.min} \\
+\bottomrule
+\end{tabularx}
+
+Every topology file is self-contained: it holds exactly the parameters the structure
+uses, so the force-field directory is not needed at run time. The structure alone can
+be written as PDB, mmCIF, GRO or XYZ.
+
+\subsection{Solvation}
+
+The structure can be placed in a box of water that leaves a chosen distance around it
+(12\A\ is a common choice). The water model is that of the force field unless you
+choose another.
+
+\subsection{The cut-off}
+
+By default each starter input uses the usual cut-off of the force field in that
+program:
+
+\begin{tabularx}{\textwidth}{@{}P{2.6cm}P{5cm}L@{}}
+\toprule
+Force field & Engine & Default \\
+\midrule
+CHARMM36 & GROMACS, CHARMM, NAMD, LAMMPS & 12\A, Lennard-Jones force switched off
+  from 10\A \\
+GLYCAM06 & AMBER & 8\A \\
+GLYCAM06 & GROMACS, LAMMPS & 10\A \\
+\bottomrule
+\end{tabularx}
+
+You can set another cut-off (not below 6\A). It changes the starter inputs only; the
+topology and parameter files stay the same. CHARMM36 was parameterized with 12\A, so
+keep the default unless you have a reason.
+
+% ---------------------------------------------------------------- 7
+\section{The window}
+
+\subsection{Layout and menus}
+
+The form is on the left, one page per stage: \menu{1 Project}, \menu{2 Structure},
+\menu{3 Modifications}, \menu{4 Force field and files}. The summary of the structure,
+the 3D view and the log are on the right. The mouse wheel scrolls the page; a box with
+choices or a number changes with the wheel only after you have clicked it.
+
+\begin{tabularx}{\textwidth}{@{}P{1.6cm}L@{}}
+\toprule
+Menu & Contents \\
+\midrule
+File & new, open, recently opened recipes, save, open the output folder, quit \\
+Edit & add a modification step; Settings \\
+View & go to a page (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); drawing
+  style, colouring, hydrogens, solvent, box; reset the view; save an image \\
+Build & update the preview (F5); update while editing; check the recipe (Ctrl+T);
+  build and export (Ctrl+B); run the minimization; stop the running program \\
+Tools & Settings; the installation report; what can be named in a recipe \\
+Help & the guides, about \\
+\bottomrule
+\end{tabularx}
+
+\subsection{The live summary}
+
+After each change the structure is rebuilt in memory and the summary shows the size,
+the box, the degree of substitution, the surface values, the charge, whether the force
+field is complete, and all warnings. Nothing is written until you press
+\menu{Build and export}. For very large structures switch off
+\menu{Update while editing} and use \menu{Update now}.
+
+\menu{Check} verifies the recipe and lists the files that would be written, without
+writing them.
+
+\subsection{The 3D view}
+
+Drag to turn, use the wheel to zoom, shift-drag or middle-drag to move. Styles are
+ball and stick, sticks, lines and spheres; colouring is by element, chain, modification
+or partial charge. Structures with more than 30\,000 visible atoms are drawn as lines.
+
+\begin{tabularx}{\textwidth}{@{}P{2.6cm}L@{}}
+\toprule
+Click selects & What happens \\
+\midrule
+Atom & shows its name, element, residue, chain, type, charge, bonded atoms and
+  hydroxyl position \\
+Residue, Chain & selects all atoms of the residue or chain \\
+Crystal face & selects the bounding face the atom lies under and shows what the
+  literature says about it \\
+Measure & two atoms give a distance, three an angle, four a torsion \\
+\bottomrule
+\end{tabularx}
+
+\menu{Use in a modification step...} opens a new step limited to what is selected: a
+site, a residue, a chain or a crystal face.
+
+% ---------------------------------------------------------------- 8
+\section{Settings and running the simulation programs}\label{sec:running}
+
+\subsection{Settings}
+
+\menu{Tools > Settings} (Figure~\ref{fig:settings}) holds what belongs to your
+computer and not to a recipe:
+
+\begin{itemize}
+\item \textbf{Force fields}: the directory of each release
+  (Section~\ref{sec:fffiles}).
+\item \textbf{Simulation programs}: the command that starts GROMACS, LAMMPS, AMBER,
+  CHARMM and NAMD: a name on the search path, a full path, or a command such as
+  \code{wsl gmx} for a program inside the Windows Subsystem for Linux. \menu{Find}
+  looks for the usual names.
+\item \textbf{Installation}: the packages with their versions and everything above
+  as one report.
+\end{itemize}
+
+The settings are kept in \code{.polysacc/settings.yaml} in your home directory, or in
+the file named by the environment variable \code{POLYSACC\_SETTINGS}.
+\code{polysacc config} shows and changes the same file. A directory written in a recipe
+comes first, then the environment variable \code{POLYSACC\_FF\_<ID>}, then the
+settings. The exported files do not depend on the settings.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.78\textwidth]{settings_programs.png}
+\caption{Settings: the commands of the simulation programs.}\label{fig:settings}
+\end{figure}
+
+\subsection{Running the minimization}
+
+After an export, \menu{Build > Run the minimization in} starts a program on the files
+just written: the starter energy minimization of that engine. \menu{Every exported
+engine} runs each engine whose files are there and whose program is set. What the
+program prints appears in the log while it runs and is kept in
+\code{minimize\_<engine>.log} next to the files. \menu{Stop the running program} ends
+it. From the command line:
+
+\begin{lstlisting}
+polysacc config --engine gromacs "wsl gmx"
+polysacc minimize my_cnc --engine gromacs
+\end{lstlisting}
+
+The commands used are:
+
+\begin{lstlisting}
+gmx grompp -f em.mdp -c cnc.gro -p cnc.top -o em.tpr ;  gmx mdrun -deffnm em
+lmp -in in.min
+sander -O -i min.in -p cnc.prmtop -c cnc.inpcrd -o min.out -r min.rst
+charmm -i charmm_min.inp -o charmm_min.out
+namd3 namd_min.conf
+\end{lstlisting}
+
+A run that ends without an error shows that the program accepted the files and could
+minimize the structure. It is not a check of the physics. The exported files are not
+changed; the program writes its own output next to them. Only the minimization is
+started; the equilibration inputs are yours to run.
+
+% ---------------------------------------------------------------- 9
+\section{The command line}
+
+Every command has \code{--help}, and \code{--dry-run} checks a request and writes
+nothing.
+
+\begin{tabularx}{\textwidth}{@{}P{4.6cm}L@{}}
+\toprule
+Command & Purpose \\
+\midrule
+\code{polysacc build crystal} & build a crystal from unit-cell data \\
+\code{polysacc build chain} & build one molecule from a sequence \\
+\code{polysacc functionalize} & add a modification step to the project \\
+\code{polysacc export} & choose force field, solvent and engines, and write the files \\
+\code{polysacc run RECIPE} & run a recipe file from start to finish \\
+\code{polysacc minimize DIR} & run the starter minimization in a simulation program \\
+\code{polysacc config} & show or set force-field directories and programs \\
+\code{polysacc list} & show what can be named in a command or a recipe \\
+\code{polysacc studio} & open the window \\
+\bottomrule
+\end{tabularx}
+
+The step-by-step commands (\code{build}, \code{functionalize}, \code{export}) keep a
+recipe in the project directory (\code{-p DIR}) and run it again after each change.
+
+\subsection{Main options}
+
+\begin{longtable}{@{}P{5.2cm}P{10.4cm}@{}}
+\toprule
+Option & Meaning \\
+\midrule
+\endhead
+\multicolumn{2}{@{}l}{\textbf{build crystal CRYSTAL}} \\
+\code{--face H K L LAYERS} & a pair of opposite faces with LAYERS chain layers between
+  them; repeat for each pair \\
+\code{--supercell NA NB} & a block of unit cells; \code{--periodic-a},
+  \code{--periodic-b} make it periodic sideways \\
+\code{--dp N} & residues per chain (finite chains) \\
+\code{--repeats N}, \code{--periodic-chain} & unit cells along the chain axis;
+  infinite chains \\
+\code{--name}, \code{--seed}, \code{--format} & name of the files, random seed,
+  structure file formats \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{functionalize MODIFICATION}} \\
+\code{--ds}, \code{--surface-ds}, \code{--fraction}, \code{--count}, \code{--site} &
+  the amount (Section~\ref{sec:amounts}); give one \\
+\code{--positions O2 O3 O6} & hydroxyl positions \\
+\code{--location}, \code{--face H K L} & surface, bulk or any; only these crystal
+  faces \\
+\code{--chains}, \code{--residues}, \code{--end} & chain indices, residue numbers,
+  chain ends \\
+\code{--pattern}, \code{--block-length} & random, uniform or blockwise \\
+\code{--counterion ION} & neutralize charged groups with this ion \\
+\code{--replace} & drop the earlier steps instead of adding to them \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{export ENGINE ...}} \\
+\code{--forcefield ID}, \code{--ff-dir DIR} & the force field and, if not in the
+  settings, its directory \\
+\code{--water MODEL}, \code{--water-dir DIR} & another water model; separate water
+  and ion files \\
+\code{--solvate PADDING} & fill a box with water, leaving this distance in \AA \\
+\code{--cutoff X} & non-bonded cut-off of the starter inputs in \AA \\
+\code{--allow-incomplete} & write a topology although parameters are missing \\
+\bottomrule
+\end{longtable}
+
+% ---------------------------------------------------------------- 10
+\section{Recipe files}
+
+A recipe is a YAML file. \code{polysacc run recipe.yaml} runs it; \code{-o DIR} writes
+somewhere else than the recipe says. The window opens and saves the same files.
+
+\begin{lstlisting}
+kind: recipe
+name: cnc                  # names the files
+seed: 2026                 # fixes every random choice
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  faces:                   # or  supercell: {na: 4, nb: 4, periodic: [true, true]}
+  - {hkl: [1, 1, 0], layers: 6}
+  - {hkl: [1, -1, 0], layers: 6}
+  dp: 20                   # or  repeats: 10  with  periodic_chain: true
+functionalize:
+  steps:
+  - modification: sulfate
+    surface_ds: 0.15       # or ds, fraction, count, sites
+    positions: [O6]
+  counterions: {ion: sodium}
+solvate: {padding: 12.0}
+forcefield:
+  id: charmm36             # directory: only if not in the settings
+export:
+- {engine: gromacs}
+- {engine: namd}
+structure_files: [pdb]
+output: my_cnc
+\end{lstlisting}
+
+\subsection{Batch runs}
+
+A recipe can vary one or more values and run every combination, each in its own
+directory, with a table of the results (\code{NAME\_sweep.csv}: atoms, residues,
+degree of substitution, surface degree of substitution, net charge, warnings).
+
+\begin{lstlisting}
+polysacc run recipe.yaml --set structure.dp=10,20,40 --set functionalize.steps.0.surface_ds=0.05,0.1,0.2
+\end{lstlisting}
+
+The same can be written in the recipe:
+
+\begin{lstlisting}
+sweep:
+- {vary: structure.dp, values: [10, 20, 40]}
+- {vary: [structure.faces.0.layers, structure.faces.1.layers], values: [4, 6, 8]}
+\end{lstlisting}
+
+\subsection{The log and reproducibility}
+
+Every run writes \code{NAME.log} with the version of the program, the date, the
+versions of Python and NumPy, the random seed, the complete recipe, the
+functionalization and force-field reports, the citations of the crystal structure and
+the force field, all warnings, and the list of files. Keep the log with your
+simulation: it is the record of how the system was made. Cite the sources it lists.
+
+% ---------------------------------------------------------------- 11
+\section{Warnings and problems}
+
+\begin{tabularx}{\textwidth}{@{}P{5.6cm}L@{}}
+\toprule
+Message & What to do \\
+\midrule
+The files of this force field have not been located & Set the directory in
+  \menu{Tools > Settings} or with \code{polysacc config --ff-dir}
+  (Section~\ref{sec:fffiles}). \\
+N of M requested groups were placed & There were fewer free sites in scope than
+  requested, or groups were skipped for clashes. Lower the amount, widen the
+  positions, or accept the achieved value. \\
+The topology is incomplete & A parameter is missing for the atoms named in the
+  report. Use another force field or group, or supply your own parameter file; do not
+  run an incomplete topology. \\
+The net charge is not zero & Add counterions, or check the number of charged groups. \\
+A water model that is not the standard one & The force field was developed with its
+  standard model; results with another may differ. \\
+No program is set for an engine & Name it in the settings; for a program inside the
+  Windows Subsystem for Linux use \code{wsl} and the program, with its full path if it
+  is not on the search path there. \\
+\bottomrule
+\end{tabularx}
+
+Finite cellulose II crystals built with versions before 17 December 2026 had their
+antiparallel chains displaced along the chain axis. Rebuild any such structure.
+
+\section{Where to read more}
+
+The \code{docs} directory of the source holds the detailed documents:
+\code{GUI.md} (the window), \code{CLI.md} (commands and recipes), \code{BUILDER.md}
+(sequences), \code{FORCEFIELDS.md} (force fields, water models, your own parameters),
+\code{EXPORT.md} (file formats, the checks made against each simulation program, and
+the energy comparison between programs) and \code{ARCHITECTURE.md} (the design).
+The program is released under the MIT licence; the force fields and simulation
+programs have their own terms.
+
+\end{document}
