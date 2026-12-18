@@ -21,6 +21,9 @@ ALLOWED = {
     "export": {"core", "defs"},
     "io": {"core"},
     "validate": {"core", "defs"},
+    "recipe": {"core", "defs", "build", "chem", "ff", "export", "io", "validate"},
+    # the command line parses arguments and calls the recipe package, nothing else
+    "cli": {"recipe"},
 }
 
 

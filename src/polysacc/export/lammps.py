@@ -36,9 +36,11 @@ from polysacc.core.topology import ImproperParameter, PeriodicImproperParameter,
 from polysacc.export.common import (
     AMBER_SCEE,
     AMBER_SCNB,
+    SWITCH_WIDTH,
     ExportError,
     arrange_residues,
     check,
+    check_cutoff,
     find_waters,
     pairs_14,
     with_reduced_box,
@@ -221,8 +223,14 @@ def format_lammps_input(
     name: str,
     factors: dict[str, float],
     water_types: tuple[int, int] | None = None,
+    cutoff: float | None = None,
 ) -> str:
-    """A starter input: styles, the data and settings files, a minimization."""
+    """A starter input: styles, the data and settings files, a minimization.
+
+    ``cutoff`` (angstrom) replaces the usual cut-off of the force field: 12 A
+    with the switch starting 2 A before it for CHARMM36, 10 A for GLYCAM06.
+    """
+    check_cutoff(cutoff)
     charmm = topology.family == "charmm"
     periodic = system.box is not None
     lines = [
@@ -238,11 +246,9 @@ def format_lammps_input(
         lines.append("dihedral_style  charmmfsw")
         if len(topology.impropers):
             lines.append("improper_style  harmonic")
-        pair = (
-            "lj/charmmfsw/coul/long 10.0 12.0"
-            if periodic
-            else "lj/charmmfsw/coul/charmmfsh 10.0 12.0"
-        )
+        off = 12.0 if cutoff is None else cutoff
+        style = "lj/charmmfsw/coul/long" if periodic else "lj/charmmfsw/coul/charmmfsh"
+        pair = f"{style} {off - SWITCH_WIDTH:.1f} {off:.1f}"
         lines += [
             f"pair_style      {pair}",
             "pair_modify     mix arithmetic",
@@ -253,7 +259,7 @@ def format_lammps_input(
         if len(topology.impropers):
             lines.append("improper_style  cvff")
         if periodic:
-            pair = "lj/cut/coul/long 10.0"
+            pair = f"lj/cut/coul/long {10.0 if cutoff is None else cutoff:.1f}"
         else:
             # no box: every pair is counted, as AMBER does without a box. A
             # truncated, unshifted Coulomb term makes the energy jump at the
@@ -292,6 +298,7 @@ def write_lammps(
     name: str = "system",
     *,
     allow_incomplete: bool = False,
+    cutoff: float | None = None,
 ) -> dict[str, Path]:
     """Write ``name.data``, ``name.settings`` and the starter input ``in.min``."""
     check(system, topology, allow_incomplete)
@@ -312,5 +319,7 @@ def write_lammps(
         if "water_bond" in factors
         else None
     )
-    write_text(files["input"], format_lammps_input(system, topology, name, factors, water_types))
+    write_text(
+        files["input"], format_lammps_input(system, topology, name, factors, water_types, cutoff)
+    )
     return files

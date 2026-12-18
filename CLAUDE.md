@@ -6,8 +6,11 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Phase 6 in progress** (started 2026-12-17 with the general builder; the
-order of the further polysaccharides is agreed as the work goes). Phase 5
+**Phase 7 (CLI) in progress for cellulose** (started 2026-12-17: recipe
+files, `polysacc build`, `functionalize`, `export`, `run`, `list`; batch
+sweeps still to do). **Phase 6 is paused, not finished**: the general builder
+is done (2026-12-17); further residues and crystal packings follow once the
+cellulose path works end to end. Phase 5
 (exporters for GROMACS, CHARMM/NAMD, AMBER and LAMMPS) was approved on
 2026-12-17. Phase 1 was completed and its architecture
 (`docs/ARCHITECTURE.md`) approved on 2026-12-16. Phase 2 was approved and
@@ -85,10 +88,11 @@ reference/
 Added in Phase 2 (module rules are in `docs/ARCHITECTURE.md`, section 3):
 
 ```
-src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, validate
+src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, validate,
+                recipe (recipe files and `run`), cli (argument parsing only)
 tests/          pytest suite; run with .venv, see README.md
 tools/          development scripts (regenerate data files; engine comparison)
-docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md
+docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, CLI.md
 pyproject.toml, requirements*.txt, .github/workflows/ci.yml
 ```
 

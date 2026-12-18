@@ -36,6 +36,7 @@ from polysacc.export.common import (
     ExportError,
     arrange_residues,
     check,
+    check_cutoff,
     find_waters,
     is_periodic_molecule,
     molecule_blocks,
@@ -293,14 +294,16 @@ def format_inpcrd(system: System, topology: Topology) -> str:
     return "\n".join(lines) + "\n"
 
 
-def format_mdin(kind: str, system: System) -> str:
+def format_mdin(kind: str, system: System, cutoff: float | None = None) -> str:
     """A starter input for sander or pmemd: ``min``, ``nvt`` or ``npt``.
 
     The cut-off of 8 A is AMBER's default for periodic runs (AMBER Reference
-    Manual, &cntrl ``cut``); without a box no cut-off is applied.
+    Manual, &cntrl ``cut``) unless ``cutoff`` (angstrom) is given; without a
+    box no cut-off is applied.
     """
+    check_cutoff(cutoff)
     periodic = system.box is not None
-    cut = "cut = 8.0" if periodic else "cut = 9999.0"
+    cut = f"cut = {8.0 if cutoff is None else cutoff:.1f}" if periodic else "cut = 9999.0"
     head = f"{kind} starter input written by PolySacc Studio {__version__}; review before use\n"
     if kind == "min":
         ntb = 1 if periodic else 0
@@ -329,6 +332,7 @@ def write_amber(
     *,
     allow_incomplete: bool = False,
     allow_periodic_bonds: bool = False,
+    cutoff: float | None = None,
 ) -> dict[str, Path]:
     """Write ``name.prmtop``, ``name.inpcrd`` and starter inputs (``min.in``,
     and ``nvt.in``, ``npt.in`` for a periodic structure)."""
@@ -346,9 +350,9 @@ def write_amber(
         files["prmtop"], format_prmtop(system, topology, allow_periodic_bonds=allow_periodic_bonds)
     )
     write_text(files["inpcrd"], format_inpcrd(system, topology))
-    write_text(files["min"], format_mdin("min", system))
+    write_text(files["min"], format_mdin("min", system, cutoff))
     if system.box is not None:
         for kind in ("nvt", "npt"):
             files[kind] = directory / f"{kind}.in"
-            write_text(files[kind], format_mdin(kind, system))
+            write_text(files[kind], format_mdin(kind, system, cutoff))
     return files

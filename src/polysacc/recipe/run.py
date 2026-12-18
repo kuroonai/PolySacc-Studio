@@ -1,0 +1,473 @@
+"""Run a recipe: build, functionalize, solvate, assign a force field, export.
+
+This is the one entry point the command line and the graphical interface use.
+Every run writes a log with the version, the inputs, the seed and the
+citations of the structures and force fields used.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import platform
+import warnings
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from polysacc import __version__
+from polysacc.build import (
+    Face,
+    Faces,
+    Supercell,
+    build_crystal,
+    build_glycan,
+    parse_sequence,
+    solvate,
+)
+from polysacc.chem import Counterions, Report, Scope, Step, Target, functionalize
+from polysacc.core.system import System
+from polysacc.core.topology import Topology
+from polysacc.defs import Registry
+from polysacc.defs.models import ForceFieldDef, Source, WaterModel
+from polysacc.export import write_amber, write_charmm, write_gromacs, write_lammps
+from polysacc.ff import assign, load_forcefield
+from polysacc.io import write_gro, write_mmcif, write_pdb, write_xyz
+from polysacc.recipe.model import (
+    ChainSpec,
+    CrystalSpec,
+    ExportSpec,
+    Recipe,
+    RecipeError,
+    StepSpec,
+    format_recipe,
+)
+
+# engine -> (directory and writer name, force-field families it can take)
+ENGINES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "gromacs": ("gromacs", ("charmm", "amber")),
+    "charmm": ("charmm", ("charmm",)),
+    "namd": ("charmm", ("charmm",)),
+    "amber": ("amber", ("amber",)),
+    "lammps": ("lammps", ("charmm", "amber")),
+}
+STRUCTURE_WRITERS: dict[str, Callable[[System, Path], None]] = {
+    "pdb": write_pdb,
+    "gro": write_gro,
+    "cif": write_mmcif,
+    "xyz": write_xyz,
+}
+DEFAULT_SOLVENT = "water"
+
+
+@dataclass
+class Result:
+    """What a run did. ``system`` and ``topology`` are ``None`` after a dry run."""
+
+    recipe: Recipe
+    directory: Path
+    dry_run: bool
+    log: str
+    files: dict[str, Path] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    system: System | None = None
+    topology: Topology | None = None
+    report: Report | None = None
+
+
+def _resolve(base: Path, path: str) -> Path:
+    given = Path(path).expanduser()
+    return given if given.is_absolute() else base / given
+
+
+def _registry(recipe: Recipe, base: Path) -> Registry:
+    registry = Registry.default()
+    for directory in recipe.definitions:
+        path = _resolve(base, directory)
+        if not path.is_dir():
+            raise RecipeError(f"definitions: {path} is not a directory")
+        registry.add_directory(path)
+    return registry
+
+
+def _water_model(definition: ForceFieldDef, water: str | None) -> WaterModel | None:
+    for model in definition.water_models:
+        if (water is None and model.status == "standard") or model.id == water:
+            return model
+    return None
+
+
+def _solvent(recipe: Recipe, registry: Registry) -> str:
+    """The solvent definition: the one named, or that of the water model."""
+    assert recipe.solvate is not None
+    if recipe.solvate.solvent is not None:
+        return recipe.solvate.solvent
+    if recipe.forcefield is not None and recipe.forcefield.id in registry.forcefields:
+        definition = registry.forcefield(recipe.forcefield.id)
+        model = _water_model(definition, recipe.forcefield.water)
+        if model is not None and model.solvent is not None:
+            return model.solvent
+    return DEFAULT_SOLVENT
+
+
+def _known(table: dict[str, Any], key: str, what: str, where: str) -> str | None:
+    if key in table:
+        return None
+    return f"{where}: no {what} {key!r} (known: {', '.join(sorted(table)) or 'none'})"
+
+
+def check(recipe: Recipe, registry: Registry) -> list[str]:
+    """Everything wrong with a recipe that can be seen without building."""
+    problems: list[str | None] = []
+    structure = recipe.structure
+    if isinstance(structure, CrystalSpec):
+        problems.append(_known(registry.crystals, structure.crystal, "crystal", "structure"))
+    else:
+        try:
+            parse_sequence(structure.sequence, registry)
+        except ValueError as error:
+            problems.append(f"structure.sequence: {error}")
+    if recipe.functionalize is not None:
+        for n, step in enumerate(recipe.functionalize.steps):
+            problems.append(
+                _known(
+                    registry.modifications,
+                    step.modification,
+                    "modification",
+                    f"functionalize.steps.{n}",
+                )
+            )
+        ions = recipe.functionalize.counterions
+        if ions is not None:
+            problems.append(_known(registry.residues, ions.ion, "ion", "functionalize.counterions"))
+    definition = None
+    if recipe.forcefield is not None:
+        spec = recipe.forcefield
+        problems.append(_known(registry.forcefields, spec.id, "force field", "forcefield"))
+        if spec.id in registry.forcefields:
+            definition = registry.forcefield(spec.id)
+            models = {model.id: model for model in definition.water_models}
+            if spec.water is not None:
+                problems.append(_known(models, spec.water, "water model", "forcefield.water"))
+    if recipe.solvate is not None:
+        solvent = _solvent(recipe, registry)
+        problems.append(_known(registry.residues, solvent, "solvent", "solvate"))
+        if definition is not None and recipe.forcefield is not None:
+            model = _water_model(definition, recipe.forcefield.water)
+            if model is not None and model.solvent not in (None, solvent):
+                problems.append(
+                    f"solvate: solvent {solvent!r} does not fit water model {model.name} of "
+                    f"{definition.name}, which needs {model.solvent!r}"
+                )
+    directories: dict[str, str] = {}
+    for n, entry in enumerate(recipe.export):
+        directory, families = ENGINES[entry.engine]
+        if directory in directories:
+            problems.append(
+                f"export.{n}: {entry.engine} and {directories[directory]} share one set of "
+                "files; list one of them"
+            )
+        directories[directory] = entry.engine
+        if definition is not None and definition.family not in families:
+            problems.append(
+                f"export.{n}: {entry.engine} files cannot be written for {definition.name}; "
+                "do not mix force-field families"
+            )
+    return [p for p in problems if p is not None]
+
+
+def _build(recipe: Recipe, registry: Registry) -> System:
+    structure = recipe.structure
+    if isinstance(structure, ChainSpec):
+        return build_glycan(structure.sequence, registry, allow_overlap=structure.allow_overlap)
+    cross_section: Supercell | Faces
+    if structure.supercell is not None:
+        cell = structure.supercell
+        cross_section = Supercell(cell.na, cell.nb, cell.periodic)
+    else:
+        assert structure.faces is not None
+        cross_section = Faces(
+            tuple(Face(face.hkl, face.layers) for face in structure.faces), structure.center
+        )
+    return build_crystal(
+        structure.crystal,
+        cross_section,
+        dp=structure.dp,
+        repeats=structure.repeats,
+        periodic_chain=structure.periodic_chain,
+        padding=structure.padding,
+        registry=registry,
+    )
+
+
+def _step(spec: StepSpec) -> Step:
+    optional = {
+        key: value
+        for key in ("min_exposure", "face_depth", "face_inset")
+        if (value := getattr(spec, key)) is not None
+    }
+    scope = Scope(
+        positions=spec.positions,
+        location=spec.location,
+        faces=spec.faces,
+        chains=spec.chains,
+        residue_numbers=spec.residue_numbers,
+        end=spec.end,
+        **optional,
+    )
+    target = Target(ds=spec.ds, fraction=spec.fraction, count=spec.count, sites=spec.sites)
+    return Step(spec.modification, target, scope, spec.pattern, spec.block_length)
+
+
+def _cite(source: Source) -> str:
+    parts = [source.citation, f"doi:{source.doi}" if source.doi else None, source.url]
+    return "; ".join(part for part in parts if part)
+
+
+def _citations(recipe: Recipe, registry: Registry, system: System | None) -> list[str]:
+    lines: list[str] = []
+
+    def add(what: str, source: Source) -> None:
+        text = f"{what}: {_cite(source)}"
+        if text not in lines:
+            lines.append(text)
+
+    structure = recipe.structure
+    if isinstance(structure, CrystalSpec):
+        add(f"crystal {structure.crystal}", registry.crystal(structure.crystal).source)
+    if system is not None:
+        for doi in system.provenance.get("sources", []):
+            lines.append(f"structure data: {doi}")
+    if recipe.functionalize is not None:
+        for step in recipe.functionalize.steps:
+            modification = registry.modification(step.modification)
+            add(f"modification {modification.id}", modification.source)
+            add(f"modification {modification.id}, geometry", modification.geometry_source)
+        if recipe.functionalize.counterions is not None:
+            ion = registry.residue(recipe.functionalize.counterions.ion)
+            add(f"ion {ion.id}", ion.source)
+    if recipe.solvate is not None:
+        solvent = registry.residue(_solvent(recipe, registry))
+        add(f"solvent {solvent.id}", solvent.source)
+    if recipe.forcefield is not None:
+        definition = registry.forcefield(recipe.forcefield.id)
+        add(f"force field {definition.name} ({definition.release})", definition.source)
+        for citation in definition.citations:
+            add(f"force field {definition.name}", citation)
+        model = _water_model(definition, recipe.forcefield.water)
+        if model is not None:
+            add(f"water model {model.name}", model.source)
+    return lines
+
+
+def _planned(recipe: Recipe) -> list[str]:
+    files = [f"{recipe.name}.{extension}" for extension in recipe.structure_files]
+    if recipe.functionalize is not None and recipe.functionalize.steps:
+        files.append(f"{recipe.name}_functionalization.json")
+    files += [f"{ENGINES[entry.engine][0]}/" for entry in recipe.export]
+    files.append(f"{recipe.name}.log")
+    return files
+
+
+def _header(recipe: Recipe, dry_run: bool) -> list[str]:
+    return [
+        f"PolySacc Studio {__version__}" + (" (dry run: nothing was written)" if dry_run else ""),
+        f"date: {datetime.datetime.now().astimezone().isoformat(timespec='seconds')}",
+        f"python {platform.python_version()}, numpy {np.__version__}, {platform.system()}",
+        f"random seed: {recipe.seed}",
+        "",
+        "recipe:",
+        *("  " + line for line in format_recipe(recipe).splitlines()),
+        "",
+    ]
+
+
+def _export(
+    entry: ExportSpec, system: System, topology: Topology, directory: Path, name: str
+) -> dict[str, Path]:
+    if entry.engine == "gromacs":
+        return write_gromacs(
+            system,
+            topology,
+            directory,
+            name,
+            allow_incomplete=entry.allow_incomplete,
+            cutoff=entry.cutoff,
+        )
+    if entry.engine in ("charmm", "namd"):
+        return write_charmm(
+            system,
+            topology,
+            directory,
+            name,
+            allow_incomplete=entry.allow_incomplete,
+            cutoff=entry.cutoff,
+        )
+    if entry.engine == "amber":
+        return write_amber(
+            system,
+            topology,
+            directory,
+            name,
+            allow_incomplete=entry.allow_incomplete,
+            allow_periodic_bonds=entry.allow_periodic_bonds,
+            cutoff=entry.cutoff,
+        )
+    return write_lammps(
+        system,
+        topology,
+        directory,
+        name,
+        allow_incomplete=entry.allow_incomplete,
+        cutoff=entry.cutoff,
+    )
+
+
+def run(
+    recipe: Recipe,
+    base: Path | str = ".",
+    *,
+    dry_run: bool = False,
+    output: Path | str | None = None,
+) -> Result:
+    """Run a recipe and return what was written.
+
+    Relative paths in the recipe are taken from ``base`` (the directory of
+    the recipe file). ``output`` replaces the output directory of the recipe.
+    A dry run checks the recipe and lists the files, and writes nothing.
+    Anything wrong raises :class:`RecipeError` or another ``ValueError`` with
+    a message that says what to change.
+    """
+    base = Path(base)
+    directory = Path(output) if output is not None else _resolve(base, recipe.output)
+    registry = _registry(recipe, base)
+    problems = check(recipe, registry)
+    if problems:
+        raise RecipeError("the recipe cannot be run:\n" + "\n".join(f"  {p}" for p in problems))
+
+    log = _header(recipe, dry_run)
+    if dry_run:
+        log += ["would write, in " + directory.as_posix() + ":"]
+        log += [f"  {name}" for name in _planned(recipe)]
+        log += ["", "citations:", *(f"  {c}" for c in _citations(recipe, registry, None)), ""]
+        return Result(recipe, directory, True, "\n".join(log))
+
+    files: dict[str, Path] = {}
+    report: Report | None = None
+    topology: Topology | None = None
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        system = _build(recipe, registry)
+        log += [
+            f"structure: {system.n_atoms} atoms, {system.n_residues} residues, "
+            f"{system.n_chains} chains",
+        ]
+        spec = recipe.functionalize
+        if spec is not None and spec.steps:
+            ions = spec.counterions
+            system, report = functionalize(
+                system,
+                [_step(step) for step in spec.steps],
+                seed=recipe.seed,
+                registry=registry,
+                counterions=None
+                if ions is None
+                else Counterions(ions.ion, ions.distance, ions.clearance),
+                min_distance=spec.min_distance,
+            )
+            log += [
+                "",
+                "functionalization:",
+                *("  " + line for line in report.summary().splitlines()),
+            ]
+        if recipe.solvate is not None:
+            system = solvate(
+                system,
+                solvent=_solvent(recipe, registry),
+                padding=recipe.solvate.padding,
+                clearance=recipe.solvate.clearance,
+                seed=recipe.seed,
+                registry=registry,
+            )
+            log += ["", f"solvent: {system.provenance['solvent']['molecules']} molecules"]
+        log += ["", f"final structure: {system.n_atoms} atoms, {system.n_residues} residues"]
+        if system.box is not None:
+            a, b, c, alpha, beta, gamma = system.box.parameters
+            log.append(
+                f"box: {a:.4f} {b:.4f} {c:.4f} A, {alpha:.3f} {beta:.3f} {gamma:.3f} degrees"
+            )
+
+        directory.mkdir(parents=True, exist_ok=True)
+        for extension in recipe.structure_files:
+            files[extension] = directory / f"{recipe.name}.{extension}"
+            STRUCTURE_WRITERS[extension](system, files[extension])
+        if report is not None:
+            files["functionalization"] = directory / f"{recipe.name}_functionalization.json"
+            files["functionalization"].write_text(
+                json.dumps(report.to_dict(), indent=1) + "\n", encoding="utf-8", newline="\n"
+            )
+
+        if recipe.forcefield is not None:
+            ff = recipe.forcefield
+            forcefield = load_forcefield(
+                ff.id,
+                None if ff.directory is None else _resolve(base, ff.directory),
+                water=ff.water,
+                water_directory=None
+                if ff.water_directory is None
+                else _resolve(base, ff.water_directory),
+                registry=registry,
+                extra_files=[_resolve(base, path) for path in ff.extra_files],
+            )
+            allow = any(entry.allow_incomplete for entry in recipe.export)
+            system, topology = assign(system, forcefield, registry=registry, allow_incomplete=allow)
+            log += ["", "topology:", *("  " + line for line in topology.report().splitlines())]
+            for entry in recipe.export:
+                folder = ENGINES[entry.engine][0]
+                written = _export(entry, system, topology, directory / folder, recipe.name)
+                files.update({f"{folder}:{key}": path for key, path in written.items()})
+                if entry.cutoff is not None:
+                    log.append(f"{entry.engine}: cut-off set to {entry.cutoff} A by the recipe")
+
+    notes = [str(item.message) for item in caught]
+    if topology is not None and round(topology.net_charge, 4) != 0:
+        notes.append(
+            f"the system has a net charge of {topology.net_charge:+.4f}; add counterions "
+            "before a run with periodic electrostatics"
+        )
+    files["log"] = directory / f"{recipe.name}.log"
+    log += ["", "citations:", *(f"  {c}" for c in _citations(recipe, registry, system))]
+    log += ["", "warnings:", *(f"  {note}" for note in notes or ["none"])]
+    log += ["", "files:"]
+    log += [f"  {path.relative_to(directory).as_posix()}" for path in files.values()]
+    text = "\n".join(log) + "\n"
+    files["log"].write_text(text, encoding="utf-8", newline="\n")
+    return Result(recipe, directory, False, text, files, notes, system, topology, report)
+
+
+def catalog(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[str, list[str]]:
+    """What can be named in a recipe: ids with their names, by kind."""
+    registry = Registry.default()
+    for directory in definitions:
+        registry.add_directory(_resolve(Path(base), directory))
+    tables: dict[str, dict[str, Any]] = {
+        "crystals": registry.crystals,
+        "residues": registry.residues,
+        "linkages": registry.linkages,
+        "modifications": registry.modifications,
+        "forcefields": registry.forcefields,
+    }
+    listing = {
+        kind: [f"{key}: {table[key].name}" for key in sorted(table)]
+        for kind, table in tables.items()
+    }
+    listing["water models"] = [
+        f"{definition.id} {model.id}: {model.name} ({model.status})"
+        for definition in registry.forcefields.values()
+        for model in definition.water_models
+    ]
+    listing["engines"] = sorted(ENGINES)
+    return listing

@@ -148,6 +148,13 @@ Extra salt beyond the counterions is not added.
   every tool reads. Pass `decimals=` to `write_gromacs` for more.
 - **Starter run files** carry conventional settings and a comment saying where
   they come from. Review them before production runs.
+- **Cut-off.** The starter files use the usual cut-off of the force field in
+  each engine: for CHARMM36 12 A with the Lennard-Jones force switched off
+  from 10 A; for GLYCAM06 8 A in AMBER (its default) and 10 A in GROMACS and
+  LAMMPS. Pass `cutoff=` (angstrom) to a `write_...` function, or `--cutoff`
+  on the command line, to change it; for CHARMM36 the switch then starts 2 A
+  before the cut-off and the pair list of CHARMM and NAMD reaches 2 A beyond
+  it. Values under 6 A are refused. Only the starter files change.
 
 ## How the files are checked
 

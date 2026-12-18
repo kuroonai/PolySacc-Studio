@@ -24,6 +24,9 @@ dependencies = [
     "pydantic>=2.6",
 ]
 
+[project.scripts]
+polysacc = "polysacc.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",

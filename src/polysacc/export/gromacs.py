@@ -21,6 +21,7 @@ Lennard-Jones               sigma = 2 (Rmin/2) / 2^(1/6), combination rule 2
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -37,10 +38,12 @@ from polysacc.export.common import (
     AMBER_SCEE,
     AMBER_SCNB,
     KJ_PER_KCAL,
+    SWITCH_WIDTH,
     ExportError,
     Waters,
     arrange_residues,
     check,
+    check_cutoff,
     find_waters,
     is_periodic_molecule,
     molecule_blocks,
@@ -367,18 +370,34 @@ DispCorr                 = EnerPres
 
 
 def format_mdp(
-    kind: str, topology: Topology, periodic_molecules: bool, empty_box: bool = False
+    kind: str,
+    topology: Topology,
+    periodic_molecules: bool,
+    empty_box: bool = False,
+    cutoff: float | None = None,
 ) -> str:
     """A starter run file: ``em`` (minimization), ``nvt`` or ``npt``.
 
     ``empty_box`` is for a structure that had no box: plain cut-off
-    electrostatics in place of PME, and no pressure coupling.
+    electrostatics in place of PME, and no pressure coupling. ``cutoff``
+    (angstrom) replaces the cut-off of the force field's usual settings; the
+    CHARMM-family force switch then starts ``SWITCH_WIDTH`` before it.
     """
+    check_cutoff(cutoff)
     head = (
         f"; {kind} starter settings written by PolySacc Studio {__version__}.\n"
         "; Review them for your system before production use.\n"
     )
     common = _NONBONDED[topology.family] + "pbc                      = xyz\n"
+    if cutoff is not None:
+        for key, value in (
+            ("rcoulomb", cutoff),
+            ("rvdw-switch", cutoff - SWITCH_WIDTH),
+            ("rvdw", cutoff),
+        ):
+            common = re.sub(
+                rf"^({re.escape(key)} +)= .*$", rf"\g<1>= {value / 10.0:.3f}", common, flags=re.M
+            )
     if empty_box:
         if kind == "npt":
             raise ExportError("constant pressure needs a filled box: solvate the structure first")
@@ -432,6 +451,7 @@ def write_gromacs(
     *,
     decimals: int = 3,
     allow_incomplete: bool = False,
+    cutoff: float | None = None,
 ) -> dict[str, Path]:
     """Write ``name.top``, ``name.gro`` and starter ``em/nvt/npt.mdp`` files.
 
@@ -456,5 +476,5 @@ def write_gromacs(
     write_text(files["gro"], format_gro(system, topology, decimals))
     for kind in kinds:
         files[kind] = directory / f"{kind}.mdp"
-        write_text(files[kind], format_mdp(kind, topology, periodic, empty_box))
+        write_text(files[kind], format_mdp(kind, topology, periodic, empty_box, cutoff))
     return files

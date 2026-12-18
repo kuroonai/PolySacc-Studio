@@ -1,0 +1,388 @@
+"""Tests of recipes and of the command line.
+
+The tests that assign a force field need the original force-field files
+under ``reference/forcefields`` and are skipped without them.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import re
+from pathlib import Path
+
+import pytest
+
+import polysacc
+from polysacc.cli import main
+from polysacc.export import ExportError, format_mdp
+from polysacc.export.amber import format_mdin
+from polysacc.export.charmm import format_charmm_input, format_namd_input
+from polysacc.recipe import (
+    RecipeError,
+    catalog,
+    format_recipe,
+    load_recipe,
+    parse_recipe,
+    run,
+    save_recipe,
+)
+
+REPO = Path(__file__).parent.parent
+CHARMM36 = REPO / "reference/forcefields/charmm36/toppar"
+GLYCAM06 = REPO / "reference/forcefields/glycam06/leaprc_GLYCAM_06j-1_2014-03-14"
+AMBERTOOLS = REPO / "reference/forcefields/ambertools26/ambertools26_src/dat/leap"
+needs_charmm36 = pytest.mark.skipif(not CHARMM36.is_dir(), reason="CHARMM36 files not present")
+needs_glycam06 = pytest.mark.skipif(
+    not (GLYCAM06.is_dir() and AMBERTOOLS.is_dir()), reason="GLYCAM06 files not present"
+)
+
+CRYSTAL = {
+    "type": "crystal",
+    "crystal": "cellulose_Ibeta",
+    "faces": [{"hkl": [1, 1, 0], "layers": 3}, {"hkl": [1, -1, 0], "layers": 3}],
+    "dp": 4,
+}
+SULFATED = {
+    "name": "cnc",
+    "seed": 7,
+    "structure": CRYSTAL,
+    "functionalize": {
+        "steps": [
+            {"modification": "sulfate", "ds": 0.1, "positions": ["O6"], "location": "surface"}
+        ],
+        "counterions": {"ion": "sodium"},
+    },
+}
+
+
+def _digests(directory: Path) -> dict[str, str]:
+    """SHA-1 of every file written, except the log (it carries the date)."""
+    return {
+        path.relative_to(directory).as_posix(): hashlib.sha1(path.read_bytes()).hexdigest()
+        for path in sorted(directory.rglob("*"))
+        if path.is_file() and path.suffix != ".log"
+    }
+
+
+# ------------------------------------------------------------------ the model
+def test_recipe_round_trip(tmp_path):
+    recipe = parse_recipe(SULFATED)
+    save_recipe(recipe, tmp_path / "recipe.yaml")
+    assert load_recipe(tmp_path / "recipe.yaml") == recipe
+    text = format_recipe(recipe)
+    assert text.startswith("kind: recipe\n")
+    assert "padding" not in text  # defaults are left out
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"structure": {**CRYSTAL, "supercell": {"na": 2, "nb": 2}}}, "exactly one of: supercell"),
+        ({"structure": {**CRYSTAL, "repeats": 2}}, "exactly one of: dp, repeats"),
+        ({"structure": {**CRYSTAL, "shape": "round"}}, "structure.crystal.shape"),
+        ({"export": [{"engine": "gromacs"}]}, "export needs a force field"),
+        (
+            {"functionalize": {"steps": [{"modification": "sulfate", "ds": 0.1, "count": 2}]}},
+            "exactly one of: ds, fraction, count, sites",
+        ),
+        ({"name": "a b"}, "name"),
+    ],
+)
+def test_invalid_recipes_say_what_is_wrong(change, message):
+    with pytest.raises(RecipeError, match=re.escape(message)):
+        parse_recipe({**SULFATED, **change}, "test.yaml")
+
+
+def test_unreadable_recipe_files(tmp_path):
+    with pytest.raises(RecipeError, match="cannot read"):
+        load_recipe(tmp_path / "missing.yaml")
+    (tmp_path / "bad.yaml").write_text("structure: [", encoding="utf-8")
+    with pytest.raises(RecipeError, match="not valid YAML"):
+        load_recipe(tmp_path / "bad.yaml")
+    (tmp_path / "list.yaml").write_text("- 1\n", encoding="utf-8")
+    with pytest.raises(RecipeError, match="mapping"):
+        load_recipe(tmp_path / "list.yaml")
+
+
+# -------------------------------------------------------------------- running
+def test_unknown_names_are_all_reported(tmp_path):
+    recipe = parse_recipe(
+        {
+            "structure": {**CRYSTAL, "crystal": "cellulose_IX"},
+            "functionalize": {
+                "steps": [{"modification": "nitrate", "ds": 0.1}],
+                "counterions": {"ion": "lithium"},
+            },
+            "forcefield": {"id": "opls"},
+            "export": [{"engine": "charmm"}, {"engine": "namd"}],
+        }
+    )
+    with pytest.raises(RecipeError) as error:
+        run(recipe, tmp_path)
+    text = str(error.value)
+    for part in (
+        "no crystal 'cellulose_IX' (known: cellulose_II,",
+        "functionalize.steps.0: no modification 'nitrate'",
+        "no ion 'lithium'",
+        "no force field 'opls'",
+        "namd and charmm share one set of files",
+    ):
+        assert part in text
+    assert not list(tmp_path.iterdir())
+
+
+def test_force_field_family_and_engine_must_agree(tmp_path):
+    recipe = parse_recipe(
+        {"structure": CRYSTAL, "forcefield": {"id": "charmm36"}, "export": [{"engine": "amber"}]}
+    )
+    with pytest.raises(RecipeError, match="do not mix force-field families"):
+        run(recipe, tmp_path, dry_run=True)
+
+
+def test_run_writes_structure_report_and_log(tmp_path):
+    recipe = parse_recipe({**SULFATED, "structure_files": ["pdb", "gro", "cif", "xyz"]})
+    result = run(recipe, tmp_path)
+    assert {path.name for path in tmp_path.iterdir()} == {
+        "cnc.pdb", "cnc.gro", "cnc.cif", "cnc.xyz", "cnc_functionalization.json", "cnc.log",
+    }  # fmt: skip
+    assert result.report is not None and result.report.net_charge == 0
+    assert result.system is not None and result.topology is None
+    log = (tmp_path / "cnc.log").read_text(encoding="utf-8")
+    assert log == result.log
+    assert f"PolySacc Studio {polysacc.__version__}" in log
+    assert "random seed: 7" in log
+    assert "modification: sulfate" in log  # the inputs
+    assert "doi:10.1021/ja0257319" in log  # the crystal structure
+    assert "modification sulfate, geometry:" in log
+    assert "degree of substitution" in log
+    assert "cnc_functionalization.json" in log
+
+
+def test_same_recipe_same_files_and_seed_matters(tmp_path):
+    recipe = parse_recipe(SULFATED)
+    run(recipe, tmp_path / "a")
+    run(recipe, tmp_path / "b")
+    assert _digests(tmp_path / "a") == _digests(tmp_path / "b")
+    run(parse_recipe({**SULFATED, "seed": 8}), tmp_path / "c")
+    assert _digests(tmp_path / "a")["cnc.pdb"] != _digests(tmp_path / "c")["cnc.pdb"]
+
+
+def test_dry_run_writes_nothing(tmp_path):
+    recipe = parse_recipe(
+        {**SULFATED, "forcefield": {"id": "charmm36"}, "export": [{"engine": "gromacs"}]}
+    )
+    result = run(recipe, tmp_path, dry_run=True)
+    assert result.dry_run and result.system is None and not result.files
+    assert not list(tmp_path.iterdir())
+    for part in ("dry run", "cnc.pdb", "gromacs/", "cnc.log", "Guvench"):
+        assert part in result.log
+
+
+def test_paths_are_taken_from_the_recipe_directory(tmp_path):
+    recipe = parse_recipe({"structure": CRYSTAL, "output": "out/run1"})
+    result = run(recipe, tmp_path)
+    assert result.directory == tmp_path / "out/run1"
+    assert (tmp_path / "out/run1/system.pdb").is_file()
+    run(recipe, tmp_path, output=tmp_path / "elsewhere")
+    assert (tmp_path / "elsewhere/system.pdb").is_file()
+
+
+def test_chain_recipe_and_catalog(tmp_path):
+    recipe = parse_recipe({"structure": {"type": "chain", "sequence": "DGlcpb1-4DGlcpb1-OH"}})
+    result = run(recipe, tmp_path)
+    assert result.system is not None and result.system.n_residues == 2
+    with pytest.raises(RecipeError, match=r"structure\.sequence"):
+        run(parse_recipe({"structure": {"type": "chain", "sequence": "DGlcpb1-4"}}), tmp_path)
+    listing = catalog()
+    assert "cellulose_Ibeta: cellulose I-beta" in listing["crystals"]
+    assert any(entry.startswith("sulfate:") for entry in listing["modifications"])
+    assert "gromacs" in listing["engines"]
+
+
+@needs_charmm36
+def test_full_recipe_charmm36(tmp_path):
+    data = {
+        **SULFATED,
+        "forcefield": {"id": "charmm36", "directory": str(CHARMM36)},
+        "export": [
+            {"engine": "gromacs"},
+            {"engine": "charmm", "cutoff": 10.0},
+            {"engine": "lammps"},
+        ],
+    }
+    result = run(parse_recipe(data), tmp_path / "a")
+    assert result.topology is not None and result.topology.complete
+    assert abs(result.topology.net_charge) < 1e-6 and not result.warnings
+    for name in ("gromacs/cnc.top", "charmm/cnc.psf", "charmm/namd_min.conf", "lammps/cnc.data"):
+        assert (tmp_path / "a" / name).is_file()
+    log = result.log
+    assert "complete: every atom has a type" in log and "par_all36_carb.prm (SHA-1" in log
+    assert "charmm: cut-off set to 10.0 A" in log and "doi:10.1021/ct900242e" in log
+    assert "ctofnb 10.0 ctonnb 8.0" in (tmp_path / "a/charmm/charmm_min.inp").read_text()
+    assert "rvdw                     = 1.2" in (tmp_path / "a/gromacs/em.mdp").read_text()
+    run(parse_recipe(data), tmp_path / "b")
+    assert _digests(tmp_path / "a") == _digests(tmp_path / "b")
+
+    # without counterions the log and the result warn about the net charge
+    data["functionalize"] = {"steps": data["functionalize"]["steps"]}
+    charged = run(parse_recipe(data), tmp_path / "c")
+    assert any("net charge" in note for note in charged.warnings)
+    assert "net charge of -" in charged.log
+
+
+@needs_glycam06
+def test_full_recipe_glycam06_in_water(tmp_path):
+    data = {
+        "structure": {"type": "chain", "sequence": "DGlcpb1-4DGlcpb1-4DGlcpb1-OH"},
+        "solvate": {"padding": 8.0},
+        "forcefield": {
+            "id": "glycam06",
+            "directory": str(GLYCAM06),
+            "water_directory": str(AMBERTOOLS),
+        },
+        "export": [{"engine": "amber", "cutoff": 9.0}, {"engine": "gromacs"}],
+    }
+    result = run(parse_recipe(data), tmp_path)
+    assert result.topology is not None and result.topology.complete
+    assert "cut = 9.0" in (tmp_path / "amber/min.in").read_text()
+    assert (tmp_path / "amber/system.prmtop").is_file()
+    assert "solvent:" in result.log and "water model" in result.log
+    # a solvent that is not the one of the water model is refused before building
+    data["solvate"] = {"solvent": "water_spce"}
+    with pytest.raises(RecipeError, match="does not fit water model"):
+        run(parse_recipe(data), tmp_path, dry_run=True)
+
+
+# -------------------------------------------------------------- cut-off option
+@needs_charmm36
+def test_cutoff_option_of_the_starter_inputs(tmp_path):
+    data = {
+        "structure": {**CRYSTAL, "dp": None, "repeats": 2, "periodic_chain": True},
+        "forcefield": {"id": "charmm36", "directory": str(CHARMM36)},
+        "export": [{"engine": "lammps", "cutoff": 9.0}],
+    }
+    data["structure"] = {k: v for k, v in data["structure"].items() if v is not None}
+    result = run(parse_recipe(data), tmp_path)
+    system, topology = result.system, result.topology
+    assert "lj/charmmfsw/coul/long 7.0 9.0" in (tmp_path / "lammps/in.min").read_text()
+
+    mdp = format_mdp("em", topology, True, cutoff=9.0)
+    assert re.search(r"^rcoulomb +\= 0.900$", mdp, re.M)
+    assert re.search(r"^rvdw-switch +\= 0.700$", mdp, re.M)
+    assert re.search(r"^rvdw +\= 0.900$", mdp, re.M)
+    assert "= 1.2" in format_mdp("em", topology, True)  # the usual values stay the default
+
+    charmm = format_charmm_input(system, topology, "system", cutoff=9.0)
+    assert "cutnb 11.0 ctofnb 9.0 ctonnb 7.0" in charmm and "crystal build cutoff 11.0" in charmm
+    assert "cutnb 14.0 ctofnb 12.0 ctonnb 10.0" in format_charmm_input(system, topology, "system")
+    namd = format_namd_input(system, topology, "system", cutoff=9.0)
+    assert "cutoff             9.0" in namd and "switchdist         7.0" in namd
+    assert "pairlistdist       11.0" in namd
+    assert "cut = 8.0" in format_mdin("min", system) and "cut = 9.0" in format_mdin(
+        "min", system, 9.0
+    )
+    with pytest.raises(ExportError, match="too short"):
+        format_mdp("em", topology, True, cutoff=3.0)
+
+
+# --------------------------------------------------------------- command line
+def _cli(*arguments: object) -> int:
+    return main([str(argument) for argument in arguments])
+
+
+def test_command_line_stages(tmp_path, capsys):
+    project = tmp_path / "project"
+    assert _cli("build", "crystal", "cellulose_Ibeta", "--face", 1, 1, 0, 3,
+                "--face", 1, -1, 0, 3, "--dp", 4, "--name", "cnc", "--seed", 7,
+                "-p", project) == 0  # fmt: skip
+    assert (project / "cnc.pdb").is_file() and (project / "recipe.yaml").is_file()
+    assert "written to" in capsys.readouterr().out
+
+    # a dry run shows the recipe and changes nothing
+    before = (project / "recipe.yaml").read_text()
+    assert _cli("functionalize", "sulfate", "--ds", 0.1, "-p", project, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "dry run" in out and "modification: sulfate" in out
+    assert (project / "recipe.yaml").read_text() == before
+
+    assert _cli("functionalize", "sulfate", "--ds", 0.1, "--positions", "O6",
+                "--location", "surface", "--counterion", "sodium", "-p", project) == 0  # fmt: skip
+    assert "degree of substitution" in capsys.readouterr().out
+    # the staged commands and a recipe written by hand give the same files
+    assert load_recipe(project / "recipe.yaml") == parse_recipe(SULFATED)
+    run(parse_recipe(SULFATED), tmp_path / "direct")
+    assert _digests(tmp_path / "direct") == {
+        name: digest for name, digest in _digests(project).items() if name != "recipe.yaml"
+    }
+
+    assert _cli("functionalize", "methyl", "--count", 2, "-p", project) == 0
+    assert len(load_recipe(project / "recipe.yaml").functionalize.steps) == 2
+    assert _cli("functionalize", "methyl", "--site", 0, 2, "O2", "--replace", "-p", project) == 0
+    steps = load_recipe(project / "recipe.yaml").functionalize.steps
+    assert len(steps) == 1 and steps[0].sites == ((0, 2, "O2"),)
+
+    assert _cli("run", project / "recipe.yaml", "-o", tmp_path / "again") == 0
+    assert (tmp_path / "again/cnc.pdb").read_bytes() == (project / "cnc.pdb").read_bytes()
+
+
+def test_command_line_errors(tmp_path, capsys):
+    assert _cli("functionalize", "sulfate", "--ds", 0.1, "-p", tmp_path) == 2
+    assert "start the project with 'polysacc build'" in capsys.readouterr().err
+    assert _cli("build", "crystal", "cellulose_IX", "--supercell", 2, 2, "--dp", 4,
+                "-p", tmp_path) == 2  # fmt: skip
+    err = capsys.readouterr().err
+    assert err.startswith("polysacc: error:") and "no crystal 'cellulose_IX'" in err
+    assert not list(tmp_path.iterdir())
+    assert _cli("build", "chain", "DGlcpb1-4DGlcpb1-OH", "-p", tmp_path) == 0
+    assert _cli("build", "chain", "DGlcpb1-4DGlcpb1-OH", "-p", tmp_path) == 2
+    assert "exists already" in capsys.readouterr().err
+    assert _cli("export", "gromacs", "-p", tmp_path) == 2
+    assert "--forcefield" in capsys.readouterr().err
+    assert _cli("run", tmp_path / "none.yaml") == 2
+    assert _cli("list", "nothing") == 2
+
+
+def test_command_line_help_and_list(capsys):
+    for arguments in (["--help"], ["build", "--help"], ["build", "crystal", "--help"],
+                      ["build", "chain", "--help"], ["functionalize", "--help"],
+                      ["export", "--help"], ["run", "--help"], ["list", "--help"]):  # fmt: skip
+        with pytest.raises(SystemExit) as stop:
+            main(arguments)
+        assert stop.value.code == 0
+        assert "usage: polysacc" in capsys.readouterr().out
+    assert _cli("list", "crystals") == 0
+    out = capsys.readouterr().out
+    assert "cellulose_Ibeta" in out and "sulfate" not in out
+
+
+@needs_charmm36
+def test_command_line_export(tmp_path, capsys, monkeypatch):
+    assert _cli("build", "crystal", "cellulose_Ibeta", "--supercell", 2, 2, "--dp", 4,
+                "-p", tmp_path) == 0  # fmt: skip
+    assert _cli("export", "gromacs", "namd", "--forcefield", "charmm36", "--ff-dir", CHARMM36,
+                "--cutoff", 10, "-p", tmp_path) == 0  # fmt: skip
+    assert "complete: every atom has a type" in capsys.readouterr().out
+    assert (tmp_path / "gromacs/system.top").is_file()
+    assert "cutoff             10.0" in (tmp_path / "charmm/namd_min.conf").read_text()
+    # the force field is remembered; its directory may come from the environment
+    recipe = load_recipe(tmp_path / "recipe.yaml")
+    assert recipe.forcefield.directory == CHARMM36.resolve().as_posix()
+    assert _cli("export", "lammps", "--solvate", 8, "-p", tmp_path) == 0
+    assert (tmp_path / "lammps/system.data").is_file()
+    assert load_recipe(tmp_path / "recipe.yaml").solvate.padding == 8.0
+    assert _cli("export", "amber", "-p", tmp_path) == 2
+    assert "do not mix force-field families" in capsys.readouterr().err
+
+
+def test_command_line_imports_no_science():
+    """The command line may import the recipe package and nothing heavier."""
+    for path in (Path(polysacc.__file__).parent / "cli").glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            elif isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            for name in names:
+                assert name.split(".")[0] not in ("numpy", "scipy"), f"{path.name}: {name}"

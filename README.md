@@ -80,7 +80,25 @@ ruff check src tests tools
 mypy
 ```
 
-## Example
+## Command line
+
+```bash
+# a cellulose I-beta crystal bounded by (110) and (1-10) faces, 20 residues long
+polysacc build crystal cellulose_Ibeta --face 1 1 0 6 --face 1 -1 0 6 --dp 20 -p my_cnc
+# sulfate half-esters on surface O6 groups, with sodium counterions
+polysacc functionalize sulfate --ds 0.05 --positions O6 --location surface \
+    --counterion sodium -p my_cnc
+# CHARMM36 in water; files and starter inputs for GROMACS and NAMD
+polysacc export gromacs namd --forcefield charmm36 --ff-dir /path/to/toppar \
+    --solvate 12 -p my_cnc
+```
+
+Each command updates `my_cnc/recipe.yaml` and runs it; `polysacc run
+recipe.yaml` runs a recipe written by hand, and `--dry-run` checks one without
+writing. Every run writes a log with the version, the inputs, the seed and the
+citations. See `docs/CLI.md`.
+
+## Example (Python)
 
 ```python
 from polysacc.build import Face, Faces, Supercell, build_chain, build_crystal
@@ -147,9 +165,11 @@ src/polysacc/
   export/     GROMACS, CHARMM/NAMD, AMBER and LAMMPS writers
   io/         PDB, mmCIF, GRO, XYZ
   validate/   checks on built structures
+  recipe/     the recipe file (one file for a whole build) and the function that runs it
+  cli/        the `polysacc` command: argument parsing only
 tests/        test suite
 tools/        development scripts (regenerate data files from the CIFs)
-docs/         architecture, force-field guide, export guide
+docs/         architecture, force-field guide, export guide, builder, command line
 reference/    inventory of the codes, papers and force fields this work builds on
 ```
 

@@ -20,9 +20,12 @@ from polysacc import __version__
 from polysacc.core.system import System
 from polysacc.core.topology import ImproperParameter, Topology
 from polysacc.export.common import (
+    LIST_MARGIN,
+    SWITCH_WIDTH,
     ExportError,
     Waters,
     check,
+    check_cutoff,
     find_waters,
     is_periodic_molecule,
     with_reduced_box,
@@ -422,14 +425,32 @@ def _image_centering(system: System, topology: Topology) -> list[str]:
     return lines
 
 
+def _cutoffs(cutoff: float | None) -> tuple[float, float, float]:
+    """Switch start, cut-off and list distance (angstrom).
+
+    The default is 10, 12 and 14 A, as in the CHARMM36 parameter files; a
+    cut-off given by the user keeps the same two widths.
+    """
+    check_cutoff(cutoff)
+    off = 12.0 if cutoff is None else float(cutoff)
+    return off - SWITCH_WIDTH, off, off + LIST_MARGIN
+
+
 def format_charmm_input(
-    system: System, topology: Topology, name: str, patches: ImagePatches | None = None
+    system: System,
+    topology: Topology,
+    name: str,
+    patches: ImagePatches | None = None,
+    cutoff: float | None = None,
 ) -> str:
     """A CHARMM input file that reads the files and minimizes.
 
     ``patches`` (from ``image_patches``) is needed for a structure with bonds
-    across the box; the input then reads ``name_charmm.psf``.
+    across the box; the input then reads ``name_charmm.psf``. ``cutoff``
+    (angstrom) replaces the 12 A of the CHARMM36 parameter files.
     """
+    on, off, reach = _cutoffs(cutoff)
+    cuts = f"cutnb {reach:.1f} ctofnb {off:.1f} ctonnb {on:.1f}"
     if patches is None:
         patches = image_patches(system, topology)
     lines = [*_title(topology, "minimization input"), "*", ""]
@@ -443,13 +464,13 @@ def format_charmm_input(
     if system.box is not None:
         a, b, c, alpha, beta, gamma = system.box.parameters
         nonbonded = [
-            "atom vatom vfswitch cutnb 14.0 ctofnb 12.0 ctonnb 10.0 -",
+            f"atom vatom vfswitch {cuts} -",
             "       ewald pmewald kappa 0.34 order 6 "
             f"fftx {_fft_size(a)} ffty {_fft_size(b)} fftz {_fft_size(c)}",
         ]
         lines += [
             f"crystal define triclinic {a:.6f} {b:.6f} {c:.6f} {alpha:.6f} {beta:.6f} {gamma:.6f}",
-            "crystal build cutoff 14.0 noper 0",
+            f"crystal build cutoff {reach:.1f} noper 0",
             *_image_centering(system, topology),
         ]
         if patches is not None:
@@ -470,7 +491,7 @@ def format_charmm_input(
             ]
         lines += [f"energy {nonbonded[0]}", nonbonded[1]]
     else:
-        lines.append("energy atom vatom vfswitch cutnb 14.0 ctofnb 12.0 ctonnb 10.0")
+        lines.append(f"energy atom vatom vfswitch {cuts}")
     if len(find_waters(system, topology)):
         lines += ["", "! for dynamics, hold water rigid: shake bonh param fast"]
     lines += [
@@ -484,8 +505,11 @@ def format_charmm_input(
     return "\n".join(lines)
 
 
-def format_namd_input(system: System, topology: Topology, name: str) -> str:
+def format_namd_input(
+    system: System, topology: Topology, name: str, cutoff: float | None = None
+) -> str:
     """A NAMD configuration that reads the files and minimizes."""
+    on, off, reach = _cutoffs(cutoff)
     lines = [f"# {line[2:]}" for line in _title(topology, "NAMD minimization input")]
     lines += [
         f"structure          {name}.psf",
@@ -495,11 +519,11 @@ def format_namd_input(system: System, topology: Topology, name: str) -> str:
         f"parameters         {name}.prm",
         "exclude            scaled1-4",
         "1-4scaling         1.0",
-        "cutoff             12.0",
+        f"cutoff             {off:.1f}",
         "switching          on",
         "vdwForceSwitching  on",
-        "switchdist         10.0",
-        "pairlistdist       14.0",
+        f"switchdist         {on:.1f}",
+        f"pairlistdist       {reach:.1f}",
         "temperature        0",
     ]
     if len(find_waters(system, topology)):
@@ -546,6 +570,7 @@ def write_charmm(
     name: str = "system",
     *,
     allow_incomplete: bool = False,
+    cutoff: float | None = None,
 ) -> dict[str, Path]:
     """Write ``name.psf``, ``name.crd``, ``name.pdb``, ``name.rtf``, ``name.prm`` (and
     ``name_charmm.psf`` for a structure with bonds across the box) and the
@@ -580,6 +605,6 @@ def write_charmm(
         write_text(files["charmm_psf"], format_psf(system, patches.topology))
     write_text(files["rtf"], format_rtf(topology, patches))
     write_text(files["prm"], format_prm(topology, find_waters(system, topology)))
-    write_text(files["charmm"], format_charmm_input(system, topology, name, patches))
-    write_text(files["namd"], format_namd_input(system, topology, name))
+    write_text(files["charmm"], format_charmm_input(system, topology, name, patches, cutoff))
+    write_text(files["namd"], format_namd_input(system, topology, name, cutoff))
     return files

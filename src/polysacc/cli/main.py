@@ -1,0 +1,386 @@
+"""``polysacc``: build, functionalize and export from the command line.
+
+``build``, ``functionalize`` and ``export`` each change the recipe file of a
+project directory and run it again, so the directory always holds the files
+of its recipe. ``run`` runs a recipe file written by hand. Nothing here does
+any science: every command ends in ``polysacc.recipe.run``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from polysacc import __version__
+from polysacc.recipe import (
+    ENGINES,
+    Recipe,
+    RecipeError,
+    catalog,
+    load_recipe,
+    parse_recipe,
+    run,
+    save_recipe,
+)
+
+RECIPE_FILE = "recipe.yaml"
+
+
+def _project(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "-p",
+        "--project",
+        type=Path,
+        default=Path("."),
+        metavar="DIR",
+        help=f"project directory; it holds {RECIPE_FILE} and the files written (default: .)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="check the request and show the recipe and the files; write nothing",
+    )
+    parser.add_argument(
+        "--definitions",
+        action="append",
+        default=None,
+        metavar="DIR",
+        help="directory with further definition files (may be repeated)",
+    )
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="polysacc",
+        description="PolySacc Studio: build polysaccharide structures, functionalize them "
+        "and write ready-to-run files for GROMACS, CHARMM, NAMD, AMBER and LAMMPS.",
+        epilog="Typical use: 'polysacc build', then 'polysacc functionalize', then "
+        "'polysacc export', all in one project directory; or write a recipe file and "
+        "use 'polysacc run'. 'polysacc list' shows what can be named.",
+    )
+    parser.add_argument("--version", action="version", version=f"polysacc {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    build = commands.add_parser(
+        "build",
+        help="start a project with a structure",
+        description="Start a project: write its recipe and the structure file.",
+    )
+    kinds = build.add_subparsers(dest="kind", required=True, metavar="KIND")
+    crystal = kinds.add_parser(
+        "crystal",
+        help="a crystal from unit-cell data",
+        description="Build a crystal. Give the cross-section as --supercell or as one "
+        "--face for each pair of faces, and the length as --dp or --repeats.",
+    )
+    crystal.add_argument("crystal", metavar="CRYSTAL", help="crystal id; see 'polysacc list'")
+    shape = crystal.add_mutually_exclusive_group(required=True)
+    shape.add_argument(
+        "--supercell", nargs=2, type=int, metavar=("NA", "NB"), help="block of NA x NB unit cells"
+    )
+    shape.add_argument(
+        "--face",
+        nargs=4,
+        type=int,
+        action="append",
+        metavar=("H", "K", "L", "LAYERS"),
+        help="a pair of opposite faces (hkl) with LAYERS chain layers between them; repeat",
+    )
+    length = crystal.add_mutually_exclusive_group(required=True)
+    length.add_argument("--dp", type=int, help="residues per chain (finite chains)")
+    length.add_argument("--repeats", type=int, help="unit cells along the chain axis")
+    crystal.add_argument(
+        "--periodic-chain",
+        action="store_true",
+        help="bond each chain to its own image (infinite chains); needs --repeats",
+    )
+    crystal.add_argument("--periodic-a", action="store_true", help="periodic along a (supercell)")
+    crystal.add_argument("--periodic-b", action="store_true", help="periodic along b (supercell)")
+    crystal.add_argument(
+        "--padding", type=float, help="empty space on each open side of the box, angstrom"
+    )
+    chain = kinds.add_parser(
+        "chain",
+        help="one molecule from a sequence",
+        description="Build one linear or branched molecule from a sequence in condensed "
+        "notation (see docs/BUILDER.md).",
+    )
+    chain.add_argument("sequence", metavar="SEQUENCE", help="the sequence, in quotes")
+    chain.add_argument(
+        "--allow-overlap", action="store_true", help="build even if atoms come too close"
+    )
+    for sub in (crystal, chain):
+        sub.add_argument("--name", help="name of the files written (default: system)")
+        sub.add_argument("--seed", type=int, help="random seed of the project (default: 0)")
+        sub.add_argument(
+            "--format",
+            nargs="+",
+            choices=("pdb", "gro", "cif", "xyz"),
+            help="structure files to write (default: pdb)",
+        )
+        _project(sub)
+
+    func = commands.add_parser(
+        "functionalize",
+        help="add a modification step to the project",
+        description="Add one modification step to the recipe of the project and run it. "
+        "Give how many sites as one of --ds, --fraction, --count or --site.",
+    )
+    func.add_argument(
+        "modification", metavar="MODIFICATION", help="modification id; see 'polysacc list'"
+    )
+    amount = func.add_mutually_exclusive_group(required=True)
+    amount.add_argument("--ds", type=float, help="degree of substitution added by this step")
+    amount.add_argument("--fraction", type=float, help="share of the sites in scope, 0 to 1")
+    amount.add_argument("--count", type=int, help="number of sites")
+    amount.add_argument(
+        "--site",
+        nargs=3,
+        action="append",
+        metavar=("CHAIN", "RESIDUE", "POSITION"),
+        help="one exact site: chain index, residue number, position (such as O6); repeat",
+    )
+    func.add_argument("--positions", nargs="+", metavar="POSITION", help="such as O2 O3 O6")
+    func.add_argument("--location", choices=("any", "surface", "bulk"))
+    func.add_argument(
+        "--face",
+        nargs=3,
+        type=int,
+        action="append",
+        metavar=("H", "K", "L"),
+        help="only sites on this crystal face; repeat for more faces",
+    )
+    func.add_argument("--chains", nargs="+", type=int, metavar="INDEX", help="chain indices")
+    func.add_argument("--residues", nargs="+", type=int, metavar="NUMBER", help="residue numbers")
+    func.add_argument("--end", choices=("reducing", "non_reducing"), help="only chain ends")
+    func.add_argument("--pattern", choices=("random", "uniform", "blockwise"))
+    func.add_argument("--block-length", type=int, help="residues per block (blockwise)")
+    func.add_argument("--counterion", metavar="ION", help="neutralize charged groups with this ion")
+    func.add_argument("--no-counterions", action="store_true", help="place no counterions")
+    func.add_argument(
+        "--min-distance", type=float, help="smallest allowed distance to a new group, angstrom"
+    )
+    func.add_argument(
+        "--replace", action="store_true", help="drop the earlier steps instead of adding to them"
+    )
+    func.add_argument("--seed", type=int, help="change the random seed of the project")
+    _project(func)
+
+    export = commands.add_parser(
+        "export",
+        help="assign a force field and write engine files",
+        description="Assign a force field to the structure of the project and write the "
+        "files of each engine named, with starter input files.",
+    )
+    export.add_argument("engines", nargs="+", choices=sorted(ENGINES), metavar="ENGINE")
+    export.add_argument("--forcefield", metavar="ID", help="force-field id; see 'polysacc list'")
+    export.add_argument(
+        "--ff-dir", metavar="DIR", help="directory of the force-field files (or POLYSACC_FF_<ID>)"
+    )
+    export.add_argument("--water", metavar="MODEL", help="water model of the force field")
+    export.add_argument(
+        "--water-dir", metavar="DIR", help="directory of the water and ion files, if separate"
+    )
+    export.add_argument(
+        "--cutoff",
+        type=float,
+        metavar="ANGSTROM",
+        help="non-bonded cut-off of the starter inputs (default: the usual one of the "
+        "force field in each engine)",
+    )
+    export.add_argument(
+        "--solvate",
+        type=float,
+        nargs="?",
+        const=12.0,
+        metavar="PADDING",
+        help="fill a box with solvent, PADDING angstrom around the structure (default 12)",
+    )
+    export.add_argument("--no-solvate", action="store_true", help="remove solvent from the recipe")
+    export.add_argument(
+        "--allow-incomplete",
+        action="store_true",
+        help="write files even when parameters are missing (not for simulation)",
+    )
+    export.add_argument(
+        "--allow-periodic-bonds",
+        action="store_true",
+        help="AMBER: write a topology with bonds across the box",
+    )
+    _project(export)
+
+    runner = commands.add_parser(
+        "run",
+        help="run a recipe file end to end",
+        description="Run a recipe file: build, functionalize, solvate, assign and export.",
+    )
+    runner.add_argument("recipe", type=Path, metavar="RECIPE", help="the recipe file (YAML)")
+    runner.add_argument("-o", "--output", type=Path, metavar="DIR", help="output directory")
+    runner.add_argument(
+        "--dry-run", action="store_true", help="check the recipe and list the files; write nothing"
+    )
+
+    lister = commands.add_parser(
+        "list",
+        help="show the crystals, modifications, force fields and engines that can be named",
+        description="Show what can be named in a command or a recipe.",
+    )
+    lister.add_argument("what", nargs="?", metavar="KIND", help="show only this kind")
+    lister.add_argument("--definitions", action="append", default=None, metavar="DIR")
+    return parser
+
+
+def _set(data: dict[str, Any], key: str, value: Any) -> None:
+    if value is not None:
+        data[key] = value
+
+
+def _build(args: argparse.Namespace) -> Recipe:
+    structure: dict[str, Any]
+    if args.kind == "crystal":
+        structure = {"type": "crystal", "crystal": args.crystal}
+        if args.supercell is not None:
+            structure["supercell"] = {
+                "na": args.supercell[0],
+                "nb": args.supercell[1],
+                "periodic": [args.periodic_a, args.periodic_b],
+            }
+        else:
+            structure["faces"] = [{"hkl": face[:3], "layers": face[3]} for face in args.face]
+        _set(structure, "dp", args.dp)
+        _set(structure, "repeats", args.repeats)
+        _set(structure, "padding", args.padding)
+        structure["periodic_chain"] = args.periodic_chain
+    else:
+        structure = {
+            "type": "chain",
+            "sequence": args.sequence,
+            "allow_overlap": args.allow_overlap,
+        }
+    data: dict[str, Any] = {"structure": structure}
+    _set(data, "name", args.name)
+    _set(data, "seed", args.seed)
+    _set(data, "structure_files", args.format)
+    _set(data, "definitions", args.definitions)
+    return parse_recipe(data, "polysacc build")
+
+
+def _existing(args: argparse.Namespace) -> dict[str, Any]:
+    path = args.project / RECIPE_FILE
+    if not path.is_file():
+        raise RecipeError(f"{path} not found: start the project with 'polysacc build'")
+    data = load_recipe(path).model_dump(mode="json")
+    if args.definitions is not None:
+        data["definitions"] = args.definitions
+    return data
+
+
+def _functionalize(args: argparse.Namespace) -> Recipe:
+    data = _existing(args)
+    step: dict[str, Any] = {"modification": args.modification}
+    _set(step, "ds", args.ds)
+    _set(step, "fraction", args.fraction)
+    _set(step, "count", args.count)
+    if args.site is not None:
+        step["sites"] = [[int(chain), int(residue), site] for chain, residue, site in args.site]
+    _set(step, "positions", args.positions)
+    _set(step, "location", args.location)
+    _set(step, "faces", args.face)
+    _set(step, "chains", args.chains)
+    _set(step, "residue_numbers", args.residues)
+    _set(step, "end", args.end)
+    _set(step, "pattern", args.pattern)
+    _set(step, "block_length", args.block_length)
+    section = data.get("functionalize") or {}
+    section["steps"] = ([] if args.replace else list(section.get("steps", []))) + [step]
+    if args.counterion is not None:
+        section["counterions"] = {**(section.get("counterions") or {}), "ion": args.counterion}
+    if args.no_counterions:
+        section["counterions"] = None
+    _set(section, "min_distance", args.min_distance)
+    data["functionalize"] = section
+    _set(data, "seed", args.seed)
+    return parse_recipe(data, "polysacc functionalize")
+
+
+def _export(args: argparse.Namespace) -> Recipe:
+    data = _existing(args)
+    forcefield = dict(data.get("forcefield") or {})
+    if args.forcefield is not None and args.forcefield != forcefield.get("id"):
+        forcefield = {"id": args.forcefield}
+    if not forcefield:
+        raise RecipeError("name a force field with --forcefield; see 'polysacc list forcefields'")
+    for key, value in (
+        ("directory", args.ff_dir),
+        ("water_directory", args.water_dir),
+    ):
+        if value is not None:
+            # kept absolute: the recipe must not depend on where it was typed
+            forcefield[key] = Path(value).resolve().as_posix()
+    _set(forcefield, "water", args.water)
+    data["forcefield"] = forcefield
+    data["export"] = [
+        {
+            "engine": engine,
+            "cutoff": args.cutoff,
+            "allow_incomplete": args.allow_incomplete,
+            "allow_periodic_bonds": args.allow_periodic_bonds and engine == "amber",
+        }
+        for engine in args.engines
+    ]
+    if args.solvate is not None:
+        data["solvate"] = {**(data.get("solvate") or {}), "padding": args.solvate}
+    if args.no_solvate:
+        data["solvate"] = None
+    return parse_recipe(data, "polysacc export")
+
+
+def _report(result: Any, out: Any, err: Any) -> None:
+    print(result.log, file=out, end="" if result.log.endswith("\n") else "\n")
+    for note in result.warnings:
+        print(f"polysacc: warning: {note}", file=err)
+    if not result.dry_run:
+        print(f"written to {result.directory}", file=out)
+
+
+def _staged(args: argparse.Namespace, recipe: Recipe, out: Any, err: Any) -> None:
+    project: Path = args.project
+    path = project / RECIPE_FILE
+    if args.command == "build" and path.exists() and not args.dry_run:
+        raise RecipeError(
+            f"{path} exists already: use another project directory (-p), or remove the file"
+        )
+    result = run(recipe, project, dry_run=args.dry_run)
+    if not args.dry_run:
+        save_recipe(recipe, path)
+    _report(result, out, err)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line; returns the exit status."""
+    args = _parser().parse_args(argv)
+    out, err = sys.stdout, sys.stderr
+    try:
+        if args.command == "list":
+            listing = catalog(tuple(args.definitions or ()))
+            if args.what is not None and args.what not in listing:
+                raise RecipeError(f"nothing to list as {args.what!r}; kinds: {', '.join(listing)}")
+            for kind, entries in listing.items():
+                if args.what in (None, kind):
+                    print(f"{kind}:", file=out)
+                    for entry in entries:
+                        print(f"  {entry}", file=out)
+        elif args.command == "run":
+            recipe = load_recipe(args.recipe)
+            result = run(recipe, args.recipe.parent, dry_run=args.dry_run, output=args.output)
+            _report(result, out, err)
+        else:
+            builders = {"build": _build, "functionalize": _functionalize, "export": _export}
+            _staged(args, builders[args.command](args), out, err)
+    except (ValueError, OSError, NotImplementedError) as error:
+        print(f"polysacc: error: {error}", file=err)
+        return 2
+    return 0

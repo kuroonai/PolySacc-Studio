@@ -40,6 +40,20 @@ def check(system: System, topology: Topology, allow_incomplete: bool) -> None:
         )
 
 
+# Width of the region in which the CHARMM-family Lennard-Jones force is
+# switched off, and how far the pair list reaches beyond the cut-off: 10, 12
+# and 14 A in the CHARMM36 parameter files (par_all36_carb.prm, NONBONDED).
+SWITCH_WIDTH = 2.0
+LIST_MARGIN = 2.0
+MIN_CUTOFF = 6.0
+
+
+def check_cutoff(cutoff: float | None) -> None:
+    """Refuse a cut-off (angstrom) too short for any of the starter files."""
+    if cutoff is not None and not cutoff >= MIN_CUTOFF:
+        raise ExportError(f"a cut-off of {cutoff} A is too short; give at least {MIN_CUTOFF} A")
+
+
 def is_periodic_molecule(system: System) -> bool:
     """True if a bond crosses the box, as in a chain bonded to its own image."""
     return bool(system.n_bonds and np.any(system.bond_image != 0))
