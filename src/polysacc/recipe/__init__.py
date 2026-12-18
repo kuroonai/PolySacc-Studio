@@ -10,6 +10,7 @@ from polysacc.recipe.model import (
     save_recipe,
 )
 from polysacc.recipe.run import ENGINES, Result, catalog, check, options, preview, run
+from polysacc.recipe.scene import Scene
 from polysacc.recipe.sweep import SweepResult, expand, parse_variation, sweep
 
 __all__ = [
@@ -17,6 +18,7 @@ __all__ = [
     "Recipe",
     "RecipeError",
     "Result",
+    "Scene",
     "SweepResult",
     "Variation",
     "catalog",

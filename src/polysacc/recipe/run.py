@@ -53,6 +53,7 @@ from polysacc.recipe.model import (
     StepSpec,
     format_recipe,
 )
+from polysacc.recipe.scene import Scene, make_scene
 
 # engine -> (directory and writer name, force-field families it can take)
 ENGINES: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -85,6 +86,7 @@ class Result:
     topology: Topology | None = None
     report: Report | None = None
     formal_charge: int | None = None
+    scene: Scene | None = None
 
     def summary(self) -> dict[str, Any]:
         """The numbers a display shows, as plain data; empty after a dry run.
@@ -532,7 +534,10 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
     text = "\n".join(log) + "\n"
     if write:
         files["log"].write_text(text, encoding="utf-8", newline="\n")
-    return Result(recipe, directory, False, text, files, notes, system, topology, report, charge)
+    scene = None if write else make_scene(recipe, system, registry)
+    return Result(
+        recipe, directory, False, text, files, notes, system, topology, report, charge, scene
+    )
 
 
 def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[str, Any]:

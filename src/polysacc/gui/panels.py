@@ -567,6 +567,29 @@ class ModificationsPanel(QGroupBox):
                 dialog.setWindowTitle(f"Modification step: {error}")
         return None
 
+    def add_from_selection(self, scope: dict[str, Any], *, ask: bool = True) -> None:
+        """Use a selection of the 3D view (fields of a step: ``sites``,
+        ``faces``, ``chains``, ``residue_numbers``). A picked site is added to
+        the step selected in the list if that step is a list of exact sites;
+        anything else opens a new step with the selection filled in."""
+        row = self.list.currentRow()
+        if "sites" in scope and row >= 0 and self.steps[row].get("sites") is not None:
+            sites = [list(site) for site in self.steps[row]["sites"]]
+            sites += [site for site in scope["sites"] if list(site) not in sites]
+            step = {**self.steps[row], "sites": sites}
+            self.set_steps([*self.steps[:row], step, *self.steps[row + 1 :]])
+            return
+        modification = next(iter(self._options["modifications"]), None)
+        if modification is None:
+            return
+        draft: dict[str, Any] = {"modification": modification, **scope}
+        if "sites" not in scope:
+            draft["fraction"] = 1.0  # every site in the selection, to be changed in the dialog
+        made = self._dialog(draft) if ask else draft
+        if made is not None:
+            self.set_steps([*self.steps, made])
+            self.list.setCurrentRow(len(self.steps) - 1)
+
     def _add(self) -> None:
         step = self._dialog(None)
         if step is not None:

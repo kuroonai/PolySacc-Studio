@@ -35,8 +35,8 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
   with a warning. GLYCAM06: TIP3P, with the water and ion files of AmberTools)
 
 - the `polysacc` command line, recipe files and batch runs (`docs/CLI.md`)
-- a first version of the graphical interface, `polysacc studio` (`docs/GUI.md`;
-  the 3D view is not there yet)
+- the graphical interface, `polysacc studio`: a form, live counts and a 3D view
+  with atom picking (`docs/GUI.md`)
 
 See the roadmap in `CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
 

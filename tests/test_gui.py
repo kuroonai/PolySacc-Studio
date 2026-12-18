@@ -373,6 +373,213 @@ def test_live_display_with_a_force_field(window, application):
     assert "net charge of -4.0000" in window.status.warnings.toPlainText()
 
 
+# ---------------------------------------------------------------------- 3D view
+def _scene(data=None):
+    from polysacc.recipe import preview
+
+    return preview(parse_recipe(data or SULFATED)).scene
+
+
+def test_scene_answers_what_a_viewer_asks():
+    import numpy as np
+
+    scene = _scene()
+    assert scene.n_atoms == 799 and set(scene.res_kind) == {"polymer", "ion"}
+    sulfur = int(np.nonzero((scene.group == "sulfate") & (scene.elements == "S"))[0][0])
+    info = scene.atom_info(sulfur)
+    assert info["name"] == "S6" and info["group"] == "sulfate" and info["position"] == "O6"
+    assert info["residue_kind"] == "polymer" and info["type"] is None and info["charge"] is None
+    assert info["modifications"] == {"O6": "sulfate"} and len(info["bonded_to"]) == 4
+    chain, number, position = scene.site_of(sulfur)
+    assert position == "O6" and (chain, number, "O6") in {tuple(site) for site in _report_sites()}
+    # a ring carbon belongs to no site; a free hydroxyl hydrogen does
+    carbon = int(np.nonzero(scene.names == "C1")[0][0])
+    assert scene.site_of(carbon) is None
+    hydroxyl = int(np.nonzero(scene.names == "HO2")[0][0])
+    assert scene.site_of(hydroxyl)[2] == "O2"
+
+    assert set(scene.faces) == {(1, 1, 0), (-1, -1, 0), (1, -1, 0), (-1, 1, 0)}
+    face = scene.nearest_face(sulfur)
+    on_face = scene.atoms_of_face(face)
+    assert sulfur in on_face and 0 < len(on_face) < scene.n_atoms / 2
+    ion = int(np.nonzero(scene.res_kind[scene.resindex] == "ion")[0][0])
+    assert scene.nearest_face(ion) is None and scene.atom_info(ion)["bonded_to"] == []
+    assert len(scene.atoms_of_residue(sulfur)) == info["residue_atoms"]
+    assert len(scene.atoms_of_chain(sulfur)) > len(scene.atoms_of_residue(sulfur))
+
+    oxygen = scene.neighbors(sulfur)[0]
+    kind, value = scene.measure([sulfur, oxygen])
+    assert kind == "distance" and 1.3 < value < 1.8
+    assert scene.measure([oxygen, sulfur, scene.neighbors(sulfur)[1]])[0] == "angle"
+    assert scene.measure([0, 1, 2, 3])[0] == "torsion" and scene.measure([0]) is None
+
+
+def _report_sites():
+    from polysacc.recipe import preview
+
+    return preview(parse_recipe(SULFATED)).report.steps[0].sites
+
+
+@needs_charmm36
+def test_scene_has_types_and_charges_with_a_force_field():
+    import numpy as np
+
+    data = {**SULFATED, "forcefield": {"id": "charmm36", "directory": str(CHARMM36)}}
+    scene = _scene(data)
+    sulfur = int(np.nonzero((scene.group == "sulfate") & (scene.elements == "S"))[0][0])
+    info = scene.atom_info(sulfur)
+    assert info["type"] == "SC" and info["charge"] == 1.33 and info["residue_charge"] == -1.0
+    from polysacc.gui.view import describe_atom
+
+    text = describe_atom(info)
+    assert "Atom type SC, partial charge +1.3300 e (residue -1.0000 e)" in text
+    assert "Part of a sulfate group at O6" in text
+
+
+def test_renderer_draws_and_picks():
+    """Drawn off-screen by VTK; skipped where it cannot render without a display."""
+    import numpy as np
+    import pyvista as pv
+
+    from polysacc.gui.view import Renderer
+
+    scene = _scene()
+    try:
+        plotter = pv.Plotter(off_screen=True, window_size=(600, 500))
+        renderer = Renderer(plotter)
+        renderer.set_scene(scene)
+        image = plotter.screenshot(return_img=True)
+    except Exception as error:  # no OpenGL on this machine
+        pytest.skip(f"off-screen rendering is not available: {error}")
+    assert image.shape[:2] == (500, 600) and image.std() > 5  # something was drawn
+    assert len(renderer.visible) == scene.n_atoms and not renderer.simplified
+
+    # the atom found at a window position is drawn there and nothing visible is nearer
+    for atom in (0, 150, 400, 798):
+        (x, y), depth = (
+            renderer.project(scene.xyz[[atom]])[0][0],
+            renderer.project(scene.xyz[[atom]])[1][0],
+        )
+        picked = renderer.pick(x, y)
+        pixels, depths = renderer.project(scene.xyz[[picked]])
+        assert np.hypot(*(pixels[0] - (x, y))) <= 8.0 and depths[0] <= depth + 1e-9
+    assert renderer.pick(2, 2) is None  # a corner of the window: nothing there
+
+    renderer.hydrogens = False
+    renderer.redraw()
+    assert len(renderer.visible) == int((scene.elements != "H").sum())
+    hydrogen = int(np.nonzero(scene.elements == "H")[0][0])
+    x, y = renderer.project(scene.xyz[[hydrogen]])[0][0]
+    assert renderer.pick(x, y) != hydrogen  # hidden atoms cannot be picked
+    for colouring in ("Chain", "Modification", "Partial charge", "Element"):
+        renderer.colouring = colouring
+        colours = renderer.colours()
+        assert colours.shape == (scene.n_atoms, 3) and colours.dtype == np.uint8
+    renderer.colouring = "Modification"
+    assert "sulfate" in renderer.legend()
+    assert len(np.unique(renderer.colours(), axis=0)) == 2
+    for style in ("Sticks", "Lines", "Spheres"):
+        renderer.style = style
+        renderer.redraw()
+    renderer.highlight(scene.atoms_of_face((1, 1, 0)), [0, 1, 2])
+    assert plotter.screenshot(return_img=True).std() > 5
+    plotter.close()
+
+
+def test_picking_in_the_window_fills_a_modification_step(window, application):
+    import numpy as np
+
+    if window.view is None:
+        pytest.skip("PyVista is not installed")
+    window.set_recipe(parse_recipe(SULFATED))
+    _settle(window, application)
+    view, scene = window.view, window.view.scene
+    assert scene is not None and scene.n_atoms == 799
+    hydroxyl = int(np.nonzero(scene.names == "HO2")[0][0])
+    site = list(scene.site_of(hydroxyl))
+
+    view.select(hydroxyl)  # mode: Atom
+    assert "Atom HO2 (H)" in view.info.toPlainText()
+    assert "Hydroxyl position O2" in view.info.toPlainText()
+    assert view.scope() == {"sites": [site]} and view.use_button.isEnabled()
+    # a picked site becomes a new exact-sites step; a second one joins it
+    window.modifications.add_from_selection(view.scope(), ask=False)
+    other = int(np.nonzero(scene.names == "HO3")[0][5])
+    view.select(other)
+    view.use_button.click()
+    steps = window.recipe().functionalize.steps
+    assert len(steps) == 2 and steps[1].sites == (tuple(site), scene.site_of(other))
+
+    carbon = int(np.nonzero(scene.names == "C1")[0][0])
+    view.select(carbon)
+    assert view.scope() == {} and not view.use_button.isEnabled()
+
+    view.mode.setCurrentText("Residue")
+    view.select(carbon)
+    info = scene.atom_info(carbon)
+    assert view.scope() == {
+        "chains": [info["chain_index"]], "residue_numbers": [info["residue_number"]],
+    }  # fmt: skip
+    assert len(view.selection["atoms"]) == info["residue_atoms"]
+    view.mode.setCurrentText("Chain")
+    assert view.selection == {}  # changing the mode clears the selection
+    view.select(carbon)
+    assert view.scope() == {"chains": [info["chain_index"]]}
+
+    view.mode.setCurrentText("Crystal face")
+    sulfur = int(np.nonzero(scene.elements == "S")[0][0])
+    view.select(sulfur)
+    face = scene.nearest_face(sulfur)
+    assert view.scope() == {"faces": [list(face)]}
+    assert f"Crystal face ({face[0]} {face[1]} {face[2]}) selected" in view.info.toPlainText()
+    window.modifications.list.setCurrentRow(0)
+    window.modifications.add_from_selection(view.scope(), ask=False)
+    step = window.recipe().functionalize.steps[-1]
+    assert step.faces == (face,) and step.fraction == 1.0
+
+    view.mode.setCurrentText("Measure")
+    oxygen = scene.neighbors(sulfur)[0]
+    view.select(sulfur)
+    assert "Click another atom" in view.info.toPlainText()
+    view.select(oxygen)
+    assert "Distance: 1." in view.info.toPlainText() and view.scope() == {}
+    view.select(scene.neighbors(sulfur)[1])
+    assert "Angle:" in view.info.toPlainText()
+    view.clear_button.click()
+    assert view.measured == [] and view.info.toPlainText() == ""
+
+    # a click in the view selects the atom drawn there; a drag turns and selects nothing
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    view.mode.setCurrentText("Atom")
+    window.show()
+    application.processEvents()
+    assert min(view.renderer.size()) > 50
+    pixels, depth = view.renderer.project(scene.xyz)
+    front = int(np.argmin(depth))
+    height = view.renderer.size()[1]
+    spot = QPoint(round(pixels[front][0]), round(height - pixels[front][1]))
+    QTest.mouseClick(view.plotter, Qt.MouseButton.LeftButton, pos=spot)
+    assert view.selection["atom"] == front
+    assert f"number {front + 1}" in view.info.toPlainText()
+    view.clear()
+    QTest.mousePress(view.plotter, Qt.MouseButton.LeftButton, pos=spot)
+    QTest.mouseRelease(view.plotter, Qt.MouseButton.LeftButton, pos=spot + QPoint(40, 25))
+    assert view.selection == {}
+
+    # display controls redraw without losing the structure
+    view.style_box.setCurrentText("Sticks")
+    view.colour_box.setCurrentText("Modification")
+    view.hydrogens.setChecked(False)
+    assert "sulfate" in view.legend.text()
+    assert len(view.renderer.visible) == int((scene.elements != "H").sum())
+    # the view follows the form
+    window.structure.dp.setValue(5)
+    _settle(window, application)
+    assert window.view.scene.n_atoms != 799
+
+
 def test_studio_command_without_the_optional_packages(monkeypatch, capsys):
     import builtins
 

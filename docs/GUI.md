@@ -57,10 +57,48 @@ Building takes well under a second for a crystal of a few thousand atoms and
 a few seconds for one of 100 000. For larger structures untick **Update while
 editing** and press **Update now** when you want the numbers.
 
+## The 3D view
+
+The "3D view" tab shows the same structure the live display counts, and
+follows the form. Drag to turn, use the wheel to zoom, shift-drag or
+middle-drag to move; **Reset view** fits the structure again and **Save
+image** writes a PNG.
+
+| Control | Choices |
+| --- | --- |
+| Style | ball and stick, sticks, lines, spheres (van der Waals radii) |
+| Colour | by element; by chain; by modification (added groups in colour, the rest grey); by partial charge (red negative, blue positive; needs a force field) |
+| Hydrogens, Solvent, Box | show or hide them; solvent is hidden at first |
+
+**Click selects** sets what a click on an atom means:
+
+| Mode | What a click does |
+| --- | --- |
+| Atom | shows the atom: name, element, number, residue and chain, coordinates, what it is bonded to, the hydroxyl position or added group it belongs to, the modifications of its residue, and, with a force field, its atom type, its partial charge and the charge of its residue |
+| Residue, Chain | selects and highlights the whole residue or chain |
+| Crystal face | selects the bounding crystal face the atom lies under, and highlights the atoms within 4 A of it |
+| Measure | two atoms give a distance, three an angle, four a torsion |
+
+**Use in a modification step** turns the selection into where a modification
+goes, so nothing has to be typed:
+
+- an atom of a hydroxyl group or of an added group gives an exact site. If the
+  step selected in the list is already a list of exact sites, the site is
+  added to it; otherwise a new step opens with the site filled in;
+- a residue, a chain or a crystal face opens a new step limited to it, set to
+  every site in the selection; change the modification, the amount and the
+  positions in the dialog.
+
+The view only reads the structure; a selection changes nothing until you
+confirm the step. Structures with more than 30 000 visible atoms are drawn as
+lines so that they stay quick to turn.
+
 ## Limits of this version
 
-- No 3D view yet: that is the next step of the work. Until then, open the
-  written PDB file in a viewer.
+- The view shows one structure and no hydrogen bonds or labels; for analysis
+  of a trajectory use a molecular viewer.
+- A crystal built as a block of unit cells has the faces (100) and (010) for
+  face selection; other faces can be typed in the step dialog.
 - One cut-off for all engines. A recipe with different cut-offs per engine
   opens with the smallest.
 - A recipe with a `sweep` can be opened and saved, but runs from the command

@@ -102,7 +102,7 @@ class StatusPanel(QGroupBox):
         # a text box, not a label: long warnings wrap and scroll
         self.warnings = QPlainTextEdit("none")
         self.warnings.setReadOnly(True)
-        self.warnings.setFixedHeight(84)
+        self.warnings.setFixedHeight(58)
         form.addRow("Warnings", self.warnings)
 
     def show_summary(self, summary: dict[str, Any]) -> None:

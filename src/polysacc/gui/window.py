@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QGroupBox,
+    QLabel,
     QLineEdit,
     QMainWindow,
     QMessageBox,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QSplitter,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -139,7 +141,20 @@ class MainWindow(QMainWindow):
         right_column = QVBoxLayout(right)
         right_column.setContentsMargins(0, 0, 0, 0)
         right_column.addWidget(self.status)
-        right_column.addWidget(self.log, 1)
+        self.tabs = QTabWidget()
+        self.view: Any = None
+        try:
+            from polysacc.gui.view import StructureView
+        except ImportError:  # PySide6 alone: the form works without the 3D view
+            missing = QLabel("The 3D view needs PyVista:  pip install polysacc[gui]")
+            missing.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.tabs.addTab(missing, "3D view")
+        else:
+            self.view = StructureView()
+            self.view.use.connect(self._use_selection)
+            self.tabs.addTab(self.view, "3D view")
+        self.tabs.addTab(self.log, "Log")
+        right_column.addWidget(self.tabs, 1)
         splitter.addWidget(right)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
@@ -251,6 +266,12 @@ class MainWindow(QMainWindow):
     def _preview_done(self, result: Any) -> None:
         if not self._stale:
             self.status.show_summary(result.summary())
+            if self.view is not None:
+                self.view.set_scene(result.scene)
+
+    def _use_selection(self, scope: dict[str, Any]) -> None:
+        """What was picked in the 3D view becomes where a modification step goes."""
+        self.modifications.add_from_selection(scope)
 
     def _preview_failed(self, message: str) -> None:
         self.preview_error = message
@@ -364,6 +385,7 @@ class MainWindow(QMainWindow):
     def _done(self, result: Any) -> None:
         self.result = result
         self.log.setPlainText(result.log)
+        self.tabs.setCurrentWidget(self.log)
         notes = len(result.warnings)
         if result.dry_run:
             message = "The recipe is valid; nothing was written"
@@ -377,6 +399,7 @@ class MainWindow(QMainWindow):
     def _failed(self, message: str) -> None:
         self.error = message
         self.log.setPlainText(f"error: {message}")
+        self.tabs.setCurrentWidget(self.log)
         self.statusBar().showMessage("Not done: see the message in the log")
 
     def _finished(self) -> None:
@@ -400,4 +423,6 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 event.ignore()
                 return
+        if self.view is not None:
+            self.view.shutdown()
         event.accept()
