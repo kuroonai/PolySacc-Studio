@@ -9,7 +9,7 @@ from polysacc.recipe.model import (
     parse_recipe,
     save_recipe,
 )
-from polysacc.recipe.run import ENGINES, Result, catalog, check, run
+from polysacc.recipe.run import ENGINES, Result, catalog, check, preview, run
 from polysacc.recipe.sweep import SweepResult, expand, parse_variation, sweep
 
 __all__ = [
@@ -26,6 +26,7 @@ __all__ = [
     "load_recipe",
     "parse_recipe",
     "parse_variation",
+    "preview",
     "run",
     "save_recipe",
     "sweep",

@@ -6,9 +6,10 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Phase 7 (CLI) in progress for cellulose** (started 2026-12-17: recipe
-files, `polysacc build`, `functionalize`, `export`, `run`, `list`, batch
-sweeps; awaiting approval). **Phase 6 is paused, not finished**: the general builder
+**Phase 8 (GUI) starting, for cellulose** (2026-12-17; the framework is
+confirmed before any GUI code is written). Phase 7 (CLI: recipe files,
+`polysacc build`, `functionalize`, `export`, `run`, `list`, batch sweeps) was
+approved on 2026-12-17 for cellulose. **Phase 6 is paused, not finished**: the general builder
 is done (2026-12-17); further residues and crystal packings follow once the
 cellulose path works end to end. Phase 5
 (exporters for GROMACS, CHARMM/NAMD, AMBER and LAMMPS) was approved on

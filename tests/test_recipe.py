@@ -26,6 +26,7 @@ from polysacc.recipe import (
     load_recipe,
     parse_recipe,
     parse_variation,
+    preview,
     run,
     save_recipe,
     sweep,
@@ -177,6 +178,32 @@ def test_a_request_that_cannot_be_met_gives_a_warning(tmp_path):
     assert len(result.warnings) == 1 and "requested groups were placed" in result.warnings[0]
     assert result.warnings[0] in result.log
     assert not run(parse_recipe(SULFATED), tmp_path / "fine").warnings
+
+
+def test_preview_builds_in_memory_and_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.delenv("POLYSACC_FF_CHARMM36", raising=False)
+    recipe = parse_recipe(
+        {**SULFATED, "forcefield": {"id": "charmm36"}, "export": [{"engine": "gromacs"}]}
+    )
+    result = preview(recipe, tmp_path)
+    assert not list(tmp_path.iterdir()) and not result.files
+    assert result.system is not None and result.report is not None
+    written = run(parse_recipe(SULFATED), tmp_path)
+    assert result.system.n_atoms == written.system.n_atoms
+    assert (result.system.xyz == written.system.xyz).all()
+    # the force-field files are not at hand: said in a warning, not an error
+    assert result.topology is None
+    assert any("the force field was not assigned" in note for note in result.warnings)
+    with pytest.raises(ValueError, match="not part of this package"):
+        run(recipe, tmp_path / "x")
+
+
+@needs_charmm36
+def test_preview_reports_the_topology(tmp_path):
+    data = {**SULFATED, "forcefield": {"id": "charmm36", "directory": str(CHARMM36)}}
+    result = preview(parse_recipe(data), tmp_path)
+    assert result.topology is not None and result.topology.complete and not result.warnings
+    assert not list(tmp_path.iterdir())
 
 
 def test_dry_run_writes_nothing(tmp_path):

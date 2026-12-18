@@ -326,6 +326,19 @@ def _export(
     )
 
 
+def preview(recipe: Recipe, base: Path | str = ".") -> Result:
+    """Build a recipe in memory and write nothing: the read-only query behind
+    a live display of atom count, net charge, degree of substitution and
+    missing parameters.
+
+    The force field is assigned when its files can be found; a topology with
+    missing parameters is returned (``topology.complete`` is false) with a
+    warning, and force-field files that cannot be read give a warning and no
+    topology. A recipe that cannot be built raises as ``run`` does.
+    """
+    return _run(recipe, Path(base), _resolve(Path(base), recipe.output), dry_run=False, write=False)
+
+
 def run(
     recipe: Recipe,
     base: Path | str = ".",
@@ -348,6 +361,10 @@ def run(
         )
     base = Path(base)
     directory = Path(output) if output is not None else _resolve(base, recipe.output)
+    return _run(recipe, base, directory, dry_run=dry_run, write=True)
+
+
+def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: bool) -> Result:
     registry = _registry(recipe, base)
     problems = check(recipe, registry)
     if problems:
@@ -363,6 +380,7 @@ def run(
     files: dict[str, Path] = {}
     report: Report | None = None
     topology: Topology | None = None
+    unread: list[str] = []
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         system = _build(recipe, registry)
@@ -405,39 +423,52 @@ def run(
                 f"box: {a:.4f} {b:.4f} {c:.4f} A, {alpha:.3f} {beta:.3f} {gamma:.3f} degrees"
             )
 
-        directory.mkdir(parents=True, exist_ok=True)
-        for extension in recipe.structure_files:
+        if write:
+            directory.mkdir(parents=True, exist_ok=True)
+        for extension in recipe.structure_files if write else ():
             files[extension] = directory / f"{recipe.name}.{extension}"
             STRUCTURE_WRITERS[extension](system, files[extension])
-        if report is not None:
+        if report is not None and write:
             files["functionalization"] = directory / f"{recipe.name}_functionalization.json"
             files["functionalization"].write_text(
                 json.dumps(report.to_dict(), indent=1) + "\n", encoding="utf-8", newline="\n"
             )
 
+        forcefield = None
         if recipe.forcefield is not None:
             ff = recipe.forcefield
-            forcefield = load_forcefield(
-                ff.id,
-                None if ff.directory is None else _resolve(base, ff.directory),
-                water=ff.water,
-                water_directory=None
-                if ff.water_directory is None
-                else _resolve(base, ff.water_directory),
-                registry=registry,
-                extra_files=[_resolve(base, path) for path in ff.extra_files],
-            )
-            allow = any(entry.allow_incomplete for entry in recipe.export)
+            try:
+                forcefield = load_forcefield(
+                    ff.id,
+                    None if ff.directory is None else _resolve(base, ff.directory),
+                    water=ff.water,
+                    water_directory=None
+                    if ff.water_directory is None
+                    else _resolve(base, ff.water_directory),
+                    registry=registry,
+                    extra_files=[_resolve(base, path) for path in ff.extra_files],
+                )
+            except ValueError as error:
+                if write:
+                    raise
+                unread.append(f"the force field was not assigned: {error}")
+        if forcefield is not None:
+            allow = not write or any(entry.allow_incomplete for entry in recipe.export)
             system, topology = assign(system, forcefield, registry=registry, allow_incomplete=allow)
             log += ["", "topology:", *("  " + line for line in topology.report().splitlines())]
-            for entry in recipe.export:
+            for entry in recipe.export if write else ():
                 folder = ENGINES[entry.engine][0]
                 written = _export(entry, system, topology, directory / folder, recipe.name)
                 files.update({f"{folder}:{key}": path for key, path in written.items()})
                 if entry.cutoff is not None:
                     log.append(f"{entry.engine}: cut-off set to {entry.cutoff} A by the recipe")
 
-    notes = [str(item.message) for item in caught]
+    notes = [str(item.message) for item in caught] + unread
+    if topology is not None and not topology.complete:
+        notes.append(
+            f"the topology is incomplete: {len(topology.problems)} problems and "
+            f"{len(topology.missing)} kinds of terms without parameters (see the report)"
+        )
     for n, step in enumerate(report.steps if report is not None else [], start=1):
         if step.shortfall:
             notes.append(
@@ -450,13 +481,15 @@ def run(
             f"the system has a net charge of {topology.net_charge:+.4f}; add counterions "
             "before a run with periodic electrostatics"
         )
-    files["log"] = directory / f"{recipe.name}.log"
+    if write:
+        files["log"] = directory / f"{recipe.name}.log"
     log += ["", "citations:", *(f"  {c}" for c in _citations(recipe, registry, system))]
     log += ["", "warnings:", *(f"  {note}" for note in notes or ["none"])]
     log += ["", "files:"]
     log += [f"  {path.relative_to(directory).as_posix()}" for path in files.values()]
     text = "\n".join(log) + "\n"
-    files["log"].write_text(text, encoding="utf-8", newline="\n")
+    if write:
+        files["log"].write_text(text, encoding="utf-8", newline="\n")
     return Result(recipe, directory, False, text, files, notes, system, topology, report)
 
 
