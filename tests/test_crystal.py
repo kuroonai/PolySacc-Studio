@@ -302,3 +302,49 @@ def test_new_allomorphs_can_be_cut_and_functionalized(registry, crystal):
     assert report.degree_of_substitution == pytest.approx(0.1, abs=0.5 / system.n_residues)
     assert report.net_charge == 0 and check_residues(modified, registry) == []
     assert closest_contact(modified).distance >= 1.5
+
+
+def _ring_normals(system):
+    """The unit normal of the pyranose ring plane of every residue."""
+    ring = np.isin(system.names, ["C1", "C2", "C3", "C4", "C5", "O5"])
+    normals = []
+    for residue in range(system.n_residues):
+        xyz = system.xyz[ring & (system.resindex == residue)]
+        assert len(xyz) == 6
+        normals.append(np.linalg.svd(xyz - xyz.mean(axis=0))[2][2])
+    return np.array(normals)
+
+
+@pytest.mark.parametrize(
+    ("crystal", "sheet"), [("cellulose_Ibeta", (1, 0, 0)), ("cellulose_Ialpha", (1, 1, 0))]
+)
+def test_described_sheet_plane_is_the_plane_of_the_rings(registry, crystal, sheet):
+    """Nishiyama et al. 2003: the hydrogen-bonded sheets lie along (100) in
+    I-beta and along (110) in I-alpha. The definition says so, and the built
+    crystal agrees: the rings lie flat in that plane."""
+    from polysacc.chem import face_normal
+
+    described = {face.hkl: face for face in registry.crystal(crystal).faces}
+    assert "hydrogen-bonded sheets" in described[sheet].note
+    assert all(face.sources for face in described.values())
+    system = build_crystal(crystal, Supercell(2, 2), dp=4, registry=registry)
+    cosine = np.abs(_ring_normals(system) @ face_normal(system, sheet, registry))
+    assert np.degrees(np.arccos(cosine)).max() < 10.0
+    # no other described face is parallel to the rings
+    for hkl in described:
+        if hkl != sheet:
+            other = np.abs(_ring_normals(system) @ face_normal(system, hkl, registry))
+            assert np.degrees(np.arccos(other)).min() > 30.0
+
+
+def test_described_faces_of_ibeta(registry):
+    faces = {face.hkl: face.character for face in registry.crystal("cellulose_Ibeta").faces}
+    assert faces == {
+        (1, 1, 0): "hydrophilic",
+        (1, -1, 0): "hydrophilic",
+        (1, 0, 0): "hydrophobic",
+        (0, 1, 0): "hydrophilic",
+    }
+    # nothing is claimed where no source was found
+    assert registry.crystal("cellulose_II").faces == []
+    assert registry.crystal("cellulose_III_I").faces == []

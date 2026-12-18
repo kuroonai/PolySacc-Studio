@@ -496,7 +496,13 @@ class StructureView(QWidget):
             else:
                 self.selection["atoms"] = scene.atoms_of_face(face)
                 self.selection["face"] = face
-                text = f"Crystal face ({face[0]} {face[1]} {face[2]}) selected\n" + text
+                note = scene.face_notes.get(face)
+                text = (
+                    f"Crystal face ({face[0]} {face[1]} {face[2]}) selected"
+                    + (f": {note}" if note else "")
+                    + "\n"
+                    + text
+                )
         else:
             site = scene.site_of(atom)
             if site is not None:

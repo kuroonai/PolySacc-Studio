@@ -63,6 +63,13 @@ reference_values:
     value: 333.3
     unit: angstrom^3
     source: {url: 'https://www.crystallography.net/cod/4114383.html'}
+faces:
+- hkl: [1, 1, 0]
+  note: parallel to the hydrogen-bonded sheets
+  sources:
+  - {doi: 10.1021/ja037055w, citation: 'Nishiyama, Sugiyama, Chanzy, Langan, J. Am. Chem. Soc. 2003, 125,
+      14300-14306', note: 'p. 14305: the hydrogen-bonded sheets lie ''along the 100 planes for cellulose
+      I-beta and 110 planes for cellulose I-alpha'''}
 note: COD lists the chain axis as a (a=10.400). The axes are permuted cyclically here, (a,b,c) -> (b,c,a),
   which restores the setting of the paper with the chain axis along c. Hydroxyl hydrogens are the neutron
   deuterium positions of the major network (set A, occupancy 0.56); set B is not used.

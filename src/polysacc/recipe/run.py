@@ -555,7 +555,15 @@ def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
             for site in registry.residue(entry.residue).sites:
                 if site not in positions:
                     positions.append(site)
-        crystals[key] = {"name": crystal.name, "positions": sorted(positions)}
+        crystals[key] = {
+            "name": crystal.name,
+            "positions": sorted(positions),
+            # faces the literature describes, in the order to offer them
+            "faces": [
+                {"hkl": list(face.hkl), "character": face.character, "note": face.note}
+                for face in crystal.faces
+            ],
+        }
     forcefields = {}
     for key in sorted(registry.forcefields):
         definition = registry.forcefields[key]
@@ -608,6 +616,15 @@ def catalog(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
         f"{definition.id} {model.id}: {model.name} ({model.status})"
         for definition in registry.forcefields.values()
         for model in definition.water_models
+    ]
+    listing["crystal faces"] = [
+        f"{crystal.id} ({face.hkl[0]} {face.hkl[1]} {face.hkl[2]}): "
+        + "; ".join(part for part in (face.character, face.note) if part)
+        + " ["
+        + "; ".join(source.doi or source.url or "" for source in face.sources)
+        + "]"
+        for crystal in registry.crystals.values()
+        for face in crystal.faces
     ]
     listing["engines"] = sorted(ENGINES)
     return listing

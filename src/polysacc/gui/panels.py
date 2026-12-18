@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QMenu,
     QPushButton,
     QRadioButton,
     QSpinBox,
@@ -145,7 +146,10 @@ class StructurePanel(QGroupBox):
         self.faces.setMinimumHeight(120)
         self.add_face_button = QPushButton("Add faces")
         self.remove_face_button = QPushButton("Remove")
-        self.add_face_button.clicked.connect(lambda: self.add_face((1, 0, 0), 4))
+        # the button offers the faces the crystal definition describes
+        self._options = options
+        self.face_menu = QMenu(self)
+        self.add_face_button.setMenu(self.face_menu)
         self.remove_face_button.clicked.connect(self._remove_face)
         faces_page = QWidget()
         faces_layout = QVBoxLayout(faces_page)
@@ -207,6 +211,8 @@ class StructurePanel(QGroupBox):
         layout.addRow(self.pages)
 
         self.kind.currentIndexChanged.connect(self.pages.setCurrentIndex)
+        self.crystal.currentIndexChanged.connect(self._fill_face_menu)
+        self._fill_face_menu()
         self.by_faces.toggled.connect(lambda on: self.section.setCurrentIndex(0 if on else 1))
         self.by_dp.toggled.connect(self._length_changed)
         self._length_changed()
@@ -229,12 +235,37 @@ class StructurePanel(QGroupBox):
         ):
             signal.connect(self.changed)
 
-    def defaults(self) -> dict[str, Any]:
-        """The structure of a new recipe: the first crystal, a small cross-section."""
+    def known_faces(self) -> list[dict[str, Any]]:
+        """The faces the definition of the chosen crystal describes."""
+        entry = self._options["crystals"].get(self.crystal.currentData())
+        return list(entry["faces"]) if entry else []
+
+    def _fill_face_menu(self) -> None:
+        self.face_menu.clear()
+        for face in self.known_faces():
+            h, k, l = face["hkl"]  # noqa: E741
+            label = f"({h} {k} {l})" + (f"  {face['character']}" if face["character"] else "")
+            action = self.face_menu.addAction(label)
+            action.setToolTip(face["note"] or "")
+            action.triggered.connect(lambda _checked=False, hkl=(h, k, l): self.add_face(hkl, 4))
+        if self.known_faces():
+            self.face_menu.addSeparator()
+        other = self.face_menu.addAction("Other faces (set h, k, l in the row)")
+        other.triggered.connect(lambda _checked=False: self.add_face((1, 0, 0), 4))
+        self.face_menu.setToolTipsVisible(True)
+
+    def defaults(self, crystal: str | None = None) -> dict[str, Any]:
+        """The structure of a new recipe: a small cross-section bounded by the
+        first two faces the crystal definition describes, or by (100) and (010).
+        Without a choice it is the crystal with the most described faces."""
+        crystals = self._options["crystals"]
+        crystal = crystal or max(crystals, key=lambda key: len(crystals[key]["faces"]))
+        known = [face["hkl"] for face in self._options["crystals"][crystal]["faces"]][:2]
+        pair = known if len(known) == 2 else [[1, 0, 0], [0, 1, 0]]
         return {
             "type": "crystal",
-            "crystal": self.crystal.itemData(0),
-            "faces": [{"hkl": [1, 0, 0], "layers": 4}, {"hkl": [0, 1, 0], "layers": 4}],
+            "crystal": crystal,
+            "faces": [{"hkl": list(hkl), "layers": 4} for hkl in pair],
             "dp": 10,
         }
 

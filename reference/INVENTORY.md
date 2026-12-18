@@ -113,6 +113,20 @@ Force-field papers:
 - GLYCAM06: Kirschner et al., https://doi.org/10.1002/jcc.20820
 - CHARMM36 carbohydrates: Guvench et al. 2008 (PMID 18470966), https://doi.org/10.1021/ct900242e, https://doi.org/10.1021/ct9000608; later papers are cited in the header of `top_all36_carb.rtf`
 
+Crystal faces (surfaces of crystal models):
+
+- Oehme et al., Plant Physiol. 2015, 168, 3-17, https://doi.org/10.1104/pp.114.254664:
+  read online on 2026-12-17 at https://pmc.ncbi.nlm.nih.gov/articles/PMC4424011
+  (free to read, copyright American Society of Plant Biologists, not an open
+  licence); not stored. Source of the hydrophilic (110)/(1-10) and hydrophobic
+  (100)/(200) statements for cellulose I-beta in `cellulose_Ibeta.yaml`.
+- Ding & Himmel, J. Agric. Food Chem. 2006, 54, 597, https://doi.org/10.1021/jf051851z
+  (the hexagonal 36-chain model): not obtained.
+- Matthews et al., Carbohydr. Res. 2006, 341, 138-152 (PMID 16297893; DOI to be
+  confirmed; the diamond-shaped 36-chain model): not obtained.
+- No statement about the surfaces of cellulose II or III_I was found in the
+  collected papers; these crystals have no described faces.
+
 Functionalization models:
 
 - TEMPO-oxidized surface model: Paajanen et al., https://doi.org/10.1007/s10570-016-1076-x

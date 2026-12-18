@@ -593,3 +593,37 @@ def test_studio_command_without_the_optional_packages(monkeypatch, capsys):
     monkeypatch.setattr(builtins, "__import__", refuse)
     assert main(["studio"]) == 2
     assert "pip install polysacc[gui]" in capsys.readouterr().err
+
+
+def test_described_crystal_faces_reach_the_form_the_view_and_the_listing(window, capsys):
+    """The faces a crystal definition describes are the ones a new form starts
+    from, the ones the "add faces" button offers, and what the view says about
+    a picked face."""
+    from polysacc.recipe import preview
+
+    structure = window.recipe().structure
+    assert structure.crystal == "cellulose_Ibeta"
+    assert [face.hkl for face in structure.faces] == [(1, 1, 0), (1, -1, 0)]
+    offered = [action.text() for action in window.structure.face_menu.actions() if action.text()]
+    assert offered[:4] == [
+        "(1 1 0)  hydrophilic",
+        "(1 -1 0)  hydrophilic",
+        "(1 0 0)  hydrophobic",
+        "(0 1 0)  hydrophilic",
+    ]
+    window.structure.face_menu.actions()[2].trigger()
+    assert [face.hkl for face in window.recipe().structure.faces][-1] == (1, 0, 0)
+    # a crystal without described faces offers only the free choice
+    data = window.recipe_data()
+    data["structure"]["crystal"] = "cellulose_II"
+    window.set_recipe(parse_recipe(data))
+    assert len([a for a in window.structure.face_menu.actions() if a.text()]) == 1
+
+    scene = preview(window.recipe()).scene
+    assert scene.face_notes == {}
+    scene = preview(parse_recipe(SULFATED)).scene
+    assert set(scene.faces) == set(scene.face_notes)
+    assert scene.face_notes[(-1, -1, 0)].startswith("hydrophilic")
+
+    assert main(["list", "crystal faces"]) == 0
+    assert "cellulose_Ibeta (1 0 0): hydrophobic" in capsys.readouterr().out

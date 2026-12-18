@@ -71,6 +71,72 @@ NISHIYAMA_2003 = {
     "doi": "10.1021/ja037055w",
     "citation": "Nishiyama, Sugiyama, Chanzy, Langan, J. Am. Chem. Soc. 2003, 125, 14300-14306",
 }
+GOMES_2012 = {
+    "doi": "10.1002/jcc.22959",
+    "citation": "Gomes, Skaf, J. Comput. Chem. 2012, 33, 1338-1346",
+}
+OEHME_2015 = {
+    "doi": "10.1104/pp.114.254664",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4424011",
+    "citation": "Oehme, Downton, Doblin, Wagner, Gidley, Bacic, Plant Physiol. 2015, 168, 3-17",
+}
+SHEETS = (
+    "p. 14305: the hydrogen-bonded sheets lie 'along the 100 planes for cellulose "
+    "I-beta and 110 planes for cellulose I-alpha'"
+)
+# Crystal faces described in the literature, in the order a form offers them.
+IBETA_FACES = [
+    {
+        "hkl": [1, 1, 0],
+        "character": "hydrophilic",
+        "note": "with (1 -1 0), the faces of the diamond-shaped 36-chain model and the "
+        "hydrophilic faces of the hexagonal one",
+        "sources": [
+            {
+                **OEHME_2015,
+                "note": "Introduction: 'a diamond-like shape where two hydrophilic (110 and "
+                "1-10) faces are exposed' (citing Matthews et al. 2006); Figure 3 legend: "
+                "'hydrophobic (100/200) and hydrophilic (110/1-10) surfaces'",
+            }
+        ],
+    },
+    {
+        "hkl": [1, -1, 0],
+        "character": "hydrophilic",
+        "note": "see (1 1 0)",
+        "sources": [{**OEHME_2015, "note": "as for (1 1 0)"}],
+    },
+    {
+        "hkl": [1, 0, 0],
+        "character": "hydrophobic",
+        "note": "also written (2 0 0); parallel to the hydrogen-bonded sheets",
+        "sources": [
+            {**OEHME_2015, "note": "Figure 3 legend: 'hydrophobic (100/200)' surfaces"},
+            {**GOMES_2012, "note": "Figure 4: 'predominantly hydrophobic (100) surfaces'"},
+            {**NISHIYAMA_2003, "note": SHEETS},
+        ],
+    },
+    {
+        "hkl": [0, 1, 0],
+        "character": "hydrophilic",
+        "note": "exposed together with (1 0 0) by square (parallelepiped) models",
+        "sources": [
+            {**GOMES_2012, "note": "Figure 4: 'predominantly hydrophilic (010) surfaces'"},
+            {
+                **OEHME_2015,
+                "note": "Introduction: a square shape 'in which the hydrophobic (100) and "
+                "hydrophilic (010) faces are exposed to solvent'",
+            },
+        ],
+    },
+]
+IALPHA_FACES = [
+    {
+        "hkl": [1, 1, 0],
+        "note": "parallel to the hydrogen-bonded sheets",
+        "sources": [{**NISHIYAMA_2003, "note": SHEETS}],
+    },
+]
 
 
 def number(text: str) -> float:
@@ -409,6 +475,7 @@ def main() -> None:
                         "computed for the formula C12H14O10 (hydroxyl hydrogens absent)",
                     },
                 },
+                "faces": IBETA_FACES,
             },
         ),
     )
@@ -433,6 +500,7 @@ def main() -> None:
                         "source": {"url": cod.format(4114383)},
                     },
                 },
+                "faces": IALPHA_FACES,
                 "note": "COD lists the chain axis as a (a=10.400). The axes are "
                 "permuted cyclically here, (a,b,c) -> (b,c,a), which restores the "
                 "setting of the paper with the chain axis along c. Hydroxyl hydrogens "

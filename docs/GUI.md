@@ -17,7 +17,7 @@ hand or by `polysacc build` can be opened in the window.
 | Panel | What it holds |
 | --- | --- |
 | Project | name of the files, random seed, output directory |
-| Structure | the crystal; its cross-section, either pairs of crystal faces with the number of chain layers between them or a block of unit cells; its length in residues or unit cells; infinite chains; or one molecule from a sequence |
+| Structure | the crystal; its cross-section, either pairs of crystal faces with the number of chain layers between them ("Add faces" offers the faces described in the literature for the chosen crystal, each with its character; `polysacc list "crystal faces"` prints them with their sources) or a block of unit cells; its length in residues or unit cells; infinite chains; or one molecule from a sequence |
 | Modifications | the steps, applied from top to bottom, each edited in a dialog: modification, amount (degree of substitution, fraction, number, or exact sites), positions, surface or interior, crystal faces, chains, residues, chain end, pattern; counterions; the smallest allowed distance to a new group |
 | Solvent, force field and engines | water around the structure; the force field, its files and water model; the engines to write for; the cut-off; structure file formats |
 
@@ -76,7 +76,7 @@ image** writes a PNG.
 | --- | --- |
 | Atom | shows the atom: name, element, number, residue and chain, coordinates, what it is bonded to, the hydroxyl position or added group it belongs to, the modifications of its residue, and, with a force field, its atom type, its partial charge and the charge of its residue |
 | Residue, Chain | selects and highlights the whole residue or chain |
-| Crystal face | selects the bounding crystal face the atom lies under, and highlights the atoms within 4 A of it |
+| Crystal face | selects the bounding crystal face the atom lies under, highlights the atoms within 4 A of it, and shows what the crystal definition says about the face (hydrophilic or hydrophobic, with a note), where it says anything |
 | Measure | two atoms give a distance, three an angle, four a torsion |
 
 **Use in a modification step** turns the selection into where a modification
@@ -99,6 +99,9 @@ lines so that they stay quick to turn.
   of a trajectory use a molecular viewer.
 - A crystal built as a block of unit cells has the faces (100) and (010) for
   face selection; other faces can be typed in the step dialog.
+- Faces are described only where a source was found: four faces of
+  cellulose I-beta and the sheet plane of I-alpha. For cellulose II and III_I
+  any face can still be typed in, but the program says nothing about it.
 - One cut-off for all engines. A recipe with different cut-offs per engine
   opens with the smallest.
 - A recipe with a `sweep` can be opened and saved, but runs from the command

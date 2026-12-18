@@ -392,6 +392,20 @@ class ReferenceValue(_Model):
     note: str | None = None
 
 
+class CrystalFace(_Model):
+    """A crystal face parallel to the chains that the literature describes.
+
+    ``character`` is given only where a source states it. Faces are listed in
+    the order a form should offer them; the opposite face (-h -k -l) is meant
+    as well.
+    """
+
+    hkl: tuple[int, int, int]
+    character: Literal["hydrophilic", "hydrophobic"] | None = None
+    note: str | None = None
+    sources: list[Source] = Field(min_length=1)
+
+
 class CrystalDef(_Model):
     kind: Literal["crystal"]
     id: Identifier
@@ -404,6 +418,7 @@ class CrystalDef(_Model):
     asymmetric_unit: list[CrystalResidue]
     hydroxyl_orientation: HydroxylOrientation | None = None
     reference_values: dict[Identifier, ReferenceValue] = Field(default_factory=dict)
+    faces: list[CrystalFace] = Field(default_factory=list)
     note: str | None = None
 
     @model_validator(mode="after")

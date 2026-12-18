@@ -42,6 +42,8 @@ class Scene:
     box: NDArray[np.float64] | None  # rows are the box vectors
     # outward normals of the crystal faces that bound the structure
     faces: dict[Hkl, NDArray[np.float64]] = field(default_factory=dict)
+    # what the crystal definition says about a face, where it says anything
+    face_notes: dict[Hkl, str] = field(default_factory=dict)
 
     @property
     def n_atoms(self) -> int:
@@ -159,12 +161,21 @@ def make_scene(recipe: Recipe, system: System, registry: Registry) -> Scene:
                     site[index[name]] = label
 
     faces: dict[Hkl, NDArray[np.float64]] = {}
+    notes: dict[Hkl, str] = {}
     structure = recipe.structure
     if isinstance(structure, CrystalSpec):
+        described = {
+            face.hkl: "; ".join(part for part in (face.character, face.note) if part)
+            for face in registry.crystal(structure.crystal).faces
+        }
         listed = [face.hkl for face in structure.faces or ()] or [(1, 0, 0), (0, 1, 0)]
         for h, k, l in listed:  # noqa: E741
             for hkl in ((h, k, l), (-h, -k, -l)):
                 faces[hkl] = face_normal(system, hkl, registry)
+                # a face and the opposite face are described together
+                text = described.get((h, k, l)) or described.get((-h, -k, -l))
+                if text:
+                    notes[hkl] = text
 
     return Scene(
         xyz=np.asarray(system.xyz, dtype=float),
@@ -184,4 +195,5 @@ def make_scene(recipe: Recipe, system: System, registry: Registry) -> Scene:
         bonds=system.bonds[(system.bond_image == 0).all(axis=1)],
         box=None if system.box is None else np.asarray(system.box.matrix, dtype=float),
         faces=faces,
+        face_notes=notes,
     )
