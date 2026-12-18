@@ -341,6 +341,11 @@ def run(
     Anything wrong raises :class:`RecipeError` or another ``ValueError`` with
     a message that says what to change.
     """
+    if recipe.sweep:
+        raise RecipeError(
+            "this recipe has a sweep and stands for several runs: run it with "
+            "'polysacc run', or with polysacc.recipe.sweep"
+        )
     base = Path(base)
     directory = Path(output) if output is not None else _resolve(base, recipe.output)
     registry = _registry(recipe, base)
@@ -433,6 +438,13 @@ def run(
                     log.append(f"{entry.engine}: cut-off set to {entry.cutoff} A by the recipe")
 
     notes = [str(item.message) for item in caught]
+    for n, step in enumerate(report.steps if report is not None else [], start=1):
+        if step.shortfall:
+            notes.append(
+                f"functionalization step {n} ({step.modification}): {step.placed} of "
+                f"{step.target_count} requested groups were placed; {step.candidates} sites "
+                f"were in scope and {step.skipped_for_clashes} were skipped for clashes"
+            )
     if topology is not None and round(topology.net_charge, 4) != 0:
         notes.append(
             f"the system has a net charge of {topology.net_charge:+.4f}; add counterions "

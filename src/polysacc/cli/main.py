@@ -22,8 +22,10 @@ from polysacc.recipe import (
     catalog,
     load_recipe,
     parse_recipe,
+    parse_variation,
     run,
     save_recipe,
+    sweep,
 )
 
 RECIPE_FILE = "recipe.yaml"
@@ -222,6 +224,16 @@ def _parser() -> argparse.ArgumentParser:
     runner.add_argument(
         "--dry-run", action="store_true", help="check the recipe and list the files; write nothing"
     )
+    runner.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        dest="variations",
+        metavar="PLACE=VALUES",
+        help="batch run: give a place in the recipe each of the comma-separated values, "
+        "one run per value in a directory of its own, for example structure.dp=10,20,40. "
+        "Places joined by commas change together; several --set make a grid",
+    )
 
     lister = commands.add_parser(
         "list",
@@ -375,8 +387,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                         print(f"  {entry}", file=out)
         elif args.command == "run":
             recipe = load_recipe(args.recipe)
-            result = run(recipe, args.recipe.parent, dry_run=args.dry_run, output=args.output)
-            _report(result, out, err)
+            base = args.recipe.parent
+            if recipe.sweep or args.variations:
+                extra = tuple(parse_variation(text) for text in args.variations)
+                batch = sweep(recipe, base, extra=extra, dry_run=args.dry_run, output=args.output)
+                _report(batch, out, err)
+            else:
+                _report(run(recipe, base, dry_run=args.dry_run, output=args.output), out, err)
         else:
             builders = {"build": _build, "functionalize": _functionalize, "export": _export}
             _staged(args, builders[args.command](args), out, err)

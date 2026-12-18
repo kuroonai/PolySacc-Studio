@@ -3,23 +3,30 @@
 from polysacc.recipe.model import (
     Recipe,
     RecipeError,
+    Variation,
     format_recipe,
     load_recipe,
     parse_recipe,
     save_recipe,
 )
 from polysacc.recipe.run import ENGINES, Result, catalog, check, run
+from polysacc.recipe.sweep import SweepResult, expand, parse_variation, sweep
 
 __all__ = [
     "ENGINES",
     "Recipe",
     "RecipeError",
     "Result",
+    "SweepResult",
+    "Variation",
     "catalog",
     "check",
+    "expand",
     "format_recipe",
     "load_recipe",
     "parse_recipe",
+    "parse_variation",
     "run",
     "save_recipe",
+    "sweep",
 ]

@@ -94,8 +94,8 @@ polysacc export gromacs namd --forcefield charmm36 --ff-dir /path/to/toppar \
 ```
 
 Each command updates `my_cnc/recipe.yaml` and runs it; `polysacc run
-recipe.yaml` runs a recipe written by hand, and `--dry-run` checks one without
-writing. Every run writes a log with the version, the inputs, the seed and the
+recipe.yaml` runs a recipe written by hand, `--set structure.dp=10,20,40` makes
+it a batch run over those values, and `--dry-run` checks without writing. Every run writes a log with the version, the inputs, the seed and the
 citations. See `docs/CLI.md`.
 
 ## Example (Python)

@@ -147,6 +147,21 @@ class ExportSpec(_Model):
     allow_periodic_bonds: bool = False
 
 
+class Variation(_Model):
+    """Places in the recipe (such as ``structure.dp``) that take each of the
+    values in turn; places named together change together."""
+
+    vary: tuple[str, ...] = Field(min_length=1)
+    values: tuple[Any, ...] = Field(min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_place(cls, data: Any) -> Any:
+        if isinstance(data, dict) and isinstance(data.get("vary"), str):
+            return {**data, "vary": [data["vary"]]}
+        return data
+
+
 class Recipe(_Model):
     kind: Literal["recipe"] = "recipe"
     name: Name = "system"
@@ -159,6 +174,7 @@ class Recipe(_Model):
     export: tuple[ExportSpec, ...] = ()
     structure_files: tuple[StructureFormat, ...] = ("pdb",)
     output: str = "."
+    sweep: tuple[Variation, ...] = ()
 
     @model_validator(mode="after")
     def _consistent(self) -> Recipe:

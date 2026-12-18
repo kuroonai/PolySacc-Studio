@@ -8,7 +8,8 @@ There are two ways to work, and they give identical files:
 
 - **step by step**, with `polysacc build`, `polysacc functionalize` and
   `polysacc export` in a project directory;
-- **from a recipe file**, with `polysacc run recipe.yaml`.
+- **from a recipe file**, with `polysacc run recipe.yaml`, which also does
+  batch runs over a range of values (see "Batch runs").
 
 The step-by-step commands work by writing a recipe (`recipe.yaml` in the
 project directory) and running it, so a project can always be repeated,
@@ -35,7 +36,7 @@ polysacc export gromacs namd --forcefield charmm36 \
 
 `my_cnc/` then holds:
 
-```
+```text
 recipe.yaml                   the recipe of the project
 cnc.pdb                       the structure
 cnc_functionalization.json    every modified site, the achieved degree of substitution
@@ -52,7 +53,7 @@ The same recipe and seed always give the same files.
 `polysacc build crystal CRYSTAL` builds a crystal from unit-cell data.
 
 | Option | Meaning |
-|---|---|
+| --- | --- |
 | `--supercell NA NB` | a block of NA x NB unit cells; with `--periodic-a`, `--periodic-b` periodic sideways |
 | `--face H K L LAYERS` | a pair of opposite faces with LAYERS chain layers between them; repeat for each pair |
 | `--dp N` | residues per chain (finite chains) |
@@ -73,7 +74,7 @@ Both take `--name` (name of the files, default `system`), `--seed`
 applied in the order they were added; `--replace` drops the earlier ones.
 
 | Option | Meaning |
-|---|---|
+| --- | --- |
 | `--ds X` | degree of substitution added by this step (substituents per residue of the whole structure) |
 | `--fraction X` | share of the sites that are in scope |
 | `--count N` | number of sites |
@@ -95,7 +96,7 @@ files. Engines: `gromacs`, `charmm`, `namd`, `amber`, `lammps` (`charmm` and
 `namd` are one set of files; name one of them).
 
 | Option | Meaning |
-|---|---|
+| --- | --- |
 | `--forcefield ID` | `charmm36` or `glycam06`; remembered for later exports |
 | `--ff-dir DIR` | where the force-field files are; or set `POLYSACC_FF_CHARMM36`, `POLYSACC_FF_GLYCAM06` |
 | `--water MODEL`, `--water-dir DIR` | another water model; the directory of water and ion files when they are separate (GLYCAM06: `POLYSACC_FF_GLYCAM06_WATER`) |
@@ -116,7 +117,7 @@ Without `--cutoff`, each starter input uses the usual cut-off of the force
 field in that engine:
 
 | Force field | Engine | Default |
-|---|---|---|
+| --- | --- | --- |
 | CHARMM36 | GROMACS, CHARMM, NAMD, LAMMPS | 12 A, Lennard-Jones force switched off from 10 A |
 | GLYCAM06 | AMBER (sander, pmemd) | 8 A |
 | GLYCAM06 | GROMACS, LAMMPS | 10 A |
@@ -208,13 +209,58 @@ Every run writes `NAME.log` next to the files:
   number of terms, the net charge, and anything missing;
 - citations for the crystal structure, the residue and linkage data, each
   modification, the ions, the solvent, the force field and the water model;
-- warnings (a net charge left on the system, a water model that is not the
-  standard one of the force field, close contacts) and the list of files.
+- warnings (a net charge left on the system, fewer groups placed than
+  requested, a water model that is not the standard one of the force field,
+  close contacts) and the list of files.
 
 Warnings are also printed to the terminal. A failed command prints
 `polysacc: error: ...` and returns status 2.
 
-## Not yet available
+## Batch runs
 
-Batch runs over a range of values (chain length, degree of substitution,
-crystal size) are planned next; until then, write one recipe per value.
+A sweep runs one recipe for each of a set of values: chain length, degree of
+substitution, crystal size, seed, or anything else in the recipe. Give it on
+the command line,
+
+```bash
+# chain length
+polysacc run recipe.yaml --set structure.dp=10,20,40
+# degree of substitution of the first step, for each chain length: a grid of 9 runs
+polysacc run recipe.yaml --set structure.dp=10,20,40 \
+    --set functionalize.steps.0.ds=0.05,0.1,0.2
+# crystal size: both pairs of faces change together
+polysacc run recipe.yaml --set structure.faces.0.layers,structure.faces.1.layers=4,6,8
+# five different random arrangements
+polysacc run recipe.yaml --set seed=1,2,3,4,5
+```
+
+or in the recipe file, where it is kept with everything else:
+
+```yaml
+sweep:
+- {vary: structure.dp, values: [10, 20, 40]}
+- {vary: functionalize.steps.0.ds, values: [0.05, 0.1, 0.2]}
+- {vary: [structure.faces.0.layers, structure.faces.1.layers], values: [4, 6, 8]}
+```
+
+A place is written as the keys that lead to it, joined by dots; entries of a
+list are counted from 0 (`functionalize.steps.0` is the first step). Any
+key the recipe can have there may be named, written in the file or not; the
+section it belongs to (a step, `solvate`, `forcefield`) must exist. Places named together take the same value
+together; separate variations are combined as a grid. A `--set` for a place
+that the file also varies replaces the values of the file.
+
+Each run goes to a directory of its own under the output directory, named by
+its values (`dp-20_ds-0.1`), with its own log, which holds the complete recipe
+of that run. `NAME_sweep.csv` in the output directory has one row per run: the
+values, the number of atoms and residues, the achieved degree of substitution,
+the net charge and the number of warnings. Any single run of a sweep is
+identical to running its recipe alone.
+
+All recipes of a sweep are checked before the first one is built, and
+`--dry-run` lists the runs without writing. A request that cannot be met in
+one of the runs (for example a degree of substitution higher than the sites
+in scope allow) does not stop the sweep: it is a warning in that run's log and
+on the terminal, and shows in the table.
+
+From Python: `polysacc.recipe.sweep(recipe, base=".")`.

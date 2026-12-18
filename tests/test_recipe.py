@@ -21,11 +21,14 @@ from polysacc.export.charmm import format_charmm_input, format_namd_input
 from polysacc.recipe import (
     RecipeError,
     catalog,
+    expand,
     format_recipe,
     load_recipe,
     parse_recipe,
+    parse_variation,
     run,
     save_recipe,
+    sweep,
 )
 
 REPO = Path(__file__).parent.parent
@@ -168,6 +171,14 @@ def test_same_recipe_same_files_and_seed_matters(tmp_path):
     assert _digests(tmp_path / "a")["cnc.pdb"] != _digests(tmp_path / "c")["cnc.pdb"]
 
 
+def test_a_request_that_cannot_be_met_gives_a_warning(tmp_path):
+    data = {**SULFATED, "functionalize": {"steps": [{"modification": "methyl", "ds": 5.0}]}}
+    result = run(parse_recipe(data), tmp_path)
+    assert len(result.warnings) == 1 and "requested groups were placed" in result.warnings[0]
+    assert result.warnings[0] in result.log
+    assert not run(parse_recipe(SULFATED), tmp_path / "fine").warnings
+
+
 def test_dry_run_writes_nothing(tmp_path):
     recipe = parse_recipe(
         {**SULFATED, "forcefield": {"id": "charmm36"}, "export": [{"engine": "gromacs"}]}
@@ -284,6 +295,97 @@ def test_cutoff_option_of_the_starter_inputs(tmp_path):
     )
     with pytest.raises(ExportError, match="too short"):
         format_mdp("em", topology, True, cutoff=3.0)
+
+
+# ------------------------------------------------------------------- sweeps
+SWEEP = {
+    **SULFATED,
+    "sweep": [
+        {"vary": "structure.dp", "values": [2, 4]},
+        {"vary": "functionalize.steps.0.ds", "values": [0.1, 0.2]},
+    ],
+}
+
+
+def test_sweep_expands_to_a_grid():
+    recipes = expand(parse_recipe(SWEEP))
+    assert [label for label, _ in recipes] == [
+        "dp-2_ds-0.1", "dp-2_ds-0.2", "dp-4_ds-0.1", "dp-4_ds-0.2",
+    ]  # fmt: skip
+    last = recipes[-1][1]
+    assert last.structure.dp == 4 and last.functionalize.steps[0].ds == 0.2
+    assert not last.sweep and last.seed == 7
+
+    # places named together change together; a variation given again replaces
+    paired = parse_variation("structure.faces.0.layers,structure.faces.1.layers=2,3")
+    assert paired.vary == ("structure.faces.0.layers", "structure.faces.1.layers")
+    recipes = expand(parse_recipe(SULFATED), (paired,))
+    assert [label for label, _ in recipes] == ["layers-2", "layers-3"]
+    assert [face.layers for face in recipes[0][1].structure.faces] == [2, 2]
+    recipes = expand(parse_recipe(SWEEP), (parse_variation("structure.dp=6"),))
+    assert [label for label, _ in recipes] == ["ds-0.1_dp-6", "ds-0.2_dp-6"]
+
+
+@pytest.mark.parametrize(
+    ("variation", "message"),
+    [
+        ("structure.length=2,4", "structure.length is not in the recipe"),
+        ("functionalize.steps.3.ds=0.1", "functionalize.steps.3 is not in the recipe"),
+        ("structure.repeats=2,4", "exactly one of: dp, repeats"),
+        ("structure.dp=4,4", "two runs would both be called dp-4"),
+        ("structure.crystal=cellulose_Ibeta,cellulose_IX", "no crystal 'cellulose_IX'"),
+    ],
+)
+def test_sweep_errors_come_before_any_run(tmp_path, variation, message):
+    with pytest.raises(RecipeError, match=re.escape(message)):
+        sweep(parse_recipe(SULFATED), tmp_path, extra=(parse_variation(variation),))
+    assert not list(tmp_path.iterdir())
+    with pytest.raises(RecipeError, match="PLACE=VALUE"):
+        parse_variation("structure.dp")
+    with pytest.raises(RecipeError, match="nothing to sweep"):
+        sweep(parse_recipe(SULFATED), tmp_path)
+
+
+def test_sweep_runs_each_recipe_in_its_own_directory(tmp_path, capsys):
+    recipe = parse_recipe(SWEEP)
+    with pytest.raises(RecipeError, match="stands for several runs"):
+        run(recipe, tmp_path)
+    planned = sweep(recipe, tmp_path, dry_run=True)
+    assert planned.log.count("dp-") == 4 and not planned.warnings
+    assert not list(tmp_path.iterdir())
+
+    batch = sweep(recipe, tmp_path / "a")
+    assert batch.labels == sorted(p.name for p in (tmp_path / "a").iterdir() if p.is_dir())
+    rows = (tmp_path / "a/cnc_sweep.csv").read_text(encoding="utf-8").splitlines()
+    assert rows[0] == (
+        "run,structure.dp,functionalize.steps.0.ds,atoms,residues,"
+        "degree_of_substitution,net_charge,warnings"
+    )
+    assert len(rows) == 5 and rows[4].startswith("dp-4_ds-0.2,4,0.2,")
+    assert [float(row.split(",")[5]) for row in rows[1:]] == [
+        round(result.report.degree_of_substitution, 6) for result in batch.results
+    ]
+    # one run of the sweep is the same as that recipe run alone
+    single = {**SULFATED, "structure": {**CRYSTAL, "dp": 4}}
+    single["functionalize"] = {
+        **SULFATED["functionalize"],
+        "steps": [{**SULFATED["functionalize"]["steps"][0], "ds": 0.2}],
+    }
+    run(parse_recipe(single), tmp_path / "alone")
+    assert _digests(tmp_path / "a/dp-4_ds-0.2") == _digests(tmp_path / "alone")
+
+    # the command line: a sweep in the file, and one given with --set
+    save_recipe(recipe, tmp_path / "sweep.yaml")
+    assert load_recipe(tmp_path / "sweep.yaml") == recipe
+    assert _cli("run", tmp_path / "sweep.yaml", "-o", tmp_path / "b") == 0
+    assert "sweep of 4 runs" in capsys.readouterr().out
+    assert _digests(tmp_path / "a") == _digests(tmp_path / "b")
+    save_recipe(parse_recipe(SULFATED), tmp_path / "plain.yaml")
+    assert _cli("run", tmp_path / "plain.yaml", "--set", "seed=1,2", "-o", tmp_path / "c") == 0
+    assert (tmp_path / "c/seed-1/cnc.pdb").read_bytes() != (
+        tmp_path / "c/seed-2/cnc.pdb"
+    ).read_bytes()
+    assert _cli("run", tmp_path / "plain.yaml", "--set", "structure.dp") == 2
 
 
 # --------------------------------------------------------------- command line
