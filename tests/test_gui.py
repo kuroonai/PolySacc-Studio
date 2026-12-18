@@ -194,7 +194,7 @@ def test_step_dialog(application):
         dialog.step()
 
     dialog = StepDialog(choices, ["O2", "O3", "O6"])
-    dialog.amount.setCurrentIndex(3)
+    dialog.amount.setCurrentIndex(dialog.amount.findData("sites"))
     dialog.sites.setText("0 3 O6; 1 2 O2")
     assert dialog.step()["sites"] == [[0, 3, "O6"], [1, 2, "O2"]]
     assert not dialog.value.isEnabled()
@@ -202,6 +202,15 @@ def test_step_dialog(application):
     with pytest.raises(ValueError, match="chain residue position"):
         dialog.step()
     parse_recipe({**SULFATED, "functionalize": {"steps": [StepDialog(choices, [], STEP).step()]}})
+
+    # a surface degree of substitution goes to the surface
+    dialog = StepDialog(choices, ["O2", "O3", "O6"])
+    dialog.amount.setCurrentIndex(dialog.amount.findData("surface_ds"))
+    dialog.value.setValue(0.15)
+    step = dialog.step()
+    assert step["surface_ds"] == 0.15 and step["location"] == "surface" and "ds" not in step
+    assert describe_step(step).endswith("surface degree of substitution 0.15, surface")
+    assert StepDialog(choices, ["O6"], step).step() == step
 
 
 def test_open_and_save(window, tmp_path):
@@ -293,6 +302,9 @@ def test_live_display_follows_the_form(window, application, tmp_path):
     assert summary["counterions"] == {"sodium": 4} and summary["net_charge"] is None
     assert window.status.values["size"].text() == "799 atoms, 40 residues, 10 chains"
     assert window.status.values["ds"].text() == "0.1111 (4 groups; O6 0.111)"
+    assert window.status.values["surface"].text() == (
+        "degree of substitution 0.1176 over 34 surface residues; sulfate 633 mmol/kg, S 2.03 wt%"
+    )
     assert window.status.values["charge"].text() == "formal +0 (with 4 sodium)"
     assert window.status.warnings.toPlainText() == "none"
     assert not list(tmp_path.iterdir())  # nothing is written by the live display

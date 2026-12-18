@@ -41,6 +41,7 @@ ENGINE_LABELS = {
 }
 AMOUNTS = (
     ("ds", "Degree of substitution"),
+    ("surface_ds", "Surface degree of substitution"),
     ("fraction", "Fraction of the sites in scope"),
     ("count", "Number of sites"),
     ("sites", "Exact sites"),
@@ -374,7 +375,11 @@ def _numbers_text(numbers: list[int] | None) -> str:
 def describe_step(step: dict[str, Any]) -> str:
     """One line for the list of steps."""
     amount = next(
-        (f"{label.lower()} {step[key]}" for key, label in AMOUNTS[:3] if step.get(key) is not None),
+        (
+            f"{label.lower()} {step[key]}"
+            for key, label in AMOUNTS[:-1]
+            if step.get(key) is not None
+        ),
         f"{len(step.get('sites') or [])} exact sites",
     )
     parts = [f"{step['modification']}: {amount}"]
@@ -521,6 +526,8 @@ class StepDialog(QDialog):
         positions += self.other_positions.text().split()
         step["positions"] = positions or None
         step["location"] = self.location.currentData()
+        if amount == "surface_ds" and step["location"] == "any":
+            step["location"] = "surface"  # where a surface degree of substitution goes
         faces = [
             [int(index) for index in part.split()]
             for part in self.faces.text().split(";")

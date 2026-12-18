@@ -129,13 +129,19 @@ def _parser() -> argparse.ArgumentParser:
         "functionalize",
         help="add a modification step to the project",
         description="Add one modification step to the recipe of the project and run it. "
-        "Give how many sites as one of --ds, --fraction, --count or --site.",
+        "Give how many sites as one of --ds, --surface-ds, --fraction, --count or --site.",
     )
     func.add_argument(
         "modification", metavar="MODIFICATION", help="modification id; see 'polysacc list'"
     )
     amount = func.add_mutually_exclusive_group(required=True)
     amount.add_argument("--ds", type=float, help="degree of substitution added by this step")
+    amount.add_argument(
+        "--surface-ds",
+        type=float,
+        help="surface degree of substitution added by this step: groups per surface "
+        "residue; the step goes to the surface",
+    )
     amount.add_argument("--fraction", type=float, help="share of the sites in scope, 0 to 1")
     amount.add_argument("--count", type=int, help="number of sites")
     amount.add_argument(
@@ -302,6 +308,7 @@ def _functionalize(args: argparse.Namespace) -> Recipe:
     data = _existing(args)
     step: dict[str, Any] = {"modification": args.modification}
     _set(step, "ds", args.ds)
+    _set(step, "surface_ds", args.surface_ds)
     _set(step, "fraction", args.fraction)
     _set(step, "count", args.count)
     if args.site is not None:

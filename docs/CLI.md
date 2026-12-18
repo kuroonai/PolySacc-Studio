@@ -76,6 +76,7 @@ applied in the order they were added; `--replace` drops the earlier ones.
 | Option | Meaning |
 | --- | --- |
 | `--ds X` | degree of substitution added by this step (substituents per residue of the whole structure) |
+| `--surface-ds X` | surface degree of substitution added by this step: substituents per surface residue; the step goes to the surface (see "Amounts on a surface" below) |
 | `--fraction X` | share of the sites that are in scope |
 | `--count N` | number of sites |
 | `--site CHAIN RESIDUE POSITION` | one exact site; repeat for more |
@@ -87,7 +88,37 @@ applied in the order they were added; `--replace` drops the earlier ones.
 | `--counterion ION` | neutralize charged groups with this ion; `--no-counterions` removes it |
 | `--min-distance A` | smallest allowed distance between a new group and other atoms (default 1.5) |
 
-Give exactly one of `--ds`, `--fraction`, `--count`, `--site`.
+Give exactly one of `--ds`, `--surface-ds`, `--fraction`, `--count`, `--site`.
+
+#### Amounts on a surface
+
+Experiments report the groups on a nanocrystal per mass (mmol/kg, or sulfur in
+wt%) or per surface unit, not per residue of the whole crystal. Three amounts
+are therefore offered:
+
+| Amount | Counted over | Use |
+|---|---|---|
+| `ds` | every residue of the structure | a bulk degree of substitution |
+| `surface_ds` | the surface residues | the surface degree of substitution of Eyley and Thielemans, Nanoscale 2014, 6, 7764 (doi:10.1039/C4NR01756K) |
+| `fraction` with `--location surface` | the exposed sites at the chosen positions | "every third exposed O6" |
+
+A surface residue is a residue with at least one non-hydrogen atom accessible
+to a water-sized probe: in a crystal, the residues of the outer chains and the
+end residues of the inner ones. On a flat crystal face one O2, one O3 and one
+O6 hydroxyl point outwards for every two surface residues (same reference), so
+a surface degree of substitution cannot exceed about 1.5 over all positions
+and about 0.5 at one position. Choose the positions with `--positions`; where
+sulfate half-esters sit has not been established experimentally, and O6 is the
+usual assumption. A request beyond the sites that exist is reported as a
+warning.
+
+The log of every functionalized build gives, next to the degree of
+substitution: the number of surface residues, the achieved surface degree of
+substitution, the free exposed sites per position before the run, the content
+of each group in mmol per kg of modified polymer (without counterions and
+water), and the mass per cent of each element the groups brought in (for
+example sulfur). A model crystal is usually thinner than a real one, so at the
+same surface degree of substitution its content per mass is higher.
 
 ### `polysacc export`
 
@@ -156,7 +187,7 @@ structure:
 functionalize:
   steps:
   - modification: sulfate
-    ds: 0.05               # or fraction, count, sites: [[chain, residue, position], ...]
+    ds: 0.05               # or surface_ds, fraction, count, sites: [[chain, residue, position], ...]
     positions: [O6]
     location: surface      # any (default), surface, bulk
     faces: [[1, 1, 0], [-1, -1, 0]]

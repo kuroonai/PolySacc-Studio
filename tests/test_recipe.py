@@ -88,7 +88,7 @@ def test_recipe_round_trip(tmp_path):
         ({"export": [{"engine": "gromacs"}]}, "export needs a force field"),
         (
             {"functionalize": {"steps": [{"modification": "sulfate", "ds": 0.1, "count": 2}]}},
-            "exactly one of: ds, fraction, count, sites",
+            "exactly one of: ds, surface_ds, fraction, count, sites",
         ),
         ({"name": "a b"}, "name"),
     ],
@@ -386,7 +386,7 @@ def test_sweep_runs_each_recipe_in_its_own_directory(tmp_path, capsys):
     rows = (tmp_path / "a/cnc_sweep.csv").read_text(encoding="utf-8").splitlines()
     assert rows[0] == (
         "run,structure.dp,functionalize.steps.0.ds,atoms,residues,"
-        "degree_of_substitution,net_charge,warnings"
+        "degree_of_substitution,surface_ds,net_charge,warnings"
     )
     assert len(rows) == 5 and rows[4].startswith("dp-4_ds-0.2,4,0.2,")
     assert [float(row.split(",")[5]) for row in rows[1:]] == [
@@ -515,3 +515,34 @@ def test_command_line_imports_no_science():
                 names = [alias.name for alias in node.names]
             for name in names:
                 assert name.split(".")[0] not in ("numpy", "scipy"), f"{path.name}: {name}"
+
+
+def test_surface_degree_of_substitution_in_a_recipe(tmp_path, capsys):
+    """`surface_ds` counts over the surface residues and puts the groups on the
+    surface; the recipe file and the command line give the same structure."""
+    step = {"modification": "sulfate", "surface_ds": 0.25, "positions": ["O6"]}
+    data = {**SULFATED, "functionalize": {**SULFATED["functionalize"], "steps": [step]}}
+    result = preview(parse_recipe(data))
+    report, summary = result.report, result.summary()
+    assert report.steps[0].requested == {"surface_ds": 0.25}
+    assert report.steps[0].target_count == int(0.25 * report.surface_residues + 0.5)
+    assert summary["surface_ds"] == pytest.approx(0.25, abs=0.51 / report.surface_residues)
+    assert summary["surface_residues"] == report.surface_residues < report.residues
+    assert (
+        set(summary["element_wt_percent"]) == {"S"} and "sulfate" in summary["content_mmol_per_kg"]
+    )
+    assert "surface degree of substitution" in result.log
+
+    with pytest.raises(RecipeError, match="location: bulk"):
+        parse_recipe({**data, "functionalize": {"steps": [{**step, "location": "bulk"}]}})
+    with pytest.raises(RecipeError, match="exactly one of"):
+        parse_recipe({**data, "functionalize": {"steps": [{**step, "ds": 0.1}]}})
+
+    project = tmp_path / "project"
+    assert _cli("build", "crystal", "cellulose_Ibeta", "--face", 1, 1, 0, 3,
+                "--face", 1, -1, 0, 3, "--dp", 4, "--name", "cnc", "--seed", 7,
+                "-p", project) == 0  # fmt: skip
+    assert _cli("functionalize", "sulfate", "--surface-ds", 0.25, "--positions", "O6",
+                "--counterion", "sodium", "-p", project) == 0  # fmt: skip
+    assert "surface degree of substitution" in capsys.readouterr().out
+    assert load_recipe(project / "recipe.yaml") == parse_recipe(data)

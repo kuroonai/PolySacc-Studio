@@ -76,10 +76,17 @@ class ChainSpec(_Model):
 
 
 class StepSpec(_Model):
-    """One modification: how many sites (one of ds, fraction, count, sites) and where."""
+    """One modification: how many sites and where.
+
+    The amount is one of ``ds`` (substituents per residue of the whole
+    structure), ``surface_ds`` (substituents per surface residue; the step
+    then goes to the surface unless crystal faces are named), ``fraction``
+    (share of the sites in scope), ``count`` and ``sites``.
+    """
 
     modification: str
     ds: float | None = Field(default=None, ge=0.0)
+    surface_ds: float | None = Field(default=None, ge=0.0)
     fraction: float | None = Field(default=None, ge=0.0, le=1.0)
     count: int | None = Field(default=None, ge=0)
     sites: tuple[tuple[int, int, str], ...] | None = None
@@ -97,9 +104,11 @@ class StepSpec(_Model):
 
     @model_validator(mode="after")
     def _one_target(self) -> StepSpec:
-        given = [v is not None for v in (self.ds, self.fraction, self.count, self.sites)]
-        if sum(given) != 1:
-            raise ValueError("a step needs exactly one of: ds, fraction, count, sites")
+        amounts = (self.ds, self.surface_ds, self.fraction, self.count, self.sites)
+        if sum(v is not None for v in amounts) != 1:
+            raise ValueError("a step needs exactly one of: ds, surface_ds, fraction, count, sites")
+        if self.surface_ds is not None and self.location == "bulk":
+            raise ValueError("surface_ds cannot be combined with location: bulk")
         return self
 
 

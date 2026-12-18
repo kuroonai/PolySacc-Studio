@@ -126,7 +126,14 @@ def _table(recipe: Recipe, extra: tuple[Variation, ...], sweep: SweepResult) -> 
     variations = tuple(v for v in recipe.sweep if all(v.vary != e.vary for e in extra)) + extra
     text = io.StringIO()
     writer = csv.writer(text, lineterminator="\n")
-    measured = ["atoms", "residues", "degree_of_substitution", "net_charge", "warnings"]
+    measured = [
+        "atoms",
+        "residues",
+        "degree_of_substitution",
+        "surface_ds",
+        "net_charge",
+        "warnings",
+    ]
     writer.writerow(["run", *(v.vary[0] for v in variations), *measured])
     combinations = itertools.product(*(v.values for v in variations))
     for label, result, combination in zip(sweep.labels, sweep.results, combinations, strict=True):
@@ -138,7 +145,8 @@ def _table(recipe: Recipe, extra: tuple[Variation, ...], sweep: SweepResult) -> 
         elif report is not None:
             charge = report.net_charge
         ds: Any = "" if report is None else round(report.degree_of_substitution, 6)
-        counts = [system.n_atoms, system.n_residues, ds, charge, len(result.warnings)]
+        surface: Any = "" if report is None else round(report.surface_ds, 6)
+        counts = [system.n_atoms, system.n_residues, ds, surface, charge, len(result.warnings)]
         writer.writerow([label, *combination, *counts])
     return text.getvalue()
 

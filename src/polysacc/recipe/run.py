@@ -106,6 +106,14 @@ class Result:
             "degree_of_substitution": 0.0 if report is None else report.degree_of_substitution,
             "ds_by_position": {} if report is None else dict(report.ds_by_position),
             "ds_by_modification": {} if report is None else dict(report.ds_by_modification),
+            "surface_residues": 0 if report is None else report.surface_residues,
+            "surface_ds": 0.0 if report is None else report.surface_ds,
+            "surface_ds_by_modification": {}
+            if report is None
+            else dict(report.surface_ds_by_modification),
+            "surface_sites": {} if report is None else dict(report.surface_sites),
+            "content_mmol_per_kg": {} if report is None else dict(report.content_mmol_per_kg),
+            "element_wt_percent": {} if report is None else dict(report.element_wt_percent),
             "counterions": {} if report is None else dict(report.counterions),
             "formal_charge": self.formal_charge,
             "net_charge": None if topology is None else round(topology.net_charge, 4) + 0.0,
@@ -252,16 +260,25 @@ def _step(spec: StepSpec) -> Step:
         for key in ("min_exposure", "face_depth", "face_inset")
         if (value := getattr(spec, key)) is not None
     }
+    location = spec.location
+    if spec.surface_ds is not None and not spec.faces:
+        location = "surface"  # a surface degree of substitution is placed on the surface
     scope = Scope(
         positions=spec.positions,
-        location=spec.location,
+        location=location,
         faces=spec.faces,
         chains=spec.chains,
         residue_numbers=spec.residue_numbers,
         end=spec.end,
         **optional,
     )
-    target = Target(ds=spec.ds, fraction=spec.fraction, count=spec.count, sites=spec.sites)
+    target = Target(
+        ds=spec.ds,
+        fraction=spec.fraction,
+        count=spec.count,
+        sites=spec.sites,
+        surface_ds=spec.surface_ds,
+    )
     return Step(spec.modification, target, scope, spec.pattern, spec.block_length)
 
 

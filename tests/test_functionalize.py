@@ -704,3 +704,60 @@ def test_acetate_ester(chain, crystal, registry):
     assert big_report.degree_of_substitution == pytest.approx(0.3, abs=0.5 / crystal.n_residues)
     contact = closest_contact(big, cutoff=3.0)
     assert contact is not None and contact.distance >= 1.5
+
+
+def test_surface_residues_of_a_crystal(registry):
+    """In a crystal cut along (110) and (1-10) the surface residues are those
+    of the outer chains plus the two end residues of every inner chain."""
+    from polysacc.chem import surface_residues
+
+    section = Faces((Face((1, 1, 0), 6), Face((1, -1, 0), 6)))
+    system = build_crystal("cellulose_Ibeta", section, dp=12, registry=registry)
+    surface = surface_residues(system, registry)
+    assert system.n_chains == 36 and int(surface.sum()) == 20 * 12 + 16 * 2
+    per_chain = np.bincount(system.res_chain[surface], minlength=36)
+    assert sorted(set(per_chain.tolist())) == [2, 12]
+    # a molecule on its own is all surface; a crystal without faces has none
+    single = build_chain([RES] * 6, LINK, registry)
+    assert surface_residues(single, registry).all()
+    bulk = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 2, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    assert not surface_residues(bulk, registry).any()
+
+
+def test_surface_degree_of_substitution(crystal, registry):
+    """Eyley and Thielemans 2014: substituents per surface residue. About one
+    hydroxyl of each kind points out for every two surface residues, so one
+    position alone cannot go far beyond 0.5."""
+    from polysacc.chem import surface_residues
+    from polysacc.core.elements import atomic_weight
+
+    n_surface = int(surface_residues(crystal, registry).sum())
+    step = Step("sulfate", Target(surface_ds=0.2), O6_SURFACE)
+    system, report = functionalize(crystal, [step], seed=3, registry=registry)
+    wanted = round(0.2 * n_surface)
+    assert report.surface_residues == n_surface and report.steps[0].target_count == wanted
+    assert report.substituents == wanted and report.steps[0].shortfall == 0
+    assert report.surface_ds == pytest.approx(wanted / n_surface)
+    assert report.surface_ds_by_modification == {"sulfate": report.surface_ds}
+    assert report.surface_ds > report.degree_of_substitution
+    assert 0.35 < report.surface_sites["O6"] / n_surface < 0.6
+    assert report.surface_sites["O6"] == report.steps[0].candidates
+    # content per mass of the modified polymer
+    mass = sum(atomic_weight(str(e)) for e in system.elements)
+    assert report.content_mmol_per_kg["sulfate"] == pytest.approx(1.0e6 * wanted / mass)
+    sulfur = 100.0 * wanted * atomic_weight("S") / mass
+    assert report.element_wt_percent == {"S": pytest.approx(sulfur)}
+    assert "surface degree of substitution" in report.summary()
+
+    # more than the surface holds: reported, not hidden
+    step = Step("sulfate", Target(surface_ds=1.0), O6_SURFACE)
+    _, report = functionalize(crystal, [step], seed=3, registry=registry)
+    assert report.steps[0].shortfall > 0 and report.surface_ds < 0.6
+
+    with pytest.raises(ValueError, match="limit the scope to the surface"):
+        Step("sulfate", Target(surface_ds=0.2), Scope(positions=("O6",)))
+    with pytest.raises(ValueError, match="cannot be negative"):
+        Target(surface_ds=-0.1)

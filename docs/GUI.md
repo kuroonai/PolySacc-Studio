@@ -18,7 +18,7 @@ hand or by `polysacc build` can be opened in the window.
 | --- | --- |
 | Project | name of the files, random seed, output directory |
 | Structure | the crystal; its cross-section, either pairs of crystal faces with the number of chain layers between them ("Add faces" offers the faces described in the literature for the chosen crystal, each with its character; `polysacc list "crystal faces"` prints them with their sources) or a block of unit cells; its length in residues or unit cells; infinite chains; or one molecule from a sequence |
-| Modifications | the steps, applied from top to bottom, each edited in a dialog: modification, amount (degree of substitution, fraction, number, or exact sites), positions, surface or interior, crystal faces, chains, residues, chain end, pattern; counterions; the smallest allowed distance to a new group |
+| Modifications | the steps, applied from top to bottom, each edited in a dialog: modification, amount (degree of substitution, surface degree of substitution, fraction, number, or exact sites; see "Amounts on a surface" in `CLI.md`), positions, surface or interior, crystal faces, chains, residues, chain end, pattern; counterions; the smallest allowed distance to a new group |
 | Solvent, force field and engines | water around the structure; the force field, its files and water model; the engines to write for; the cut-off; structure file formats |
 
 Engines that do not fit the chosen force field cannot be ticked. The positions
@@ -44,6 +44,7 @@ form describes before anything is written:
 | Size | atoms, residues and chains (counterions and water count as chains of their own) |
 | Box | box lengths and angles, or none |
 | Degree of substitution | the achieved value, the number of groups, and the value per position |
+| On the surface | the surface degree of substitution and the number of surface residues; the content of each group in mmol/kg and the mass per cent of the elements the groups brought in |
 | Charge | the formal charge; with a force field also the sum of the partial charges; the counterions placed |
 | Force field | not assigned, complete, or incomplete with the number of problems and of terms without parameters (in red) |
 | Warnings | a net charge left on the system, fewer groups placed than requested, force-field files that were not found, a water model that is not the standard one |

@@ -11,6 +11,7 @@ from polysacc.chem.engine import (
     formal_charge,
     functionalize,
     polymer_residues,
+    surface_residues,
 )
 from polysacc.chem.exposure import exposure
 
@@ -26,4 +27,5 @@ __all__ = [
     "formal_charge",
     "functionalize",
     "polymer_residues",
+    "surface_residues",
 ]

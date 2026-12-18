@@ -18,6 +18,7 @@ from numpy.typing import NDArray
 
 from polysacc.chem.exposure import exposure, sphere_points
 from polysacc.core.cell import cell_matrix, reciprocal
+from polysacc.core.elements import atomic_weight
 from polysacc.core.geometry import place_atoms, unit
 from polysacc.core.neighbors import Cloud, Grid
 from polysacc.core.system import System
@@ -90,6 +91,11 @@ class Target:
     ds
         Degree of substitution added by this step: substituents per residue,
         counted over every residue of the structure that has modifiable sites.
+    surface_ds
+        Surface degree of substitution added by this step: substituents per
+        surface residue (see :func:`surface_residues`), the definition of
+        Eyley and Thielemans, Nanoscale 2014, 6, 7764
+        (doi:10.1039/C4NR01756K). The scope must be limited to the surface.
     fraction
         Share of the sites that are in scope.
     count
@@ -102,13 +108,20 @@ class Target:
     fraction: float | None = None
     count: int | None = None
     sites: tuple[SiteKey, ...] | None = None
+    surface_ds: float | None = None
 
     def __post_init__(self) -> None:
-        given = [v is not None for v in (self.ds, self.fraction, self.count, self.sites)]
+        given = [
+            v is not None for v in (self.ds, self.surface_ds, self.fraction, self.count, self.sites)
+        ]
         if sum(given) != 1:
-            raise ValueError("a target needs exactly one of: ds, fraction, count, sites")
+            raise ValueError(
+                "a target needs exactly one of: ds, surface_ds, fraction, count, sites"
+            )
         if self.ds is not None and self.ds < 0:
             raise ValueError("ds cannot be negative")
+        if self.surface_ds is not None and self.surface_ds < 0:
+            raise ValueError("surface_ds cannot be negative")
         if self.fraction is not None and not 0.0 <= self.fraction <= 1.0:
             raise ValueError("fraction must lie between 0 and 1")
         if self.count is not None and self.count < 0:
@@ -139,6 +152,15 @@ class Step:
             raise ValueError(f"unknown pattern {self.pattern!r}")
         if self.block_length < 1:
             raise ValueError("block_length must be at least 1")
+        if (
+            self.target.surface_ds is not None
+            and self.scope.location != "surface"
+            and not self.scope.faces
+        ):
+            raise ValueError(
+                "surface_ds counts over the surface residues: "
+                "limit the scope to the surface (location surface) or to crystal faces"
+            )
 
 
 @dataclass(frozen=True)
@@ -184,6 +206,16 @@ class Report:
     charge_before_counterions: int
     counterions: dict[str, int]
     net_charge: int
+    # Surface residues of the structure before the run, the substituents that
+    # sit on them per surface residue, and the free exposed sites it had.
+    surface_residues: int = 0
+    surface_ds: float = 0.0
+    surface_ds_by_modification: dict[str, float] = field(default_factory=dict)
+    surface_sites: dict[str, int] = field(default_factory=dict)
+    # Per kilogram of the modified polymer, without counterions or solvent.
+    content_mmol_per_kg: dict[str, float] = field(default_factory=dict)
+    # Mass per cent, in the modified polymer, of the elements the groups brought in.
+    element_wt_percent: dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -211,6 +243,21 @@ class Report:
         ):
             if table:
                 lines.append(f"  {label}: " + ", ".join(f"{k} {v:.4f}" for k, v in table.items()))
+        lines.append(
+            f"surface residues {self.surface_residues}, surface degree of substitution "
+            f"{self.surface_ds:.4f} (substituents on surface residues per surface residue)"
+        )
+        extra: tuple[tuple[str, dict[str, Any], str], ...] = (
+            ("surface DS by modification", self.surface_ds_by_modification, ""),
+            ("free exposed sites before the run", self.surface_sites, ""),
+            ("group content", self.content_mmol_per_kg, " mmol/kg"),
+            ("elements added", self.element_wt_percent, " wt%"),
+        )
+        for label, values, unit_ in extra:
+            if values:
+                lines.append(
+                    f"  {label}: " + ", ".join(f"{k} {v:.4g}{unit_}" for k, v in values.items())
+                )
         lines.append(
             f"charge before counterions {self.charge_before_counterions:+d}, "
             f"counterions {self.counterions or 'none'}, net charge {self.net_charge:+d}"
@@ -250,6 +297,50 @@ def polymer_residues(system: System, registry: Registry) -> NDArray[np.bool_]:
         str(key): bool(registry.residue(str(key)).sites) for key in np.unique(system.res_defs)
     }
     return np.array([has_sites[str(d)] for d in system.res_defs], dtype=bool)
+
+
+SURFACE_EXPOSURE = 0.01  # share of the probe sphere, as Scope.min_exposure
+
+
+def _surface(
+    system: System, registry: Registry, min_exposure: float = SURFACE_EXPOSURE
+) -> tuple[NDArray[np.bool_], dict[str, int]]:
+    """Surface residues, and the number of free exposed sites per position."""
+    polymer = polymer_residues(system, registry)
+    heavy = np.nonzero((system.elements != "H") & polymer[system.resindex])[0]
+    fraction, _ = exposure(system, heavy)
+    exposed = np.zeros(system.n_atoms, dtype=bool)
+    exposed[heavy] = fraction >= min_exposure
+    surface = np.zeros(system.n_residues, dtype=bool)
+    surface[system.resindex[exposed]] = True
+    sites: dict[str, int] = {}
+    order = np.argsort(system.resindex, kind="stable")
+    bounds = np.searchsorted(system.resindex[order], np.arange(system.n_residues + 1))
+    for res in np.nonzero(surface)[0].tolist():
+        atoms = order[bounds[res] : bounds[res + 1]]
+        index = {str(system.names[a]): int(a) for a in atoms}
+        taken = system.res_mods[res]
+        for label, site in registry.residue(str(system.res_defs[res])).sites.items():
+            oxygen = index.get(site.oxygen)
+            if label in taken or oxygen is None or site.hydrogen not in index:
+                continue
+            if exposed[oxygen]:
+                sites[label] = sites.get(label, 0) + 1
+    return surface, dict(sorted(sites.items()))
+
+
+def surface_residues(
+    system: System, registry: Registry, min_exposure: float = SURFACE_EXPOSURE
+) -> NDArray[np.bool_]:
+    """Residues with modifiable sites that lie on the surface.
+
+    A residue is on the surface when at least one of its non-hydrogen atoms is
+    accessible to a water-sized probe (:mod:`polysacc.chem.exposure`). In a
+    crystal these are the residues of the outer chains, both those whose
+    hydroxyl groups point outwards and those in between, and the end residues
+    of the inner chains.
+    """
+    return _surface(system, registry, min_exposure)[0]
 
 
 def _find_candidates(system: System, mod: ModificationDef, registry: Registry) -> _Candidates:
@@ -376,9 +467,11 @@ def _apply_scope(
     return found
 
 
-def _target_count(target: Target, n_candidates: int, n_polymer: int) -> int:
+def _target_count(target: Target, n_candidates: int, n_polymer: int, n_surface: int) -> int:
     if target.ds is not None:
         return int(np.floor(target.ds * n_polymer + 0.5))
+    if target.surface_ds is not None:
+        return int(np.floor(target.surface_ds * n_surface + 0.5))
     if target.fraction is not None:
         return int(np.floor(target.fraction * n_candidates + 0.5))
     if target.count is not None:
@@ -478,11 +571,12 @@ def _run_step(
     rng: np.random.Generator,
     min_distance: float,
     groups: list[tuple[int, Array, Array]],
+    n_surface: int,
 ) -> tuple[System, StepReport]:
     mod = registry.modification(step.modification)
     found = _apply_scope(system, _find_candidates(system, mod, registry), step.scope, registry)
     n_polymer = int(polymer_residues(system, registry).sum())
-    wanted = _target_count(step.target, len(found), n_polymer)
+    wanted = _target_count(step.target, len(found), n_polymer, n_surface)
 
     lattice = system.box.matrix if system.box is not None else None
     periodic = system.box.periodic if system.box is not None else (False, False, False)
@@ -650,8 +744,13 @@ def functionalize(
     rng = np.random.Generator(np.random.PCG64(seed))
     groups: list[tuple[int, Array, Array]] = []
     reports: list[StepReport] = []
+    surface, surface_sites = _surface(system, registry)
+    n_surface = int(surface.sum())
+    elements_before = set(np.unique(system.elements).tolist())
     for step in steps:
-        system, step_report = _run_step(system, step, registry, rng, min_distance, groups)
+        system, step_report = _run_step(
+            system, step, registry, rng, min_distance, groups, n_surface
+        )
         reports.append(step_report)
 
     n_polymer = int(polymer_residues(system, registry).sum())
@@ -662,6 +761,19 @@ def functionalize(
             by_position[label] = by_position.get(label, 0) + 1
             by_mod[mod_id] = by_mod.get(mod_id, 0) + 1
     substituents = sum(by_mod.values())
+    on_surface: dict[str, int] = {}
+    for res in np.nonzero(surface)[0].tolist():
+        for mod_id in system.res_mods[res].values():
+            on_surface[mod_id] = on_surface.get(mod_id, 0) + 1
+    per_surface = 1.0 / n_surface if n_surface else 0.0
+    in_polymer = polymer_residues(system, registry)[system.resindex]
+    weights = np.array([atomic_weight(str(e)) for e in system.elements])
+    mass = float(weights[in_polymer].sum())  # g/mol
+    brought = sorted(set(np.unique(system.elements[in_polymer]).tolist()) - elements_before)
+    wt_percent = {
+        str(e): 100.0 * float(weights[in_polymer & (system.elements == e)].sum()) / mass
+        for e in brought
+    }
     before = formal_charge(system, registry)
     placed_ions = 0
     if counterions is not None:
@@ -679,6 +791,14 @@ def functionalize(
         charge_before_counterions=before,
         counterions={counterions.ion: placed_ions} if counterions and placed_ions else {},
         net_charge=formal_charge(system, registry),
+        surface_residues=n_surface,
+        surface_ds=sum(on_surface.values()) * per_surface,
+        surface_ds_by_modification={k: v * per_surface for k, v in sorted(on_surface.items())},
+        surface_sites=surface_sites,
+        content_mmol_per_kg={k: 1.0e6 * v / mass for k, v in sorted(by_mod.items())}
+        if mass
+        else {},
+        element_wt_percent=wt_percent,
     )
     history = list(system.provenance.get("functionalization", []))
     history.append({"seed": seed, "steps": [asdict(s) for s in steps]})

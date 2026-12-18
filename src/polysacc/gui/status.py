@@ -20,6 +20,7 @@ ROWS = (
     ("size", "Size"),
     ("box", "Box"),
     ("ds", "Degree of substitution"),
+    ("surface", "On the surface"),
     ("charge", "Charge"),
     ("topology", "Force field"),
 )
@@ -47,8 +48,16 @@ def describe(summary: dict[str, Any]) -> dict[str, str]:
             + (f"; {by_position}" if by_position else "")
             + ")"
         )
+        content = [f"{k} {v:.0f} mmol/kg" for k, v in summary["content_mmol_per_kg"].items()]
+        content += [f"{k} {v:.2f} wt%" for k, v in summary["element_wt_percent"].items()]
+        text["surface"] = (
+            f"degree of substitution {summary['surface_ds']:.4f} "
+            f"over {summary['surface_residues']:,} surface residues"
+            + ("; " + ", ".join(content) if content else "")
+        )
     else:
         text["ds"] = "0 (no groups added)"
+        text["surface"] = "no groups added"
     ions = ", ".join(f"{count} {ion}" for ion, count in summary["counterions"].items())
     text["charge"] = f"formal {summary['formal_charge']:+d}"
     if summary["net_charge"] is not None:
