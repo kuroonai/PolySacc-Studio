@@ -25,8 +25,7 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 - export to GROMACS, CHARMM/NAMD, AMBER and LAMMPS files (in progress: the
   files are checked by energy against an independent reader; GROMACS, LAMMPS,
-  AMBER and CHARMM have minimized the reference systems, NAMD has not run
-  them yet; see `docs/EXPORT.md`)
+  AMBER, CHARMM and NAMD have minimized the reference systems; see `docs/EXPORT.md`)
 - solvation with water (CHARMM36: TIP3P by default; SPC, SPC/E and TIP3P-PME
   with a warning. GLYCAM06: TIP3P, with the water and ion files of AmberTools)
 

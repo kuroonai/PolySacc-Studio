@@ -146,6 +146,17 @@ def format_rtf(topology: Topology) -> str:
     return "\n".join(lines)
 
 
+def format_namd_coordinates(system: System) -> bytes:
+    """Coordinates as a NAMD binary file: the atom count as a 4-byte integer,
+    then x, y, z of every atom as 8-byte reals, little-endian.
+
+    A PDB file holds three decimals, which moved the bond energy NAMD 3.0.3
+    printed by up to 1.3 kcal/mol; NAMD takes these in place of the PDB ones.
+    """
+    count = np.array([system.n_atoms], dtype="<i4").tobytes()
+    return count + np.ascontiguousarray(system.xyz, dtype="<f8").tobytes()
+
+
 def format_crd(system: System, topology: Topology) -> str:
     """Coordinates as an extended CHARMM coordinate card."""
     _require_charmm(topology)
@@ -337,6 +348,7 @@ def format_namd_input(system: System, topology: Topology, name: str) -> str:
     lines += [
         f"structure          {name}.psf",
         f"coordinates        {name}.pdb",
+        f"binCoordinates     {name}.coor",
         "paraTypeCharmm     on",
         f"parameters         {name}.prm",
         "exclude            scaled1-4",
@@ -396,7 +408,9 @@ def write_charmm(
     """Write ``name.psf``, ``name.crd``, ``name.pdb``, ``name.rtf``, ``name.prm`` and the
     starter inputs ``charmm_min.inp`` and ``namd_min.conf``.
 
-    The PDB file carries the same coordinates as the CRD file, for NAMD.
+    The PDB file carries the same coordinates as the CRD file, for NAMD, which
+    takes the atom names from it and the full-precision coordinates from
+    ``name.coor``.
     """
     check(system, topology, allow_incomplete)
     system = with_reduced_box(system)
@@ -407,6 +421,7 @@ def write_charmm(
         "psf": directory / f"{name}.psf",
         "crd": directory / f"{name}.crd",
         "pdb": directory / f"{name}.pdb",
+        "coor": directory / f"{name}.coor",
         "rtf": directory / f"{name}.rtf",
         "prm": directory / f"{name}.prm",
         "charmm": directory / "charmm_min.inp",
@@ -415,6 +430,7 @@ def write_charmm(
     write_text(files["psf"], format_psf(system, topology))
     write_text(files["crd"], format_crd(system, topology))
     write_text(files["pdb"], _format_pdb(system, topology))
+    files["coor"].write_bytes(format_namd_coordinates(system))
     write_text(files["rtf"], format_rtf(topology))
     write_text(files["prm"], format_prm(topology, find_waters(system, topology)))
     write_text(files["charmm"], format_charmm_input(system, topology, name))

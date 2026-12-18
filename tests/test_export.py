@@ -302,6 +302,11 @@ def test_charmm_files(charmm_case, tmp_path):
         assert lines[at + 1] == "" and lines[at + 2] == "" and "!" in lines[at + 3]
     assert "1-4scaling         1.0" in files["namd"].read_text()
     assert files["pdb"].read_text().count("ATOM") == system.n_atoms
+    # NAMD takes full-precision coordinates from its binary file
+    assert "binCoordinates     system.coor" in files["namd"].read_text()
+    raw = files["coor"].read_bytes()
+    assert int.from_bytes(raw[:4], "little") == system.n_atoms
+    assert np.array_equal(np.frombuffer(raw[4:], dtype="<f8").reshape(-1, 3), system.xyz)
 
 
 def test_charmm_input_warns_about_bonds_across_the_box(tmp_path, registry):

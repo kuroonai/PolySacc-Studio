@@ -3,8 +3,8 @@
 After a structure has a complete topology (see `docs/FORCEFIELDS.md`), an
 exporter writes the files an MD engine reads. Phase 5 is in progress: the
 writers below exist and are checked as described under "How the files are
-checked". GROMACS, LAMMPS, AMBER (sander) and CHARMM have run the reference
-systems (see "Runs in the engines"); NAMD has not yet.
+checked". GROMACS, LAMMPS, AMBER (sander), CHARMM and NAMD have run the
+reference systems (see "Runs in the engines").
 
 ```python
 from polysacc.export import write_amber, write_charmm, write_gromacs, write_lammps
@@ -16,7 +16,7 @@ files = write_gromacs(typed, topology, "out/gromacs")   # returns {kind: path}
 | Engine | Function | Files | Force fields |
 |---|---|---|---|
 | GROMACS | `write_gromacs` | `system.top`, `system.gro`, `em.mdp`, `nvt.mdp` (and `npt.mdp` with a box) | CHARMM36, GLYCAM06 |
-| CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.rtf`, `system.prm`, `charmm_min.inp`, `namd_min.conf` | CHARMM36 |
+| CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.coor`, `system.rtf`, `system.prm`, `charmm_min.inp`, `namd_min.conf` | CHARMM36 |
 | AMBER | `write_amber` | `system.prmtop`, `system.inpcrd`, `min.in` (and `nvt.in`, `npt.in` with a box) | GLYCAM06 |
 | LAMMPS | `write_lammps` | `system.data`, `system.settings`, `in.min` | CHARMM36, GLYCAM06 |
 
@@ -306,6 +306,42 @@ The first runs failed, and the exporter was changed for each cause:
 - With chains bonded across the box, CHARMM ran with a bond energy of 19
   million kcal/mol. The input now stops instead.
 
+### NAMD
+
+NAMD 3.0.3 (Linux multicore CUDA build, in WSL) ran `namd_min.conf` for the
+same three CHARMM36 systems on 2026-12-17, 1000 steps each, without errors.
+This includes the crystal with chains bonded across the box, which CHARMM
+cannot run from these files.
+
+Energies before the minimization, against `single_point_energy` (kcal/mol;
+NAMD prints the angle and Urey-Bradley energies as one number):
+
+| System | Term | NAMD | Reference |
+|---|---|---|---|
+| Crystal, chains across the box (4032 atoms) | bond | 8044.0945 | 8044.0989 |
+| | angle | 1510.7982 | 1510.7985 |
+| | dihedral | 6489.5018 | 6489.5011 |
+| Functionalized crystal (738) | bond | 1347.7687 | 1347.7702 |
+| | angle | 382.4737 | 382.4738 |
+| | dihedral | 1133.5166 | 1133.5165 |
+| Chain with sodium in water (4753) | bond | 165.9035 | 165.9036 |
+| | angle | 51.0409 | 51.0409 |
+| | dihedral | 142.1865 | 142.1865 |
+
+- The largest difference is 0.0044 kcal/mol on 8044 (5 parts in 10 million).
+- For the functionalized crystal NAMD and CHARMM use the same cut-off and
+  force switching in the starter files, and their van der Waals energies
+  agree: 1933.3932 and 1933.3871. Their electrostatic energies are not
+  comparable (different shifting at the cut-off).
+- The first NAMD run read the coordinates from the PDB file, whose three
+  decimals moved the bond energy by up to 1.3 kcal/mol. `system.coor` (NAMD's
+  binary coordinate file, full precision) is now written and named in
+  `namd_min.conf`; the PDB file still supplies the atom names.
+- NAMD 3 warns that `1-4scaling` is deprecated in favour of
+  `oneFourScaling`. The old name is kept because NAMD 2 reads only that one.
+- With water it reports "Ignored ... bonds with zero force constants" and
+  that it takes the H-H distance from the angle: both are the rigid water.
+
 **GROMACS**
 
 ```bash
@@ -347,6 +383,6 @@ python -m pytest tests/test_export.py
 If a run fails or an energy disagrees, please report the engine version, the
 command and the message.
 
-Not yet done: a minimization in NAMD (see the commands above), CHARMM image
+Not yet done: CHARMM image
 patches for chains bonded across the box, and the engine runs as part of the
 test suite.
