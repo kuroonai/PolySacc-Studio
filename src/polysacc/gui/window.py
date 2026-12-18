@@ -8,25 +8,40 @@ recipe (``recipe_data``), and Check, Export, Open and Save call
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QFontDatabase
+from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QCloseEvent,
+    QDesktopServices,
+    QFontDatabase,
+    QKeySequence,
+)
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QApplication,
+    QComboBox,
+    QDialog,
     QFileDialog,
     QFormLayout,
     QGroupBox,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSpinBox,
     QSplitter,
+    QStyle,
     QTabWidget,
+    QToolBar,
     QVBoxLayout,
     QWidget,
 )
@@ -42,17 +57,43 @@ from polysacc.gui.panels import (
 from polysacc.gui.status import StatusPanel
 from polysacc.recipe import (
     Recipe,
+    Settings,
+    catalog,
+    format_installation,
+    installation,
     load_recipe,
+    load_settings,
     options,
     parse_recipe,
     preview,
     run,
     save_recipe,
+    save_settings,
 )
 
 RECIPE_FILTER = "Recipe files (*.yaml *.yml);;All files (*)"
 ERRORS = (ValueError, OSError, NotImplementedError)
 PREVIEW_DELAY = 500  # milliseconds without a change before the live display is rebuilt
+
+
+DOCUMENTS = {"User guide of the window": "GUI.md", "Command-line reference": "CLI.md"}
+
+
+class WheelGuard(QObject):
+    """Keeps the mouse wheel for scrolling the form. A box with choices or a
+    number changes with the wheel only after it was clicked; otherwise the
+    wheel event goes on to the page behind it."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if not isinstance(watched, QComboBox | QAbstractSpinBox):
+            return False
+        if event.type() == QEvent.Type.Show:
+            # the default lets a turn of the wheel give the box the focus
+            watched.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        elif event.type() == QEvent.Type.Wheel and not watched.hasFocus():
+            event.ignore()
+            return True
+        return False
 
 
 class Task(QThread):
@@ -111,18 +152,33 @@ class MainWindow(QMainWindow):
         self.export_button = QPushButton("Build and export")
         self.export_button.setDefault(True)
 
-        panels = QWidget()
-        column = QVBoxLayout(panels)
-        for panel in (general, self.structure, self.modifications, self.export):
+        # one page for each stage of the work, so that no page is long
+        self.pages = QTabWidget()
+        self.pages.setDocumentMode(True)
+        for title, panel in (
+            ("1  Project", general),
+            ("2  Structure", self.structure),
+            ("3  Modifications", self.modifications),
+            ("4  Force field and files", self.export),
+        ):
+            page = QWidget()
+            column = QVBoxLayout(page)
             column.addWidget(panel)
-        column.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(panels)
+            column.addStretch(1)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+            scroll.verticalScrollBar().setSingleStep(24)
+            scroll.setWidget(page)
+            self.pages.addTab(scroll, title)
+        self._guard = WheelGuard(self)
+        application = QApplication.instance()
+        if application is not None:
+            application.installEventFilter(self._guard)
         left = QWidget()
         left_column = QVBoxLayout(left)
         left_column.setContentsMargins(0, 0, 0, 0)
-        left_column.addWidget(scroll, 1)
+        left_column.addWidget(self.pages, 1)
         left_column.addWidget(_row(self.check_button, self.export_button))
 
         self.log = QPlainTextEdit()
@@ -162,18 +218,15 @@ class MainWindow(QMainWindow):
         self.resize(1400, 900)
         splitter.setSizes([700, 700])
 
-        menu = self.menuBar().addMenu("&File")
-        for text, shortcut, slot in (
-            ("&New", "Ctrl+N", self.new_recipe),
-            ("&Open recipe...", "Ctrl+O", self._open),
-            ("&Save recipe", "Ctrl+S", self._save),
-            ("Save recipe &as...", "Ctrl+Shift+S", self._save_as),
-            ("&Quit", "Ctrl+Q", self.close),
-        ):
-            action = QAction(text, self)
-            action.setShortcut(shortcut)
-            action.triggered.connect(slot)
-            menu.addAction(action)
+        try:
+            self.settings = load_settings()
+            problem = None
+        except ERRORS as error:
+            self.settings, problem = Settings(), str(error)
+        self.actions_by_name: dict[str, QAction] = {}
+        self._menus()
+        self._apply_settings()
+        self.export.forcefield.currentIndexChanged.connect(self._locate_hint)
 
         self.check_button.clicked.connect(lambda: self.start(dry_run=True))
         self.export_button.clicked.connect(lambda: self.start(dry_run=False))
@@ -189,8 +242,240 @@ class MainWindow(QMainWindow):
             signal.connect(self._touched)
         self._structure_changed()
         self._set_modified(False)
-        self.statusBar().showMessage("Ready")
+        self.statusBar().showMessage(problem or "Ready")
         self._timer.start()
+
+    # ------------------------------------------------------ menus and toolbar
+    def _action(
+        self, menu: QMenu, name: str, text: str, slot: Callable[[], Any], shortcut: str = "",
+        tip: str = "",
+    ) -> QAction:  # fmt: skip
+        action = QAction(text, self)
+        if shortcut:
+            action.setShortcut(QKeySequence(shortcut))
+        if tip:
+            action.setStatusTip(tip)
+            action.setToolTip(tip)
+        action.triggered.connect(lambda _checked=False: slot())
+        menu.addAction(action)
+        self.actions_by_name[name] = action
+        return action
+
+    def _menus(self) -> None:
+        bar = self.menuBar()
+        file = bar.addMenu("&File")
+        new = self._action(file, "new", "&New", self.new_recipe, "Ctrl+N", "Start a new recipe")
+        open_ = self._action(file, "open", "&Open recipe...", self._open, "Ctrl+O",
+                             "Open a recipe file")  # fmt: skip
+        self.recent_menu = file.addMenu("Open &recent")
+        save = self._action(file, "save", "&Save recipe", self._save, "Ctrl+S",
+                            "Save the recipe")  # fmt: skip
+        self._action(file, "save_as", "Save recipe &as...", self._save_as, "Ctrl+Shift+S")
+        file.addSeparator()
+        self._action(file, "folder", "Open the output &folder", self.open_output_folder, "",
+                     "Show the files of the last export")  # fmt: skip
+        file.addSeparator()
+        self._action(file, "quit", "&Quit", self.close, "Ctrl+Q")
+
+        edit = bar.addMenu("&Edit")
+        self._action(edit, "add_step", "&Add a modification step...", self._add_step, "Ctrl+M")
+        edit.addSeparator()
+        settings = self._action(
+            edit, "settings", "&Settings...", self.open_settings, "Ctrl+,",
+            "Where the force-field files and the simulation programs are",
+        )  # fmt: skip
+
+        view = bar.addMenu("&View")
+        for index in range(self.pages.count()):
+            title = self.pages.tabText(index)
+            self._action(view, f"page{index}", title.replace("  ", " ", 1),
+                         partial(self.pages.setCurrentIndex, index),
+                         f"Ctrl+{index + 1}")  # fmt: skip
+        view.addSeparator()
+        self._action(view, "show_view", "&3D view", lambda: self.tabs.setCurrentIndex(0), "F3")
+        self._action(view, "show_log", "&Log", lambda: self.tabs.setCurrentWidget(self.log), "F4")
+        if self.view is not None:
+            view.addSeparator()
+            for label, box in (
+                ("&Style", self.view.style_box),
+                ("&Colour by", self.view.colour_box),
+            ):
+                menu = view.addMenu(label)
+                group = QActionGroup(self)
+                for index in range(box.count()):
+                    action = QAction(box.itemText(index), self, checkable=True)
+                    action.setChecked(index == box.currentIndex())
+                    action.triggered.connect(
+                        lambda _checked=False, box=box, index=index: box.setCurrentIndex(index)
+                    )
+                    group.addAction(action)
+                    menu.addAction(action)
+                box.currentIndexChanged.connect(
+                    lambda index, group=group: group.actions()[index].setChecked(True)
+                )
+            for label, box_ in (
+                ("Show &hydrogens", self.view.hydrogens),
+                ("Show sol&vent", self.view.solvent),
+                ("Show the &box", self.view.box),
+            ):
+                action = QAction(label, self, checkable=True)
+                action.setChecked(box_.isChecked())
+                action.toggled.connect(box_.setChecked)
+                box_.toggled.connect(action.setChecked)
+                view.addAction(action)
+            view.addSeparator()
+            self._action(view, "reset", "&Reset the view", self.view.reset_button.click, "Ctrl+R")
+            self._action(view, "image", "Save an &image...", self.view.image_button.click)
+
+        build = bar.addMenu("&Build")
+        update = self._action(build, "update", "&Update the preview", self.update_status, "F5",
+                              "Build the structure in memory and show it")  # fmt: skip
+        live = QAction("Update &while editing", self, checkable=True)
+        live.setChecked(self.status.live.isChecked())
+        live.toggled.connect(self.status.live.setChecked)
+        self.status.live.toggled.connect(live.setChecked)
+        build.addAction(live)
+        build.addSeparator()
+        check = self._action(build, "check", "&Check the recipe",
+                             lambda: self.start(dry_run=True), "Ctrl+T",
+                             "Check the recipe and list the files; write nothing")  # fmt: skip
+        export = self._action(build, "export", "&Build and export",
+                              lambda: self.start(dry_run=False), "Ctrl+B",
+                              "Build the structure and write the files")  # fmt: skip
+
+        tools = bar.addMenu("&Tools")
+        tools.addAction(settings)
+        self._action(tools, "installation", "&Installation report", self.show_installation, "",
+                     "Packages, force-field files and programs on this computer")  # fmt: skip
+        self._action(tools, "catalog", "What can be &named in a recipe", self.show_catalog, "",
+                     "Crystals, modifications, force fields, water models and engines")  # fmt: skip
+
+        help_ = bar.addMenu("&Help")
+        for title, name in DOCUMENTS.items():
+            self._action(help_, name, title, partial(self.open_document, name),
+                         "F1" if name == "GUI.md" else "")  # fmt: skip
+        help_.addSeparator()
+        self._action(help_, "about", "&About PolySacc Studio", self._about)
+
+        style = self.style()
+        for action, icon in (
+            (new, QStyle.StandardPixmap.SP_FileIcon),
+            (open_, QStyle.StandardPixmap.SP_DialogOpenButton),
+            (save, QStyle.StandardPixmap.SP_DialogSaveButton),
+            (update, QStyle.StandardPixmap.SP_BrowserReload),
+            (check, QStyle.StandardPixmap.SP_DialogApplyButton),
+            (export, QStyle.StandardPixmap.SP_MediaPlay),
+            (settings, QStyle.StandardPixmap.SP_FileDialogDetailedView),
+        ):
+            action.setIcon(style.standardIcon(icon))
+        bar_ = QToolBar("Main")
+        bar_.setObjectName("main")
+        bar_.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        bar_.setMovable(False)
+        for group_ in ((new, open_, save), (update, check, export), (settings,)):
+            for action in group_:
+                bar_.addAction(action)
+            bar_.addSeparator()
+        self.addToolBar(bar_)
+        self.toolbar = bar_
+
+    def _recent(self) -> None:
+        self.recent_menu.clear()
+        for text in self.settings.recent:
+            action = self.recent_menu.addAction(text)
+            action.triggered.connect(lambda _checked=False, text=text: self.open_recipe(Path(text)))
+        self.recent_menu.setEnabled(bool(self.settings.recent))
+
+    def _remember(self, path: Path) -> None:
+        self.settings.remember(path)
+        try:
+            save_settings(self.settings)
+        except OSError:
+            pass  # the list of recent files is a convenience
+        self._recent()
+
+    def _apply_settings(self) -> None:
+        self.export.set_places(installation(self.settings)["forcefields"])
+        self._recent()
+
+    def _locate_hint(self) -> None:
+        if not self.export.located():
+            self.statusBar().showMessage(
+                "The files of this force field have not been located: see Tools > Settings"
+            )
+
+    def open_settings(self, dialog: Any = None) -> bool:
+        """Edit the settings of this computer; returns whether they were changed."""
+        from polysacc.gui.settings import SettingsDialog
+
+        dialog = dialog or SettingsDialog(self._options, self.settings, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        self.settings = dialog.settings()
+        try:
+            path = save_settings(self.settings)
+        except OSError as error:
+            self._failed(f"the settings could not be saved: {error}")
+            return False
+        self._apply_settings()
+        self.statusBar().showMessage(f"Settings saved in {path}")
+        self._touched_settings()
+        return True
+
+    def _touched_settings(self) -> None:
+        """Where the files are may change what can be built: build again."""
+        self.status.show_pending()
+        if self.status.live.isChecked():
+            self._timer.start()
+
+    def _add_step(self) -> None:
+        self.pages.setCurrentIndex(2)
+        self.modifications.add_button.click()
+
+    def show_installation(self) -> None:
+        self.log.setPlainText(format_installation(installation(self.settings)))
+        self.tabs.setCurrentWidget(self.log)
+
+    def show_catalog(self) -> None:
+        lines: list[str] = []
+        for kind, entries in catalog(tuple(self._kept.get("definitions", ()))).items():
+            lines.append(f"{kind}:")
+            lines += [f"  {entry}" for entry in entries]
+        self.log.setPlainText("\n".join(lines))
+        self.tabs.setCurrentWidget(self.log)
+
+    def open_output_folder(self) -> None:
+        directory = getattr(self.result, "directory", None)
+        chosen = self.output.text()
+        if directory is None and chosen is not None:
+            directory = self._base() / chosen
+        if directory is None or not Path(directory).is_dir():
+            self.statusBar().showMessage("Nothing has been written yet")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory)))
+
+    def document(self, name: str) -> Path | None:
+        """A document of the source tree, when the program runs from one."""
+        path = Path(__file__).resolve().parents[3] / "docs" / name
+        return path if path.is_file() else None
+
+    def open_document(self, name: str) -> None:
+        path = self.document(name)
+        if path is None:
+            self.statusBar().showMessage(f"{name} is in the docs directory of the source")
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def _about(self) -> None:
+        QMessageBox.about(
+            self,
+            "About PolySacc Studio",
+            f"PolySacc Studio {__version__}\n\n"
+            "Builds polysaccharide structures, functionalizes them and writes the "
+            "structure and parameter files of simulation programs.\n\n"
+            "The window edits a recipe; 'polysacc run' gives the same files from it. "
+            "The log of every run cites the structures and force fields used.",
+        )
 
     # ------------------------------------------------------------- the recipe
     def recipe_data(self) -> dict[str, Any]:
@@ -310,6 +595,7 @@ class MainWindow(QMainWindow):
             return False
         self.path = Path(path)
         self.set_recipe(recipe)
+        self._remember(self.path)
         self.statusBar().showMessage(f"Opened {path}")
         return True
 
@@ -321,6 +607,7 @@ class MainWindow(QMainWindow):
             return False
         self.path = Path(path)
         self._set_modified(False)
+        self._remember(self.path)
         self.statusBar().showMessage(f"Saved {path}")
         return True
 
@@ -425,4 +712,7 @@ class MainWindow(QMainWindow):
                 return
         if self.view is not None:
             self.view.shutdown()
+        application = QApplication.instance()
+        if application is not None:
+            application.removeEventFilter(self._guard)
         event.accept()

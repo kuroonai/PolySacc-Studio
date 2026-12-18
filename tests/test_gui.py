@@ -639,3 +639,116 @@ def test_described_crystal_faces_reach_the_form_the_view_and_the_listing(window,
 
     assert main(["list", "crystal faces"]) == 0
     assert "cellulose_Ibeta (1 0 0): hydrophobic" in capsys.readouterr().out
+
+
+def test_menus_toolbar_and_pages(window, application):
+    menus = [action.text().replace("&", "") for action in window.menuBar().actions()]
+    assert menus == ["File", "Edit", "View", "Build", "Tools", "Help"]
+    assert [window.pages.tabText(i) for i in range(4)] == [
+        "1  Project", "2  Structure", "3  Modifications", "4  Force field and files",
+    ]  # fmt: skip
+    assert len([a for a in window.toolbar.actions() if not a.isSeparator()]) == 7
+    actions = window.actions_by_name
+    actions["page3"].trigger()
+    assert window.pages.currentIndex() == 3
+    actions["show_log"].trigger()
+    assert window.tabs.currentWidget() is window.log
+    actions["installation"].trigger()
+    assert "force fields:" in window.log.toPlainText() and "numpy" in window.log.toPlainText()
+    actions["catalog"].trigger()
+    assert "crystal faces:" in window.log.toPlainText()
+    assert window.document("GUI.md") is not None and window.document("nothing.md") is None
+    actions["folder"].trigger()
+    assert window.statusBar().currentMessage() == "Nothing has been written yet"
+    # the Build menu does what the buttons do
+    actions["check"].trigger()
+    _wait(window, application)
+    assert window.result is not None and window.result.dry_run
+    if window.view is not None:
+        view = next(a for a in window.menuBar().actions() if a.text() == "&View").menu()
+        style = next(a for a in view.actions() if a.text() == "&Style").menu()
+        style.actions()[2].trigger()
+        assert window.view.style_box.currentIndex() == 2
+        window.view.style_box.setCurrentIndex(1)
+        assert style.actions()[1].isChecked()
+
+
+def test_the_wheel_scrolls_the_page_not_the_boxes(window, application):
+    """Turning the wheel over a box that was not clicked leaves its value alone."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+
+    window.show()
+    window.pages.setCurrentIndex(1)
+    application.processEvents()
+    box = window.structure.crystal
+    box.clearFocus()
+    before = box.currentIndex()
+
+    def turn(widget):
+        centre = QPointF(widget.rect().center())
+        event = QWheelEvent(
+            centre, QPointF(widget.mapToGlobal(centre.toPoint())), QPoint(0, 0), QPoint(0, 120),
+            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase, False,
+        )  # fmt: skip
+        application.sendEvent(widget, event)
+
+    turn(box)
+    assert box.currentIndex() == before and not box.hasFocus()
+    spin = window.structure.dp
+    value = spin.value()
+    turn(spin)
+    assert spin.value() == value
+    # after a click the box listens to the wheel
+    box.setFocus()
+    application.processEvents()
+    if box.hasFocus():  # focus needs an active window, which some test displays lack
+        turn(box)
+        assert box.currentIndex() != before
+    window.hide()
+
+
+def test_settings_dialog_and_recent_files(window, application, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+
+    from polysacc.gui.settings import SettingsDialog
+    from polysacc.recipe import load_settings
+
+    monkeypatch.delenv("POLYSACC_FF_CHARMM36", raising=False)
+    window._apply_settings()
+    # a force field without files says so, and where to set them
+    from polysacc.gui.panels import _select
+
+    _select(window.export.forcefield, "charmm36")
+    assert not window.export.located()
+    assert "Tools > Settings" in window.export.location_note.text()
+    assert "Settings" in window.statusBar().currentMessage()
+
+    dialog = SettingsDialog(window._options, window.settings, window)
+    assert set(dialog.directories) == set(window._options["forcefields"])
+    assert set(dialog.programs) == {"amber", "charmm", "gromacs", "lammps", "namd"}
+    dialog.directories["charmm36"].set_text(str(tmp_path))
+    dialog.programs["gromacs"].edit.setText("no_such_program_at_all")
+    assert "cannot be found" in dialog.programs["gromacs"].note.text()
+    dialog.tabs.setCurrentWidget(dialog.report)
+    assert str(tmp_path) in dialog.report.toPlainText()
+    monkeypatch.setattr(dialog, "exec", lambda: QDialog.DialogCode.Accepted)
+    assert window.open_settings(dialog)
+    stored = load_settings()
+    assert stored.directory("charmm36") == tmp_path
+    assert stored.engines == {"gromacs": "no_such_program_at_all"}
+    assert window.export.located()
+    assert str(tmp_path) in window.export.location_note.text()
+    assert str(tmp_path) in window.export.directory.edit.placeholderText()
+    # the recipe itself still names no directory
+    assert window.recipe().forcefield.directory is None
+    _settle(window, application)
+
+    path = tmp_path / "one.yaml"
+    assert window.save_recipe(path)
+    assert load_settings().recent == [str(path.resolve())]
+    assert [a.text() for a in window.recent_menu.actions()] == [str(path.resolve())]
+    window.new_recipe()
+    window.recent_menu.actions()[0].trigger()
+    assert window.path == path

@@ -12,6 +12,49 @@ The window is a form for a recipe, the same file `polysacc run` takes
 from the command line, and gives identical files there; a recipe written by
 hand or by `polysacc build` can be opened in the window.
 
+## The window
+
+The form is on the left, one page for each stage: 1 Project, 2 Structure,
+3 Modifications, 4 Force field and files. The summary of the structure, the 3D
+view and the log are on the right. The toolbar has New, Open, Save, Update the
+preview, Check the recipe, Build and export, and Settings.
+
+| Menu | What it holds |
+| --- | --- |
+| File | new, open, the recipes opened recently, save, open the output folder, quit |
+| Edit | add a modification step; Settings |
+| View | go to a page of the form (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); drawing style, colouring, hydrogens, solvent, box; reset the view; save an image |
+| Build | update the preview (F5), update while editing, check the recipe (Ctrl+T), build and export (Ctrl+B) |
+| Tools | Settings; the installation report; what can be named in a recipe |
+| Help | this guide, the command-line reference, about |
+
+The mouse wheel scrolls the page. A box with choices or a number changes with
+the wheel only after you have clicked it.
+
+## Settings: where files and programs are
+
+The files of the force fields are not part of this program (their releases
+have their own terms), so a force field can be assigned only after you say
+where its files are. Do that once in Tools > Settings:
+
+- **Force fields**: for each force field, the directory of its release, and
+  the directory of its water and ion files where those are separate. The
+  dialog shows where each release comes from.
+- **Simulation programs**: the command that starts GROMACS, LAMMPS, AMBER,
+  CHARMM and NAMD on this computer: a name on the search path, a full path, or
+  a command such as `wsl gmx`. "Find" looks for the usual names. The dialog
+  says whether the program can be found; it does not start it. The files
+  written do not depend on these commands.
+- **Installation**: the packages with their versions, and everything above,
+  as one report (also Tools > Installation report).
+
+The settings are kept in `.polysacc/settings.yaml` in your home directory, or
+in the file named by the environment variable `POLYSACC_SETTINGS`;
+`polysacc config` shows and changes the same file. A directory written in a
+recipe comes first, then the environment variable `POLYSACC_FF_<ID>`, then the
+settings. The page "Force field and files" says which directory is used, or
+that the files have not been located.
+
 ## The form
 
 | Panel | What it holds |

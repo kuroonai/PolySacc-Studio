@@ -11,26 +11,48 @@ from polysacc.recipe.model import (
 )
 from polysacc.recipe.run import ENGINES, Result, catalog, check, options, preview, run
 from polysacc.recipe.scene import Scene
+from polysacc.recipe.settings import (
+    PROGRAMS,
+    ForceFieldLocation,
+    Settings,
+    find_program,
+    format_installation,
+    installation,
+    load_settings,
+    locate,
+    save_settings,
+    settings_path,
+)
 from polysacc.recipe.sweep import SweepResult, expand, parse_variation, sweep
 
 __all__ = [
     "ENGINES",
+    "PROGRAMS",
+    "ForceFieldLocation",
     "Recipe",
     "RecipeError",
     "Result",
     "Scene",
+    "Settings",
     "SweepResult",
     "Variation",
     "catalog",
     "check",
     "expand",
+    "find_program",
+    "format_installation",
     "format_recipe",
+    "installation",
     "load_recipe",
+    "load_settings",
+    "locate",
     "options",
     "parse_recipe",
     "parse_variation",
     "preview",
     "run",
     "save_recipe",
+    "save_settings",
+    "settings_path",
     "sweep",
 ]

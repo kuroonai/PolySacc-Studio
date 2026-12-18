@@ -17,14 +17,20 @@ from typing import Any
 from polysacc import __version__
 from polysacc.recipe import (
     ENGINES,
+    ForceFieldLocation,
     Recipe,
     RecipeError,
     catalog,
+    find_program,
+    format_installation,
+    installation,
     load_recipe,
+    load_settings,
     parse_recipe,
     parse_variation,
     run,
     save_recipe,
+    save_settings,
     sweep,
 )
 
@@ -249,6 +255,30 @@ def _parser() -> argparse.ArgumentParser:
     )
     studio.add_argument("recipe", nargs="?", type=Path, metavar="RECIPE", help="a recipe to open")
 
+    config = commands.add_parser(
+        "config",
+        help="show or set where force-field files and simulation programs are",
+        description="Show what is installed and set up on this computer, or store where "
+        "the force-field files and the simulation programs are. A recipe that names no "
+        "directory then uses these. The settings file is named in the output.",
+    )
+    config.add_argument(
+        "--ff-dir", nargs=2, action="append", default=[], metavar=("FORCEFIELD", "DIR"),
+        help="directory of the files of a force field",
+    )  # fmt: skip
+    config.add_argument(
+        "--water-dir", nargs=2, action="append", default=[], metavar=("FORCEFIELD", "DIR"),
+        help="directory of its water and ion files, where they are separate",
+    )  # fmt: skip
+    config.add_argument(
+        "--engine", nargs=2, action="append", default=[], metavar=("ENGINE", "COMMAND"),
+        help="the command that starts a simulation program, for example: gromacs gmx",
+    )  # fmt: skip
+    config.add_argument(
+        "--find-engines", action="store_true",
+        help="store the programs found on the search path",
+    )  # fmt: skip
+
     lister = commands.add_parser(
         "list",
         help="show the crystals, modifications, force fields and engines that can be named",
@@ -386,6 +416,45 @@ def _staged(args: argparse.Namespace, recipe: Recipe, out: Any, err: Any) -> Non
     _report(result, out, err)
 
 
+def _config(args: argparse.Namespace) -> str:
+    """Store what was given, then say what is set up."""
+    settings = load_settings()
+    report = installation(settings)
+    changed = False
+    for key, directory in (*args.ff_dir, *args.water_dir):
+        if key not in report["forcefields"]:
+            known = ", ".join(report["forcefields"])
+            raise RecipeError(f"there is no force field {key!r}; known: {known}")
+        if not Path(directory).is_dir():
+            raise RecipeError(f"{directory} is not a directory")
+    for key, directory in args.ff_dir:
+        data = settings.forcefields.get(key, ForceFieldLocation())
+        settings.forcefields[key] = data.model_copy(
+            update={"directory": str(Path(directory).resolve())}
+        )
+        changed = True
+    for key, directory in args.water_dir:
+        data = settings.forcefields.get(key, ForceFieldLocation())
+        settings.forcefields[key] = data.model_copy(
+            update={"water_directory": str(Path(directory).resolve())}
+        )
+        changed = True
+    for key, command in args.engine:
+        if key not in report["engines"]:
+            raise RecipeError(f"there is no engine {key!r}; known: {', '.join(report['engines'])}")
+        settings.engines[key] = command
+        changed = True
+    if args.find_engines:
+        for key in report["engines"]:
+            found = find_program(key)
+            if found is not None and key not in settings.engines:
+                settings.engines[key] = found
+                changed = True
+    if changed:
+        save_settings(settings)
+    return format_installation(installation(settings))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line; returns the exit status."""
     args = _parser().parse_args(argv)
@@ -395,6 +464,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             from polysacc.gui import launch
 
             return launch(args.recipe)
+        if args.command == "config":
+            print(_config(args), file=out)
+            return 0
         if args.command == "list":
             listing = catalog(tuple(args.definitions or ()))
             if args.what is not None and args.what not in listing:

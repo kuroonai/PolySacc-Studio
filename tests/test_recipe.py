@@ -546,3 +546,62 @@ def test_surface_degree_of_substitution_in_a_recipe(tmp_path, capsys):
                 "--counterion", "sodium", "-p", project) == 0  # fmt: skip
     assert "surface degree of substitution" in capsys.readouterr().out
     assert load_recipe(project / "recipe.yaml") == parse_recipe(data)
+
+
+def test_settings_say_where_the_force_field_files_are(tmp_path, monkeypatch, capsys):
+    """A recipe that names no directory uses the environment variable, then the
+    settings of the computer; `polysacc config` writes them."""
+    import os
+
+    from polysacc.recipe import format_installation, installation, load_settings, settings_path
+
+    files = os.environ.get("POLYSACC_FF_CHARMM36") or "reference/forcefields/charmm36/toppar"
+    if not Path(files).is_dir():
+        pytest.skip("the CHARMM36 files are not here")
+    monkeypatch.delenv("POLYSACC_FF_CHARMM36", raising=False)
+    recipe = parse_recipe({**SULFATED, "forcefield": {"id": "charmm36"}})
+    assert load_settings().forcefields == {}
+    result = preview(recipe, tmp_path)
+    assert result.topology is None and any("POLYSACC_FF_CHARMM36" in w for w in result.warnings)
+
+    assert _cli("config", "--ff-dir", "charmm36", files, "--engine", "gromacs", "gmx") == 0
+    out = capsys.readouterr().out
+    assert "charmm36" in out and "(from the settings)" in out and str(settings_path()) in out
+    settings = load_settings()
+    assert settings.directory("charmm36") == Path(files).resolve()
+    assert settings.engines == {"gromacs": "gmx"}
+    result = preview(recipe, tmp_path)
+    assert result.topology is not None and result.summary()["topology"]["complete"]
+
+    report = installation()
+    assert report["forcefields"]["charmm36"]["directory"]["from"] == "settings"
+    assert report["packages"]["numpy"]["version"] and report["packages"]["numpy"]["required"]
+    assert set(report["engines"]) == {"amber", "charmm", "gromacs", "lammps", "namd"}
+    assert "simulation programs:" in format_installation(report)
+    # the environment variable comes before the settings
+    monkeypatch.setenv("POLYSACC_FF_CHARMM36", str(tmp_path))
+    assert installation()["forcefields"]["charmm36"]["directory"]["from"] == "environment"
+
+    assert _cli("config", "--ff-dir", "nothing", files) == 2
+    assert "no force field" in capsys.readouterr().err
+    assert _cli("config", "--ff-dir", "charmm36", tmp_path / "missing") == 2
+    settings_path().write_text("forcefields: 3\n", encoding="utf-8")
+    with pytest.raises(RecipeError, match="settings file cannot be read"):
+        load_settings()
+
+
+def test_settings_keep_recent_files_and_find_programs(tmp_path):
+    import sys
+
+    from polysacc.recipe import Settings, load_settings, locate, save_settings
+
+    settings = Settings()
+    for n in range(12):
+        settings.remember(tmp_path / f"r{n}.yaml")
+    settings.remember(tmp_path / "r5.yaml")
+    assert len(settings.recent) == 10 and settings.recent[0].endswith("r5.yaml")
+    assert settings.recent.count(settings.recent[0]) == 1
+    save_settings(settings)
+    assert load_settings() == settings
+    assert locate(f'"{sys.executable}" -m anything') is not None
+    assert locate("no_such_program_at_all --version") is None and locate("") is None

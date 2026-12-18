@@ -714,11 +714,16 @@ class ExportPanel(QGroupBox):
         form.addRow("Force-field files", self.directory)
         form.addRow("Water model", self.water)
         form.addRow("Water and ion files", self.water_directory)
+        self.location_note = QLabel()
+        self.location_note.setWordWrap(True)
+        form.addRow(self.location_note)
         form.addRow("Write files for", _row(*self.engines.values()))
         form.addRow(_row(self.custom_cutoff, self.cutoff, self.cutoff_note))
         form.addRow("Structure files", _row(*self.formats.values()))
 
+        self._places: dict[str, Any] = {}
         self.forcefield.currentIndexChanged.connect(self._forcefield_changed)
+        self.directory.changed.connect(self._show_location)
         self.custom_cutoff.toggled.connect(self.cutoff.setEnabled)
         self.solvate.toggled.connect(self.solvent_padding.setEnabled)
         self.cutoff.setEnabled(False)
@@ -754,6 +759,51 @@ class ExportPanel(QGroupBox):
             box.setEnabled(allowed)
             if not allowed:
                 box.setChecked(False)
+        self._show_location()
+
+    def set_places(self, forcefields: dict[str, Any]) -> None:
+        """Where the settings and the environment say the files are: the
+        ``forcefields`` part of ``polysacc.recipe.installation``."""
+        self._places = forcefields
+        self._show_location()
+
+    def located(self) -> bool:
+        """Whether the files of the chosen force field can be found."""
+        key = self.forcefield.currentData()
+        if key is None or self.directory.text():
+            return True
+        place = self._places.get(key, {}).get("directory")
+        return bool(place and place["exists"])
+
+    def _show_location(self) -> None:
+        key = self.forcefield.currentData()
+        places = self._places.get(key, {}) if key is not None else {}
+        for field, label, usual in (
+            (self.directory, "directory", "directory of the force-field files"),
+            (self.water_directory, "water_directory", "directory of the water and ion files"),
+        ):
+            place = places.get(label)
+            text = usual
+            if place is not None and place["path"] is not None:
+                text = f"{place['path']}  (from the {place['from']})"
+            field.edit.setPlaceholderText(text)
+        note, style = "", ""
+        place = places.get("directory")
+        if key is not None and not self.directory.text():
+            if place is None or place["path"] is None:
+                note = (
+                    "The files of this force field have not been located. Choose their "
+                    "directory here, or once for every recipe in Tools > Settings."
+                )
+                style = "color: #9a5b00;"
+            elif not place["exists"]:
+                note = f"{place['path']} (from the {place['from']}) does not exist."
+                style = "color: #9a5b00;"
+            else:
+                note = f"Using the files in {place['path']} (from the {place['from']})."
+        self.location_note.setText(note)
+        self.location_note.setStyleSheet(style)
+        self.location_note.setVisible(bool(note))
 
     def data(self) -> dict[str, Any]:
         """The ``solvate``, ``forcefield``, ``export`` and ``structure_files`` keys."""

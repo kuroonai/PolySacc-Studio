@@ -177,7 +177,8 @@ class Renderer:
                                  pickable=False, render=False)  # fmt: skip
             else:
                 radius = 0.12 if style == "Ball and stick" else 0.16
-                plotter.add_mesh(lines.tube(radius=radius, n_sides=8), scalars="rgb", rgb=True,
+                sides = 8 if len(bonds) < 8000 else 5
+                plotter.add_mesh(lines.tube(radius=radius, n_sides=sides), scalars="rgb", rgb=True,
                                  name="bonds", pickable=False, smooth_shading=True,
                                  render=False)  # fmt: skip
 
@@ -205,7 +206,8 @@ class Renderer:
                                  render=False)  # fmt: skip
             else:
                 cloud.point_data["radius"] = radii
-                detail = 16 if len(atoms) < 4000 else 8
+                # fewer facets on large structures keep turning and zooming quick
+                detail = 16 if len(atoms) < 2000 else 10 if len(atoms) < 8000 else 6
                 sphere = pv.Sphere(radius=1.0, theta_resolution=detail, phi_resolution=detail)
                 glyphs = cloud.glyph(geom=sphere, scale="radius", orient=False)
                 plotter.add_mesh(glyphs, scalars="rgb", rgb=True, name="atoms", pickable=False,

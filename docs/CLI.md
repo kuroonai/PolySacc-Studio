@@ -142,6 +142,31 @@ parameter is missing, and the engine must fit the force field (CHARMM and NAMD
 files only for CHARMM36, AMBER files only for GLYCAM06; GROMACS and LAMMPS
 take both).
 
+### `polysacc config`
+
+Shows what is installed and set up on this computer (packages and versions,
+the directory of each force field, the command of each simulation program),
+and stores where things are, so that recipes need not name a directory.
+
+| Option | Meaning |
+|---|---|
+| `--ff-dir FORCEFIELD DIR` | directory of the files of a force field |
+| `--water-dir FORCEFIELD DIR` | directory of its water and ion files, where they are separate |
+| `--engine ENGINE COMMAND` | the command that starts a simulation program, for example `gromacs gmx` or `gromacs "wsl gmx"` |
+| `--find-engines` | store the programs found on the search path |
+
+```bash
+polysacc config --ff-dir charmm36 ~/toppar_c36 --find-engines
+polysacc config          # show the report
+```
+
+The settings are one YAML file, `.polysacc/settings.yaml` in the home
+directory or the file named by `POLYSACC_SETTINGS`; the window edits the same
+file (Tools > Settings). A directory given in the recipe or with `--ff-dir` of
+`polysacc export` comes first, then the environment variable
+`POLYSACC_FF_<ID>`, then the settings. The commands of the programs are
+recorded and checked for existence; polysacc does not start them.
+
 ### The cut-off
 
 Without `--cutoff`, each starter input uses the usual cut-off of the force

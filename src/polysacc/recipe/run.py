@@ -43,6 +43,7 @@ from polysacc.defs import Registry
 from polysacc.defs.models import ForceFieldDef, Source, WaterModel
 from polysacc.export import write_amber, write_charmm, write_gromacs, write_lammps
 from polysacc.ff import assign, load_forcefield
+from polysacc.ff.load import forcefield_directory, water_files_directory
 from polysacc.io import write_gro, write_mmcif, write_pdb, write_xyz
 from polysacc.recipe.model import (
     ChainSpec,
@@ -54,6 +55,7 @@ from polysacc.recipe.model import (
     format_recipe,
 )
 from polysacc.recipe.scene import Scene, make_scene
+from polysacc.recipe.settings import load_settings
 
 # engine -> (directory and writer name, force-field families it can take)
 ENGINES: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -498,14 +500,25 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
         forcefield = None
         if recipe.forcefield is not None:
             ff = recipe.forcefield
+            # where the files are: the recipe, then the environment variable,
+            # then the settings of this computer
+            settings = load_settings()
+            ff_directory = (
+                _resolve(base, ff.directory)
+                if ff.directory is not None
+                else forcefield_directory(ff.id) or settings.directory(ff.id)
+            )
+            water_directory = (
+                _resolve(base, ff.water_directory)
+                if ff.water_directory is not None
+                else water_files_directory(ff.id) or settings.water_directory(ff.id)
+            )
             try:
                 forcefield = load_forcefield(
                     ff.id,
-                    None if ff.directory is None else _resolve(base, ff.directory),
+                    ff_directory,
                     water=ff.water,
-                    water_directory=None
-                    if ff.water_directory is None
-                    else _resolve(base, ff.water_directory),
+                    water_directory=water_directory,
                     registry=registry,
                     extra_files=[_resolve(base, path) for path in ff.extra_files],
                 )
@@ -586,6 +599,7 @@ def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
         definition = registry.forcefields[key]
         forcefields[key] = {
             "name": definition.name,
+            "source": definition.source.url or definition.source.citation,
             "water_models": {
                 model.id: f"{model.name} ({model.status})"
                 for model in definition.water_models
