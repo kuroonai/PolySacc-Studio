@@ -197,8 +197,8 @@ Energies before the minimization, against `single_point_energy`:
 - GROMACS (single precision, coordinates written with `decimals=6`) gives the
   bonded terms and the 1-4 terms within 0.2 kcal/mol of the reference, on
   terms of up to 8000 kcal/mol (2 parts in 100 000).
-- The non-bonded energies of the two engines were not compared: the starter
-  files use each engine's own cut-off treatment.
+- Total energies with the same non-bonded treatment in every engine are in
+  "Single-point energies across engines" below.
 
 ### AMBER: sander and tleap
 
@@ -342,6 +342,104 @@ NAMD prints the angle and Urey-Bradley energies as one number):
 - With water it reports "Ignored ... bonds with zero force constants" and
   that it takes the H-H distance from the angle: both are the rigid water.
 
+### Single-point energies across engines
+
+The same structure and force field should give the same energy in every
+engine. On 2026-12-17 the energy before any minimization was computed for
+three systems per force field, with the non-bonded settings made the same in
+all engines:
+
+- **No box** (finite functionalized crystal with sodium, 738 atoms): every
+  pair counted, no cut-off, no switching.
+- **With a box** (sulfated chain with sodium in water, 4753 atoms; cellulose
+  I-beta crystal with chains bonded across the box, 4032 atoms): particle-mesh
+  Ewald at tight accuracy, water flexible. CHARMM36: Lennard-Jones force
+  switch from 10 to 12 A. GLYCAM06: Lennard-Jones cut at 10 A with the
+  long-range correction.
+
+Energies in kcal/mol. "Bonded" is bonds, angles, Urey-Bradley, dihedrals and
+impropers; the van der Waals and electrostatic columns include the 1-4 pairs.
+The reference (`single_point_energy`) has no non-bonded part with a box.
+
+**CHARMM36**
+
+| System | Program | Bonded | van der Waals | Electrostatic | Total |
+|---|---|---|---|---|---|
+| Functionalized crystal, no box | reference | 2863.7605 | 1919.3077 | 1747.2555 | 6530.3238 |
+| | GROMACS 2025.4 | 2863.7739 | 1919.2935 | 1747.2514 | 6530.3298 |
+| | LAMMPS | 2863.7606 | 1919.3077 | 1747.2555 | 6530.3238 |
+| | NAMD 3.0.3 | 2863.7590 | 1919.3139 | 1747.2645 | 6530.3374 |
+| | CHARMM c51b1 | 2863.7605 | 1919.3077 | 1747.2970 | 6530.3653 |
+| Chain in water | reference | 359.1310 | | | |
+| | GROMACS | 359.1300 | -851.2027 | 733.4202 | 241.3504 |
+| | LAMMPS | 359.1310 | -847.5786 | 733.3123 | 244.8647 |
+| | NAMD | 359.1309 | -847.5627 | 733.4675 | 245.0356 |
+| | CHARMM | 359.1310 | -847.5786 | 733.1665 | 244.7188 |
+| Crystal, chains across the box | reference | 16044.3985 | | | |
+| | GROMACS | 16044.2639 | -846.0899 | 10008.8623 | 25206.9790 |
+| | LAMMPS | 16044.3985 | -837.1575 | 10009.0369 | 25216.2779 |
+| | NAMD | 16044.3945 | -837.1363 | 10008.8367 | 25216.0948 |
+
+**GLYCAM06**
+
+| System | Program | Bonded | van der Waals | Electrostatic | Total |
+|---|---|---|---|---|---|
+| Functionalized crystal, no box | reference | 1476.8657 | 1792.8448 | 2429.4800 | 5699.1904 |
+| | GROMACS | 1476.8831 | 1792.8346 | 2429.4694 | 5699.1874 |
+| | LAMMPS | 1476.8656 | 1792.8447 | 2429.4800 | 5699.1904 |
+| | sander (AmberTools 26) | 1476.8657 | 1792.8448 | 2429.3960 | 5699.1000 |
+| Chain in water | reference | 180.5004 | | | |
+| | GROMACS | 180.4989 | -529.6312 | 793.1525 | 444.0225 |
+| | LAMMPS | 180.5004 | -529.6212 | 793.2277 | 444.1070 |
+| | sander | 180.5784 | -529.6436 | 793.1215 | 444.0600 |
+| Crystal, chains across the box | reference | 8658.5748 | | | |
+| | GROMACS | 8658.4178 | -1421.6938 | 17326.8642 | 24563.5755 |
+| | LAMMPS | 8658.5748 | -1421.9436 | 17326.8511 | 24563.4823 |
+
+CHARMM does not run the crystal with chains across the box, and AMBER files
+are not written for it (see "Rules that apply to every format").
+
+**Stated tolerance.** With the same functional form, the engines agree with
+each other and with the reference within:
+
+- 0.1 kcal/mol in the total energy without a box (largest difference 0.09,
+  on 5699);
+- 0.2 kcal/mol in the bonded energy, 0.05 in the van der Waals energy and
+  0.35 in the electrostatic energy with a box, where the electrostatic energy
+  is the sum of Ewald parts of up to 110 000 kcal/mol each.
+
+**Differences larger than that, and their cause.** Each was traced to a
+difference between the programs, not between the files:
+
+- *GROMACS force switch (CHARMM36, with a box): -3.62 and -8.93 kcal/mol in
+  the van der Waals energy.* GROMACS switches the Lennard-Jones force with a
+  different function from the one CHARMM, NAMD and LAMMPS (`charmmfsw`) use,
+  and does not switch the 1-4 pairs. Evaluating both published formulas on
+  the same pairs gives -3.62 and -8.91 kcal/mol, and for the crystal without
+  a box the GROMACS formula gives 1932.55 against 1932.54 from GROMACS, the
+  CHARMM formula 1933.3871 against 1933.3871 from CHARMM and LAMMPS. The
+  forces inside 10 A are the same; `force-switch` is the setting GROMACS
+  documents for CHARMM36.
+- *Conversion factor of the electrostatic energy.* CHARMM uses 332.0716 and
+  AMBER 332.0522 kcal A/mol/e^2, against 332.0636 or 332.0637 in the others:
+  +0.042 (CHARMM) and -0.083 (sander) kcal/mol for the crystals without a box.
+- *Long-range Lennard-Jones correction (GLYCAM06 crystal): 0.25 kcal/mol.*
+  GROMACS and LAMMPS average the dispersion coefficient differently: their
+  corrections are -232.39 and -232.65 kcal/mol, which accounts for it.
+- *Water in sander: +0.078 kcal/mol bonded.* The AMBER file carries the
+  hydrogen-hydrogen bond of TIP3P as LEaP writes it (1.5136 A); the built
+  water has 1.5139 A, from the bond length and angle.
+- *GROMACS bonded energy: up to 0.16 kcal/mol on 16 000.* Single precision.
+  NAMD's GPU build shows the same effect at 0.02.
+
+To repeat the comparison: `tools/engine_energies/make_systems.py` writes the
+systems, `run_engines.sh` runs the engines that are installed, and
+`collect.py` prints the tables above.
+
+The starter files differ in one setting that these runs did not use: for
+GLYCAM06 with a box the AMBER input cuts at 8 A (AMBER's default), the
+GROMACS and LAMMPS inputs at 10 A.
+
 **GROMACS**
 
 ```bash
@@ -383,6 +481,6 @@ python -m pytest tests/test_export.py
 If a run fails or an energy disagrees, please report the engine version, the
 command and the message.
 
-Not yet done: CHARMM image
-patches for chains bonded across the box, and the engine runs as part of the
-test suite.
+Not yet done: CHARMM image patches for chains bonded across the box. The
+engine runs are not part of the test suite, because the engines are not
+installed where the tests run; `tools/engine_energies/` repeats them.
