@@ -493,6 +493,54 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
     return Result(recipe, directory, False, text, files, notes, system, topology, report)
 
 
+def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[str, Any]:
+    """What a form can offer, as plain data: crystals with the positions that
+    can be modified, modifications, ions, and force fields with their water
+    models and the engines files can be written for."""
+    registry = Registry.default()
+    for directory in definitions:
+        registry.add_directory(_resolve(Path(base), directory))
+    crystals = {}
+    for key in sorted(registry.crystals):
+        crystal = registry.crystals[key]
+        positions: list[str] = []
+        for entry in crystal.asymmetric_unit:
+            for site in registry.residue(entry.residue).sites:
+                if site not in positions:
+                    positions.append(site)
+        crystals[key] = {"name": crystal.name, "positions": sorted(positions)}
+    forcefields = {}
+    for key in sorted(registry.forcefields):
+        definition = registry.forcefields[key]
+        forcefields[key] = {
+            "name": definition.name,
+            "water_models": {
+                model.id: f"{model.name} ({model.status})"
+                for model in definition.water_models
+                if model.status != "unsupported"
+            },
+            "separate_water_files": any(m.directory for m in definition.water_models),
+            "engines": sorted(
+                e for e, (_, families) in ENGINES.items() if definition.family in families
+            ),
+        }
+    return {
+        "crystals": crystals,
+        "modifications": {
+            key: {"name": m.name, "net_charge": m.net_charge}
+            for key, m in sorted(registry.modifications.items())
+        },
+        "ions": {
+            key: {"name": r.name, "charge": r.charge}
+            for key, r in sorted(registry.residues.items())
+            if r.charge != 0 and len(r.atoms) == 1
+        },
+        "forcefields": forcefields,
+        "engines": sorted(ENGINES),
+        "structure_files": sorted(STRUCTURE_WRITERS),
+    }
+
+
 def catalog(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[str, list[str]]:
     """What can be named in a recipe: ids with their names, by kind."""
     registry = Registry.default()

@@ -6,8 +6,11 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Phase 8 (GUI) starting, for cellulose** (2026-12-17; the framework is
-confirmed before any GUI code is written). Phase 7 (CLI: recipe files,
+**Phase 8 (GUI) in progress, for cellulose** (started 2026-12-17; PySide6
+with VTK through PyVista confirmed that day, as the optional install
+`polysacc[gui]`). Step 1 of 3 is done: the form window, recipe open and save,
+check and export. Still to do: live counts while editing, and the 3D view
+with picking of atoms, residues, faces and sites. Phase 7 (CLI: recipe files,
 `polysacc build`, `functionalize`, `export`, `run`, `list`, batch sweeps) was
 approved on 2026-12-17 for cellulose. **Phase 6 is paused, not finished**: the general builder
 is done (2026-12-17); further residues and crystal packings follow once the
@@ -90,10 +93,11 @@ Added in Phase 2 (module rules are in `docs/ARCHITECTURE.md`, section 3):
 
 ```
 src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, validate,
-                recipe (recipe files and `run`), cli (argument parsing only)
+                recipe (recipe files and `run`), cli (argument parsing only),
+                gui (widgets only; optional install)
 tests/          pytest suite; run with .venv, see README.md
 tools/          development scripts (regenerate data files; engine comparison)
-docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, CLI.md
+docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, CLI.md, GUI.md
 pyproject.toml, requirements*.txt, .github/workflows/ci.yml
 ```
 

@@ -34,8 +34,11 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 - solvation with water (CHARMM36: TIP3P by default; SPC, SPC/E and TIP3P-PME
   with a warning. GLYCAM06: TIP3P, with the water and ion files of AmberTools)
 
-Not yet available: the command-line tool and the GUI. See the roadmap in
-`CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
+- the `polysacc` command line, recipe files and batch runs (`docs/CLI.md`)
+- a first version of the graphical interface, `polysacc studio` (`docs/GUI.md`;
+  the 3D view is not there yet)
+
+See the roadmap in `CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
 
 ## Install from source
 
@@ -97,6 +100,9 @@ Each command updates `my_cnc/recipe.yaml` and runs it; `polysacc run
 recipe.yaml` runs a recipe written by hand, `--set structure.dp=10,20,40` makes
 it a batch run over those values, and `--dry-run` checks without writing. Every run writes a log with the version, the inputs, the seed and the
 citations. See `docs/CLI.md`.
+
+`polysacc studio` opens the same workflow as a window (`pip install
+polysacc[gui]`); it reads and writes the same recipe files. See `docs/GUI.md`.
 
 ## Example (Python)
 
@@ -167,6 +173,7 @@ src/polysacc/
   validate/   checks on built structures
   recipe/     the recipe file (one file for a whole build) and the function that runs it
   cli/        the `polysacc` command: argument parsing only
+  gui/        the `polysacc studio` window: widgets only (optional install)
 tests/        test suite
 tools/        development scripts (regenerate data files from the CIFs)
 docs/         architecture, force-field guide, export guide, builder, command line

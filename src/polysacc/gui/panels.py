@@ -1,0 +1,761 @@
+"""The form panels of the main window. Each panel holds one part of a recipe as
+plain data: ``load`` fills the widgets, ``data`` reads them back. No panel
+builds or checks anything; that is the work of ``polysacc.recipe``.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPushButton,
+    QRadioButton,
+    QSpinBox,
+    QStackedWidget,
+    QTableWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+ENGINE_LABELS = {
+    "gromacs": "GROMACS",
+    "charmm": "CHARMM and NAMD",
+    "amber": "AMBER",
+    "lammps": "LAMMPS",
+}
+AMOUNTS = (
+    ("ds", "Degree of substitution"),
+    ("fraction", "Fraction of the sites in scope"),
+    ("count", "Number of sites"),
+    ("sites", "Exact sites"),
+)
+
+
+def _spin(low: int, high: int, value: int) -> QSpinBox:
+    box = QSpinBox()
+    box.setRange(low, high)
+    box.setValue(value)
+    return box
+
+
+def _real(low: float, high: float, value: float, decimals: int = 2, step: float = 1.0) -> Any:
+    box = QDoubleSpinBox()
+    box.setDecimals(decimals)
+    box.setRange(low, high)
+    box.setSingleStep(step)
+    box.setValue(value)
+    return box
+
+
+def _combo(entries: dict[str, str], none: str | None = None) -> QComboBox:
+    """A list of ids shown with their names; ``none`` adds an empty choice."""
+    box = QComboBox()
+    if none is not None:
+        box.addItem(none, None)
+    for key, label in entries.items():
+        box.addItem(f"{label}  [{key}]", key)
+    return box
+
+
+def _select(box: QComboBox, key: Any) -> None:
+    index = box.findData(key)
+    if index < 0 and key is not None:  # an id from the file that is not known here
+        box.addItem(f"{key}  (unknown)", key)
+        index = box.count() - 1
+    box.setCurrentIndex(max(index, 0))
+
+
+def _row(*widgets: QWidget) -> QWidget:
+    holder = QWidget()
+    layout = QHBoxLayout(holder)
+    layout.setContentsMargins(0, 0, 0, 0)
+    for widget in widgets:
+        layout.addWidget(widget)
+    layout.addStretch(1)
+    return holder
+
+
+class DirectoryField(QWidget):
+    """A path with a button that opens a directory chooser."""
+
+    changed = Signal()
+
+    def __init__(self, placeholder: str = "") -> None:
+        super().__init__()
+        self.edit = QLineEdit()
+        self.edit.setPlaceholderText(placeholder)
+        button = QPushButton("Browse...")
+        button.clicked.connect(self._browse)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.edit, 1)
+        layout.addWidget(button)
+        self.edit.textChanged.connect(self.changed)
+
+    def _browse(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(self, "Choose a directory", self.edit.text())
+        if chosen:
+            self.edit.setText(chosen)
+
+    def text(self) -> str | None:
+        return self.edit.text().strip() or None
+
+    def set_text(self, text: str | None) -> None:
+        self.edit.setText(text or "")
+
+
+# ------------------------------------------------------------------ structure
+class StructurePanel(QGroupBox):
+    """A crystal (cross-section and length) or a molecule from a sequence."""
+
+    changed = Signal()
+
+    def __init__(self, options: dict[str, Any]) -> None:
+        super().__init__("Structure")
+        self._extra: dict[str, Any] = {}
+        self.kind = QComboBox()
+        self.kind.addItem("Crystal", "crystal")
+        self.kind.addItem("Molecule from a sequence", "chain")
+        self.crystal = _combo({key: entry["name"] for key, entry in options["crystals"].items()})
+
+        self.by_faces = QRadioButton("Bounded by crystal faces")
+        self.by_cells = QRadioButton("Block of unit cells")
+        self.by_faces.setChecked(True)
+        self._section_group = QButtonGroup(self)
+        self._section_group.addButton(self.by_faces)
+        self._section_group.addButton(self.by_cells)
+        self.faces = QTableWidget(0, 4)
+        self.faces.setHorizontalHeaderLabels(["h", "k", "l", "layers"])
+        self.faces.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.faces.setMinimumHeight(120)
+        self.add_face_button = QPushButton("Add faces")
+        self.remove_face_button = QPushButton("Remove")
+        self.add_face_button.clicked.connect(lambda: self.add_face((1, 0, 0), 4))
+        self.remove_face_button.clicked.connect(self._remove_face)
+        faces_page = QWidget()
+        faces_layout = QVBoxLayout(faces_page)
+        faces_layout.setContentsMargins(0, 0, 0, 0)
+        faces_layout.addWidget(
+            QLabel("Each row is a pair of opposite faces (hkl) with chain layers between them.")
+        )
+        faces_layout.addWidget(self.faces)
+        faces_layout.addWidget(_row(self.add_face_button, self.remove_face_button))
+
+        self.na, self.nb = _spin(1, 999, 4), _spin(1, 999, 4)
+        self.periodic_a, self.periodic_b = QCheckBox("periodic along a"), QCheckBox("along b")
+        cells_page = _row(
+            QLabel("a:"), self.na, QLabel("b:"), self.nb, self.periodic_a, self.periodic_b
+        )
+        self.section = QStackedWidget()
+        self.section.addWidget(faces_page)
+        self.section.addWidget(cells_page)
+
+        self.by_dp = QRadioButton("Residues per chain")
+        self.by_repeats = QRadioButton("Unit cells along the chain")
+        self.by_dp.setChecked(True)
+        self._length_group = QButtonGroup(self)
+        self._length_group.addButton(self.by_dp)
+        self._length_group.addButton(self.by_repeats)
+        self.dp, self.repeats = _spin(1, 100000, 10), _spin(1, 100000, 5)
+        self.periodic_chain = QCheckBox("infinite chains (bonded across the box)")
+        self.padding = _real(0.0, 1000.0, 10.0)
+        self.padding.setSuffix(" A")
+
+        crystal_page = QWidget()
+        form = QFormLayout(crystal_page)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.addRow("Crystal", self.crystal)
+        form.addRow("Cross-section", _row(self.by_faces, self.by_cells))
+        form.addRow(self.section)
+        length_buttons = QWidget()
+        length_layout = QVBoxLayout(length_buttons)
+        length_layout.setContentsMargins(0, 0, 0, 0)
+        length_layout.addWidget(_row(self.by_dp, self.dp))
+        length_layout.addWidget(_row(self.by_repeats, self.repeats, self.periodic_chain))
+        form.addRow("Length", length_buttons)
+        form.addRow("Space around the crystal", self.padding)
+
+        self.sequence = QLineEdit()
+        self.sequence.setPlaceholderText("sequence in condensed notation, see docs/BUILDER.md")
+        self.allow_overlap = QCheckBox("build even if atoms come too close")
+        chain_page = QWidget()
+        chain_form = QFormLayout(chain_page)
+        chain_form.setContentsMargins(0, 0, 0, 0)
+        chain_form.addRow("Sequence", self.sequence)
+        chain_form.addRow("", self.allow_overlap)
+
+        self.pages = QStackedWidget()
+        self.pages.addWidget(crystal_page)
+        self.pages.addWidget(chain_page)
+        layout = QFormLayout(self)
+        layout.addRow("Type", self.kind)
+        layout.addRow(self.pages)
+
+        self.kind.currentIndexChanged.connect(self.pages.setCurrentIndex)
+        self.by_faces.toggled.connect(lambda on: self.section.setCurrentIndex(0 if on else 1))
+        self.by_dp.toggled.connect(self._length_changed)
+        self._length_changed()
+        self.load(self.defaults())
+        for signal in (
+            self.kind.currentIndexChanged,
+            self.crystal.currentIndexChanged,
+            self.by_faces.toggled,
+            self.by_dp.toggled,
+            self.na.valueChanged,
+            self.nb.valueChanged,
+            self.periodic_a.toggled,
+            self.periodic_b.toggled,
+            self.dp.valueChanged,
+            self.repeats.valueChanged,
+            self.periodic_chain.toggled,
+            self.padding.valueChanged,
+            self.sequence.textChanged,
+            self.allow_overlap.toggled,
+        ):
+            signal.connect(self.changed)
+
+    def defaults(self) -> dict[str, Any]:
+        """The structure of a new recipe: the first crystal, a small cross-section."""
+        return {
+            "type": "crystal",
+            "crystal": self.crystal.itemData(0),
+            "faces": [{"hkl": [1, 0, 0], "layers": 4}, {"hkl": [0, 1, 0], "layers": 4}],
+            "dp": 10,
+        }
+
+    def _length_changed(self) -> None:
+        by_dp = self.by_dp.isChecked()
+        self.dp.setEnabled(by_dp)
+        self.repeats.setEnabled(not by_dp)
+        self.periodic_chain.setEnabled(not by_dp)
+
+    def add_face(self, hkl: tuple[int, int, int] | list[int], layers: int) -> None:
+        row = self.faces.rowCount()
+        self.faces.insertRow(row)
+        for column, value in enumerate((*hkl, layers)):
+            box = _spin(1, 9999, value) if column == 3 else _spin(-99, 99, value)
+            box.valueChanged.connect(self.changed)
+            self.faces.setCellWidget(row, column, box)
+        self.changed.emit()
+
+    def _remove_face(self) -> None:
+        row = self.faces.currentRow()
+        self.faces.removeRow(row if row >= 0 else self.faces.rowCount() - 1)
+        self.changed.emit()
+
+    def _face(self, row: int) -> list[int]:
+        return [self.faces.cellWidget(row, column).value() for column in range(4)]  # type: ignore[attr-defined]
+
+    def crystal_id(self) -> str | None:
+        """The crystal chosen, or ``None`` for a molecule."""
+        if self.kind.currentData() != "crystal":
+            return None
+        chosen: str | None = self.crystal.currentData()
+        return chosen
+
+    def data(self) -> dict[str, Any]:
+        if self.kind.currentData() == "chain":
+            return {
+                "type": "chain",
+                "sequence": self.sequence.text().strip(),
+                "allow_overlap": self.allow_overlap.isChecked(),
+            }
+        structure: dict[str, Any] = {
+            **self._extra,
+            "type": "crystal",
+            "crystal": self.crystal.currentData(),
+            "padding": self.padding.value(),
+        }
+        if self.by_faces.isChecked():
+            rows = [self._face(row) for row in range(self.faces.rowCount())]
+            structure["faces"] = [{"hkl": face[:3], "layers": face[3]} for face in rows]
+        else:
+            structure["supercell"] = {
+                "na": self.na.value(),
+                "nb": self.nb.value(),
+                "periodic": [self.periodic_a.isChecked(), self.periodic_b.isChecked()],
+            }
+        if self.by_dp.isChecked():
+            structure["dp"] = self.dp.value()
+        else:
+            structure["repeats"] = self.repeats.value()
+            structure["periodic_chain"] = self.periodic_chain.isChecked()
+        return structure
+
+    def load(self, structure: dict[str, Any]) -> None:
+        self._extra = {}
+        _select(self.kind, structure["type"])
+        self.sequence.setText(structure.get("sequence", ""))
+        self.allow_overlap.setChecked(bool(structure.get("allow_overlap")))
+        if structure["type"] == "chain":
+            return
+        if structure.get("center") not in (None, [0.0, 0.0]):
+            self._extra["center"] = structure["center"]  # no widget; kept as it is
+        _select(self.crystal, structure["crystal"])
+        self.padding.setValue(structure.get("padding", 10.0))
+        cell = structure.get("supercell")
+        self.by_cells.setChecked(cell is not None)
+        self.by_faces.setChecked(cell is None)
+        if cell is not None:
+            self.na.setValue(cell["na"])
+            self.nb.setValue(cell["nb"])
+            periodic = cell.get("periodic", [False, False])
+            self.periodic_a.setChecked(periodic[0])
+            self.periodic_b.setChecked(periodic[1])
+        else:
+            self.faces.setRowCount(0)
+            for face in structure.get("faces") or []:
+                self.add_face(face["hkl"], face["layers"])
+        dp = structure.get("dp")
+        self.by_dp.setChecked(dp is not None)
+        self.by_repeats.setChecked(dp is None)
+        if dp is not None:
+            self.dp.setValue(dp)
+        else:
+            self.repeats.setValue(structure["repeats"])
+        self.periodic_chain.setChecked(bool(structure.get("periodic_chain")))
+
+
+# --------------------------------------------------------------- modifications
+def _faces_text(faces: list[list[int]] | None) -> str:
+    return "; ".join(" ".join(str(index) for index in face) for face in faces or [])
+
+
+def _numbers_text(numbers: list[int] | None) -> str:
+    return " ".join(str(number) for number in numbers or [])
+
+
+def describe_step(step: dict[str, Any]) -> str:
+    """One line for the list of steps."""
+    amount = next(
+        (f"{label.lower()} {step[key]}" for key, label in AMOUNTS[:3] if step.get(key) is not None),
+        f"{len(step.get('sites') or [])} exact sites",
+    )
+    parts = [f"{step['modification']}: {amount}"]
+    if step.get("positions"):
+        parts.append("at " + " ".join(step["positions"]))
+    if step.get("location", "any") != "any":
+        parts.append(step["location"])
+    if step.get("faces"):
+        parts.append("faces " + ", ".join(f"({' '.join(map(str, f))})" for f in step["faces"]))
+    if step.get("end"):
+        parts.append(f"{step['end'].replace('_', '-')} end")
+    if step.get("pattern", "random") != "random":
+        parts.append(step["pattern"])
+    return ", ".join(parts)
+
+
+class StepDialog(QDialog):
+    """Edit one modification step."""
+
+    def __init__(
+        self,
+        options: dict[str, Any],
+        positions: list[str],
+        step: dict[str, Any] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Modification step")
+        self._step = dict(step or {})
+        self.modification = _combo(
+            {
+                key: f"{entry['name']}, charge {entry['net_charge']:+d}"
+                for key, entry in options["modifications"].items()
+            }
+        )
+        self.amount = QComboBox()
+        for key, label in AMOUNTS:
+            self.amount.addItem(label, key)
+        self.value = _real(0.0, 1.0e6, 0.1, decimals=4, step=0.05)
+        self.sites = QLineEdit()
+        self.sites.setPlaceholderText("chain residue position; ...   for example  0 3 O6; 1 2 O2")
+        self.positions = {label: QCheckBox(label) for label in positions}
+        self.other_positions = QLineEdit()
+        self.other_positions.setPlaceholderText("all positions")
+        self.location = QComboBox()
+        for key, label in (
+            ("any", "Anywhere"),
+            ("surface", "Surface chains only"),
+            ("bulk", "Interior chains only"),
+        ):
+            self.location.addItem(label, key)
+        self.faces = QLineEdit()
+        self.faces.setPlaceholderText("all faces;   for example  1 1 0; -1 -1 0")
+        self.chains = QLineEdit()
+        self.chains.setPlaceholderText("all chains;   chain indices, counted from 0")
+        self.residues = QLineEdit()
+        self.residues.setPlaceholderText("all residues;   residue numbers")
+        self.end = QComboBox()
+        ends: tuple[tuple[str | None, str], ...] = (
+            (None, "Whole chain"),
+            ("reducing", "Reducing end"),
+            ("non_reducing", "Non-reducing end"),
+        )
+        for end, label in ends:
+            self.end.addItem(label, end)
+        self.pattern = QComboBox()
+        for key, label in (
+            ("random", "Random"),
+            ("uniform", "Spread evenly"),
+            ("blockwise", "In blocks along the chains"),
+        ):
+            self.pattern.addItem(label, key)
+        self.block_length = _spin(1, 10000, 4)
+
+        form = QFormLayout(self)
+        form.addRow("Modification", self.modification)
+        form.addRow("Amount", _row(self.amount, self.value))
+        form.addRow("Exact sites", self.sites)
+        position_boxes: list[QWidget] = list(self.positions.values()) or [self.other_positions]
+        form.addRow("Positions", _row(*position_boxes))
+        form.addRow("Where", self.location)
+        form.addRow("Crystal faces", self.faces)
+        form.addRow("Chains", self.chains)
+        form.addRow("Residues", self.residues)
+        form.addRow("Chain end", self.end)
+        form.addRow("Pattern", _row(self.pattern, QLabel("block length"), self.block_length))
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+        self.amount.currentIndexChanged.connect(self._amount_changed)
+        self.pattern.currentIndexChanged.connect(self._amount_changed)
+        self._load(self._step)
+        self._amount_changed()
+
+    def _amount_changed(self) -> None:
+        exact = self.amount.currentData() == "sites"
+        self.value.setEnabled(not exact)
+        self.sites.setEnabled(exact)
+        self.block_length.setEnabled(self.pattern.currentData() == "blockwise")
+
+    def _load(self, step: dict[str, Any]) -> None:
+        if not step:
+            return
+        _select(self.modification, step["modification"])
+        for key, _ in AMOUNTS:
+            if step.get(key) is not None:
+                _select(self.amount, key)
+                if key == "sites":
+                    self.sites.setText("; ".join(f"{c} {r} {p}" for c, r, p in step["sites"]))
+                else:
+                    self.value.setValue(float(step[key]))
+        chosen = step.get("positions") or []
+        for label, box in self.positions.items():
+            box.setChecked(label in chosen)
+        self.other_positions.setText(" ".join(p for p in chosen if p not in self.positions))
+        _select(self.location, step.get("location", "any"))
+        self.faces.setText(_faces_text(step.get("faces")))
+        self.chains.setText(_numbers_text(step.get("chains")))
+        self.residues.setText(_numbers_text(step.get("residue_numbers")))
+        _select(self.end, step.get("end"))
+        _select(self.pattern, step.get("pattern", "random"))
+        self.block_length.setValue(step.get("block_length", 4))
+
+    def step(self) -> dict[str, Any]:
+        """The step as recipe data. Text that is not a number raises ``ValueError``."""
+        step = dict(self._step)
+        step["modification"] = self.modification.currentData()
+        for key, _ in AMOUNTS:
+            step.pop(key, None)
+        amount = self.amount.currentData()
+        if amount == "sites":
+            entries = [part.split() for part in self.sites.text().split(";") if part.strip()]
+            if any(len(entry) != 3 for entry in entries):
+                raise ValueError("each exact site is: chain residue position, such as 0 3 O6")
+            step["sites"] = [[int(c), int(r), p] for c, r, p in entries]
+        elif amount == "count":
+            step["count"] = round(self.value.value())
+        else:
+            step[amount] = self.value.value()
+        positions = [label for label, box in self.positions.items() if box.isChecked()]
+        positions += self.other_positions.text().split()
+        step["positions"] = positions or None
+        step["location"] = self.location.currentData()
+        faces = [
+            [int(index) for index in part.split()]
+            for part in self.faces.text().split(";")
+            if part.strip()
+        ]
+        if any(len(face) != 3 for face in faces):
+            raise ValueError("each crystal face is three whole numbers, such as 1 1 0")
+        step["faces"] = faces or None
+        step["chains"] = [int(text) for text in self.chains.text().split()] or None
+        step["residue_numbers"] = [int(text) for text in self.residues.text().split()] or None
+        step["end"] = self.end.currentData()
+        step["pattern"] = self.pattern.currentData()
+        step["block_length"] = self.block_length.value()
+        return step
+
+
+class ModificationsPanel(QGroupBox):
+    """The modification steps, in the order they are applied, and counterions."""
+
+    changed = Signal()
+
+    def __init__(self, options: dict[str, Any]) -> None:
+        super().__init__("Modifications")
+        self._options = options
+        self._extra: dict[str, Any] = {}
+        self.positions: list[str] = []
+        self.steps: list[dict[str, Any]] = []
+        self.list = QListWidget()
+        self.list.setMinimumHeight(110)
+        self.add_button = QPushButton("Add...")
+        self.edit_button = QPushButton("Edit...")
+        self.remove_button = QPushButton("Remove")
+        self.up_button = QPushButton("Move up")
+        self.counterion = _combo(
+            {
+                key: f"{entry['name']}, charge {entry['charge']:+d}"
+                for key, entry in options["ions"].items()
+            },
+            none="No counterions",
+        )
+        self.min_distance = _real(0.1, 10.0, 1.5, step=0.1)
+        self.min_distance.setSuffix(" A")
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Steps are applied from top to bottom."))
+        layout.addWidget(self.list)
+        layout.addWidget(
+            _row(self.add_button, self.edit_button, self.remove_button, self.up_button)
+        )
+        form = QFormLayout()
+        form.addRow("Counterions for charged groups", self.counterion)
+        form.addRow("Smallest distance to a new group", self.min_distance)
+        layout.addLayout(form)
+        self.add_button.clicked.connect(self._add)
+        self.edit_button.clicked.connect(self._edit)
+        self.remove_button.clicked.connect(self._remove)
+        self.up_button.clicked.connect(self._up)
+        self.list.itemDoubleClicked.connect(lambda _item: self._edit())
+        self.counterion.currentIndexChanged.connect(self.changed)
+        self.min_distance.valueChanged.connect(self.changed)
+
+    def set_steps(self, steps: list[dict[str, Any]]) -> None:
+        self.steps = [dict(step) for step in steps]
+        row = self.list.currentRow()
+        self.list.clear()
+        self.list.addItems([describe_step(step) for step in self.steps])
+        self.list.setCurrentRow(min(row, len(self.steps) - 1))
+        self.changed.emit()
+
+    def _dialog(self, step: dict[str, Any] | None) -> dict[str, Any] | None:
+        dialog = StepDialog(self._options, self.positions, step, self)
+        while dialog.exec() == QDialog.DialogCode.Accepted:
+            try:
+                return dialog.step()
+            except ValueError as error:
+                dialog.setWindowTitle(f"Modification step: {error}")
+        return None
+
+    def _add(self) -> None:
+        step = self._dialog(None)
+        if step is not None:
+            self.set_steps([*self.steps, step])
+
+    def _edit(self) -> None:
+        row = self.list.currentRow()
+        if row < 0:
+            return
+        step = self._dialog(self.steps[row])
+        if step is not None:
+            self.set_steps([*self.steps[:row], step, *self.steps[row + 1 :]])
+
+    def _remove(self) -> None:
+        row = self.list.currentRow()
+        if row >= 0:
+            self.set_steps(self.steps[:row] + self.steps[row + 1 :])
+
+    def _up(self) -> None:
+        row = self.list.currentRow()
+        if row > 0:
+            steps = list(self.steps)
+            steps[row - 1], steps[row] = steps[row], steps[row - 1]
+            self.list.setCurrentRow(row - 1)
+            self.set_steps(steps)
+
+    def data(self) -> dict[str, Any] | None:
+        if not self.steps:
+            return None
+        ion = self.counterion.currentData()
+        counterions = None if ion is None else {**self._extra, "ion": ion}
+        return {
+            "steps": [dict(step) for step in self.steps],
+            "counterions": counterions,
+            "min_distance": self.min_distance.value(),
+        }
+
+    def load(self, section: dict[str, Any] | None) -> None:
+        section = section or {}
+        ions = section.get("counterions")
+        self._extra = {key: value for key, value in (ions or {}).items() if key != "ion"}
+        _select(self.counterion, ions["ion"] if ions else None)
+        self.min_distance.setValue(section.get("min_distance", 1.5))
+        self.set_steps(list(section.get("steps") or []))
+
+
+# ---------------------------------------------------- force field and engines
+class ExportPanel(QGroupBox):
+    """Solvent, the force field, and the engines to write files for."""
+
+    changed = Signal()
+
+    def __init__(self, options: dict[str, Any]) -> None:
+        super().__init__("Solvent, force field and engines")
+        self._options = options
+        self._extra: dict[str, Any] = {}
+        self._entries: dict[str, dict[str, Any]] = {}
+        self._order: list[str] = []
+        self.solvate = QCheckBox("Fill a box with water, leaving around the structure")
+        self.solvent_padding = _real(1.0, 500.0, 12.0)
+        self.solvent_padding.setSuffix(" A")
+        self.forcefield = _combo(
+            {key: entry["name"] for key, entry in options["forcefields"].items()},
+            none="None (structure files only)",
+        )
+        self.directory = DirectoryField("directory of the force-field files")
+        self.water = QComboBox()
+        self.water_directory = DirectoryField("directory of the water and ion files")
+        self.engines = {
+            key: QCheckBox(label)
+            for key, label in ENGINE_LABELS.items()
+            if key in options["engines"]
+        }
+        self.custom_cutoff = QCheckBox("Set the non-bonded cut-off to")
+        self.cutoff = _real(6.0, 100.0, 12.0, step=0.5)
+        self.cutoff.setSuffix(" A")
+        self.cutoff_note = QLabel("(otherwise each engine uses the usual one of the force field)")
+        self.formats = {key: QCheckBox(key) for key in options["structure_files"]}
+        self.formats["pdb"].setChecked(True)
+
+        form = QFormLayout(self)
+        form.addRow(_row(self.solvate, self.solvent_padding))
+        form.addRow("Force field", self.forcefield)
+        form.addRow("Force-field files", self.directory)
+        form.addRow("Water model", self.water)
+        form.addRow("Water and ion files", self.water_directory)
+        form.addRow("Write files for", _row(*self.engines.values()))
+        form.addRow(_row(self.custom_cutoff, self.cutoff, self.cutoff_note))
+        form.addRow("Structure files", _row(*self.formats.values()))
+
+        self.forcefield.currentIndexChanged.connect(self._forcefield_changed)
+        self.custom_cutoff.toggled.connect(self.cutoff.setEnabled)
+        self.solvate.toggled.connect(self.solvent_padding.setEnabled)
+        self.cutoff.setEnabled(False)
+        self.solvent_padding.setEnabled(False)
+        self._forcefield_changed()
+        for signal in (
+            self.solvate.toggled,
+            self.solvent_padding.valueChanged,
+            self.forcefield.currentIndexChanged,
+            self.directory.changed,
+            self.water.currentIndexChanged,
+            self.water_directory.changed,
+            self.custom_cutoff.toggled,
+            self.cutoff.valueChanged,
+            *(box.toggled for box in self.engines.values()),
+            *(box.toggled for box in self.formats.values()),
+        ):
+            signal.connect(self.changed)
+
+    def _forcefield_changed(self) -> None:
+        entry = self._options["forcefields"].get(self.forcefield.currentData())
+        self.water.blockSignals(True)
+        self.water.clear()
+        self.water.addItem("The standard model of the force field", None)
+        for key, label in (entry or {}).get("water_models", {}).items():
+            self.water.addItem(f"{label}  [{key}]", key)
+        self.water.blockSignals(False)
+        for widget in (self.directory, self.water, self.custom_cutoff):
+            widget.setEnabled(entry is not None)
+        self.water_directory.setEnabled(bool(entry and entry["separate_water_files"]))
+        for key, box in self.engines.items():
+            allowed = entry is not None and key in entry["engines"]
+            box.setEnabled(allowed)
+            if not allowed:
+                box.setChecked(False)
+
+    def data(self) -> dict[str, Any]:
+        """The ``solvate``, ``forcefield``, ``export`` and ``structure_files`` keys."""
+        solvate = None
+        if self.solvate.isChecked():
+            solvate = {**self._extra.get("solvate", {}), "padding": self.solvent_padding.value()}
+        forcefield = None
+        export: list[dict[str, Any]] = []
+        if self.forcefield.currentData() is not None:
+            forcefield = {
+                **self._extra.get("forcefield", {}),
+                "id": self.forcefield.currentData(),
+                "directory": self.directory.text(),
+                "water": self.water.currentData(),
+                "water_directory": self.water_directory.text()
+                if self.water_directory.isEnabled()
+                else None,
+            }
+            cutoff = self.cutoff.value() if self.custom_cutoff.isChecked() else None
+            for key, box in self.engines.items():
+                if box.isChecked():
+                    kept = self._entries.get(key, {"engine": key})
+                    export.append({**kept, "cutoff": cutoff})
+        return {
+            "solvate": solvate,
+            "forcefield": forcefield,
+            "export": export,
+            # in the order of the file that was opened, then the order of the boxes
+            "structure_files": sorted(
+                (key for key, box in self.formats.items() if box.isChecked()),
+                key=lambda key: self._order.index(key) if key in self._order else len(self._order),
+            ),
+        }
+
+    def load(self, recipe: dict[str, Any]) -> None:
+        solvate = recipe.get("solvate")
+        forcefield = recipe.get("forcefield")
+        self._extra = {
+            "solvate": {k: v for k, v in (solvate or {}).items() if k != "padding"},
+            "forcefield": {k: v for k, v in (forcefield or {}).items() if k in ("extra_files",)},
+        }
+        self.solvate.setChecked(solvate is not None)
+        self.solvent_padding.setValue((solvate or {}).get("padding", 12.0))
+        _select(self.forcefield, forcefield["id"] if forcefield else None)
+        self.directory.set_text((forcefield or {}).get("directory"))
+        _select(self.water, (forcefield or {}).get("water"))
+        self.water_directory.set_text((forcefield or {}).get("water_directory"))
+        # the two names of one set of files share a box; the name in the file is kept
+        self._entries = {}
+        for entry in recipe.get("export") or []:
+            box = "charmm" if entry["engine"] == "namd" else entry["engine"]
+            self._entries[box] = dict(entry)
+        cutoffs = {
+            float(entry["cutoff"])
+            for entry in self._entries.values()
+            if entry.get("cutoff") is not None
+        }
+        self.custom_cutoff.setChecked(bool(cutoffs))
+        if cutoffs:
+            self.cutoff.setValue(min(cutoffs))
+        for key, box in self.engines.items():
+            box.setChecked(key in self._entries)
+        chosen = recipe.get("structure_files") or ["pdb"]
+        self._order = list(chosen)
+        for key, box in self.formats.items():
+            box.setChecked(key in chosen)

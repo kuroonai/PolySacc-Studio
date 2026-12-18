@@ -49,7 +49,7 @@ class CrystalSpec(_Model):
     type: Literal["crystal"]
     crystal: str
     supercell: SupercellSpec | None = None
-    faces: tuple[FaceSpec, ...] | None = None
+    faces: tuple[FaceSpec, ...] | None = Field(default=None, min_length=1)
     center: tuple[float, float] = (0.0, 0.0)
     dp: int | None = Field(default=None, ge=1)
     repeats: int | None = Field(default=None, ge=1)

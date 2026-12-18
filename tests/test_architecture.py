@@ -23,7 +23,9 @@ ALLOWED = {
     "validate": {"core", "defs"},
     "recipe": {"core", "defs", "build", "chem", "ff", "export", "io", "validate"},
     # the command line parses arguments and calls the recipe package, nothing else
-    "cli": {"recipe"},
+    "cli": {"recipe", "gui"},
+    # the graphical interface holds widgets and calls the recipe package
+    "gui": {"recipe"},
 }
 
 

@@ -28,6 +28,12 @@ dependencies = [
 polysacc = "polysacc.cli:main"
 
 [project.optional-dependencies]
+gui = [
+    "PySide6>=6.6",
+    "vtk>=9.3",
+    "pyvista>=0.44",
+    "pyvistaqt>=0.11",
+]
 dev = [
     "pytest>=8.0",
     "hypothesis>=6.100",

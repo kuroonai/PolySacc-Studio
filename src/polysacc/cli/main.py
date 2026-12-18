@@ -235,6 +235,14 @@ def _parser() -> argparse.ArgumentParser:
         "Places joined by commas change together; several --set make a grid",
     )
 
+    studio = commands.add_parser(
+        "studio",
+        help="open the graphical interface",
+        description="Open the graphical interface (needs: pip install polysacc[gui]). "
+        "It reads and writes the same recipe files as 'polysacc run'.",
+    )
+    studio.add_argument("recipe", nargs="?", type=Path, metavar="RECIPE", help="a recipe to open")
+
     lister = commands.add_parser(
         "list",
         help="show the crystals, modifications, force fields and engines that can be named",
@@ -376,6 +384,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     out, err = sys.stdout, sys.stderr
     try:
+        if args.command == "studio":
+            from polysacc.gui import launch
+
+            return launch(args.recipe)
         if args.command == "list":
             listing = catalog(tuple(args.definitions or ()))
             if args.what is not None and args.what not in listing:
@@ -397,7 +409,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             builders = {"build": _build, "functionalize": _functionalize, "export": _export}
             _staged(args, builders[args.command](args), out, err)
-    except (ValueError, OSError, NotImplementedError) as error:
+    except (ValueError, OSError, NotImplementedError, RuntimeError) as error:
         print(f"polysacc: error: {error}", file=err)
         return 2
     return 0
