@@ -30,13 +30,13 @@ from polysacc.export import (
     ExportError,
     format_mdp,
     format_prmtop,
-    format_psf,
     format_top,
     write_amber,
     write_charmm,
     write_gromacs,
     write_lammps,
 )
+from polysacc.export.charmm import charmm_orientation, format_crd, image_patches
 from polysacc.export.common import (
     arrange_residues,
     find_waters,
@@ -309,27 +309,95 @@ def test_charmm_files(charmm_case, tmp_path):
     assert np.array_equal(np.frombuffer(raw[4:], dtype="<f8").reshape(-1, 3), system.xyz)
 
 
-def test_charmm_input_warns_about_bonds_across_the_box(tmp_path, registry):
+def test_charmm_files_patch_bonds_across_the_box(tmp_path, registry):
+    """CHARMM does not take the nearest image for bonded terms: the terms that
+    cross the box leave its PSF and come back as image patches. In CHARMM
+    c51b1 this gives the bonded energy of the reference; without it the bond
+    energy of a small crystal was 19 million kcal/mol."""
     forcefield = ForceField("charmm36", "charmm")
     for name, text in (("t.rtf", SYNTHETIC_RTF), ("t.prm", SYNTHETIC_PRM)):
         (tmp_path / name).write_text(text, encoding="utf-8")
         read_charmm_file(forcefield, tmp_path / name)
     crystal = build_crystal(
-        "cellulose_Ibeta", Supercell(1, 1, (True, True)), repeats=1, periodic_chain=True,
+        "cellulose_Ibeta", Supercell(1, 1, (True, True)), repeats=2, periodic_chain=True,
         registry=registry,
     )  # fmt: skip
     system, topology = assign(crystal, forcefield, registry=registry)
     files = write_charmm(system, topology, tmp_path / "out")
-    # CHARMM would take such bonds at their full length: the input stops first
+    patches = image_patches(system, topology)
+    assert patches is not None
+
+    def count(text: str, label: str) -> int:
+        return int(re.search(rf"^\s*(\d+) !{label}", text, re.MULTILINE)[1])
+
+    # one bond per chain crosses the box, with the angles and dihedrals around it
+    full, reduced = files["psf"].read_text(), files["charmm_psf"].read_text()
+    assert count(full, "NBOND") - count(reduced, "NBOND") == system.n_chains == 2
+    rtf = files["rtf"].read_text()
+    block = rtf[rtf.index("PRES IM01") :]
+    moved = {k: len(re.findall(rf"^{k} ", block, re.MULTILINE)) for k in ("BOND", "ANGL", "DIHE")}
+    assert moved["BOND"] == 1 and "PRES IM02" not in rtf  # the same linkage in both chains
+    assert count(full, "NTHETA") - count(reduced, "NTHETA") == 2 * moved["ANGL"] > 0
+    assert count(full, "NPHI") - count(reduced, "NPHI") == 2 * moved["DIHE"] > 0
+    assert re.search(r"^BOND 1C1 2O4$", block, re.MULTILINE)
+    # every atom of a patch term is in the residue or in its image
+    assert all(
+        w[0] in "12" for line in block.splitlines()[1:] for w in line.split()[1:] if w != "END"
+    )
     script = files["charmm"].read_text()
-    assert "bonded to their own periodic images" in script
-    assert script.rstrip().endswith("stop") and "mini " not in script
-    assert "crystal define" not in script
-    psf = format_psf(system, topology).splitlines()
-    at = next(i for i, line in enumerate(psf) if "!NIMPHI" in line)
-    assert psf[at].split()[0] == "0" and psf[at + 1] == "" and psf[at + 2] == ""
+    assert "read psf card name system_charmm.psf" in script
+    commands = re.findall(
+        r"^impatch IM01 prim (\S+) (\S+) (\S+) (\S+) (\S+) noautogen$", script, re.M
+    )
+    assert len(commands) == 2
+    for segment, resid, image, other_segment, other_resid in commands:
+        assert segment == other_segment and resid != other_resid
+        assert image in ("Z0Z0P1R1", "Z0Z0N1R1")  # one box length along the chain
+    # the image atoms are made (update) before the patches name them
+    assert (
+        script.index("crystal build") < script.index("cutim 999.0 imall") < script.index("impatch")
+    )
+    assert script.index("impatch") < script.index("energy atom") < script.index("mini sd")
     assert "cellBasisVector3" in files["namd"].read_text()
-    assert format_psf(system, topology).count("!NATOM") == 1
+    assert "structure          system.psf" in files["namd"].read_text()
+    # a structure without such bonds has no patches and no second PSF
+    assert image_patches(*_finite(tmp_path, registry, forcefield)) is None
+
+
+def _finite(tmp_path, registry, forcefield):
+    crystal = build_crystal("cellulose_Ibeta", Supercell(1, 1), dp=2, registry=registry)
+    return assign(crystal, forcefield, registry=registry)
+
+
+def test_charmm_coordinates_are_turned_to_a_symmetric_cell(tmp_path, registry):
+    """CHARMM builds a crystal with a symmetric matrix of lattice vectors, so
+    the CRD file of a box without right angles is turned to match it."""
+    forcefield = ForceField("charmm36", "charmm")
+    for name, text in (("t.rtf", SYNTHETIC_RTF), ("t.prm", SYNTHETIC_PRM)):
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        read_charmm_file(forcefield, tmp_path / name)
+    crystal = build_crystal(
+        "cellulose_Ibeta", Supercell(1, 1, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    system, topology = assign(crystal, forcefield, registry=registry)
+    system = with_reduced_box(system)
+    turned = charmm_orientation(system)
+    cell = np.asarray(system.box.matrix)
+    assert not np.allclose(cell, cell.T)  # gamma is 96.55 degrees
+    # the same rotation makes the cell symmetric, and it keeps every distance
+    rotation = np.linalg.lstsq(system.xyz, turned.xyz, rcond=None)[0]
+    assert np.allclose(rotation @ rotation.T, np.eye(3), atol=1e-9)
+    assert np.linalg.det(rotation) == pytest.approx(1.0)
+    new_cell = cell @ rotation
+    assert np.allclose(new_cell, new_cell.T, atol=1e-9)
+    assert np.all(np.linalg.eigvalsh(new_cell) > 0)
+    crd = format_crd(system, topology).splitlines()
+    assert any("turned to the orientation CHARMM gives a crystal" in line for line in crd[:6])
+    first = next(line for line in crd if not line.startswith("*") and "EXT" not in line).split()
+    assert [float(v) for v in first[4:7]] == pytest.approx(turned.xyz[0], abs=1e-9)
+    # a box with right angles is left as it is
+    assert charmm_orientation(replace(system, box=None)).xyz is system.xyz
 
 
 # ------------------------------------------------------------------ AMBER

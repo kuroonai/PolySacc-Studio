@@ -10,7 +10,8 @@ written here: the functional forms of other families differ.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -134,16 +135,138 @@ def _mass_lines(topology: Topology) -> list[str]:
     return lines
 
 
-def format_rtf(topology: Topology) -> str:
-    """A topology file that declares the atom types and their masses only.
+def format_rtf(topology: Topology, patches: ImagePatches | None = None) -> str:
+    """A topology file that declares the atom types and their masses and, for
+    chains bonded across the box, the image patches.
 
     CHARMM needs the types declared before it reads the parameters; the
     structure itself comes from the PSF, so no residue is written.
     """
     lines = [*_title(topology, "atom types"), "*", "   36  1", ""]
     lines += _mass_lines(topology)
+    if patches is not None:
+        lines += patches.residues
     lines += ["", "END", ""]
     return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class ImagePatches:
+    """What CHARMM needs for bonds between atoms and periodic images of atoms.
+
+    CHARMM does not take the nearest image for bonded terms. Every bond,
+    angle, dihedral and improper that crosses the box is therefore left out of
+    the PSF (``topology`` here is the one without them) and declared in a
+    patch residue (``residues``, for the RTF), which an ``IMPATCH`` command
+    (``commands``) applies between a residue and a residue of a named image
+    (CHARMM documentation, images.info, "Image Structure File Patching").
+    """
+
+    topology: Topology
+    residues: list[str]
+    commands: list[str]
+
+
+def _image_code(shift: int) -> str:
+    """One lattice shift in CHARMM's image names (crystl.info: ``Z0N1P2R3``)."""
+    return "Z0" if shift == 0 else f"P{shift}" if shift > 0 else f"N{-shift}"
+
+
+def image_patches(system: System, topology: Topology) -> ImagePatches | None:
+    """Image patches for a structure with bonds across the box, else ``None``."""
+    if system.box is None or not is_periodic_molecule(system):
+        return None
+    cell = np.asarray(system.box.matrix, dtype=float)
+    fractional = np.asarray(system.xyz, dtype=float) @ np.linalg.inv(cell)
+
+    def offsets(atoms: list[int], bonded: list[tuple[int, int]]) -> list[tuple[int, ...]]:
+        # the image of each atom that the term uses, relative to its first atom
+        found = {atoms[0]: np.zeros(3, dtype=int)}
+        for a, b in bonded:
+            found[b] = found[a] - np.round(fractional[b] - fractional[a]).astype(int)
+        return [tuple(found[a].tolist()) for a in atoms]
+
+    Bonded = Callable[[list[int]], list[tuple[int, int]]]
+    kinds: list[tuple[str, str, Bonded]] = [
+        ("BOND", "bonds", lambda t: [(t[0], t[1])]),
+        ("ANGL", "angles", lambda t: [(t[0], t[1]), (t[1], t[2])]),
+        ("DIHE", "dihedrals", lambda t: [(t[0], t[1]), (t[1], t[2]), (t[2], t[3])]),
+        ("IMPR", "impropers", lambda t: [(t[0], t[1]), (t[0], t[2]), (t[0], t[3])]),
+    ]
+    names = topology.atom_names.tolist()
+    resindex = system.resindex
+    kept: dict[str, np.ndarray] = {}
+    crossing: dict[tuple[int, int, tuple[int, ...]], list[str]] = {}
+    for keyword, field, bonded in kinds:
+        table = np.asarray(getattr(topology, field))
+        table = table.reshape(-1, 2) if field == "bonds" else table
+        keep = np.ones(len(table), dtype=bool)
+        for row, atoms in enumerate(table.tolist()):
+            images = offsets(atoms, bonded(atoms))
+            distinct = sorted(set(images))
+            if len(distinct) == 1:
+                continue
+            keep[row] = False
+            first, second = distinct[0], distinct[-1]
+            residues = {image: {int(resindex[a]) for a, i in zip(atoms, images) if i == image}
+                        for image in distinct}  # fmt: skip
+            shift = tuple(int(b - a) for a, b in zip(first, second))
+            if (
+                len(distinct) > 2
+                or max(map(abs, shift)) > 1
+                or any(len(r) != 1 for r in residues.values())
+            ):
+                raise ExportError(
+                    "a bonded term spans more than two periodic images, or more than two "
+                    "residues: the box is too small for CHARMM image patches. Use the NAMD "
+                    "input, or build more repeats along the chain"
+                )
+            label = " ".join(("1" if i == first else "2") + names[a] for a, i in zip(atoms, images))
+            key = (next(iter(residues[first])), next(iter(residues[second])), shift)
+            crossing.setdefault(key, []).append(f"{keyword} {label}")
+        kept[field] = table[keep]
+    segments = _segments(system)
+    resid = system.res_seq[system.resindex].tolist()
+    start = np.searchsorted(resindex, np.arange(system.n_residues)).tolist()
+    patch_names: dict[tuple[str, ...], str] = {}
+    commands = []
+    for (one, two, shift), terms in crossing.items():
+        patch = patch_names.setdefault(tuple(sorted(terms)), f"IM{len(patch_names) + 1:02d}")
+        a, b = start[one], start[two]
+        image = "".join(_image_code(s) for s in shift) + "R1"
+        here, there = f"{segments[a]} {resid[a]}", f"{segments[b]} {resid[b]}"
+        commands.append(f"impatch {patch} prim {here} {image} {there} noautogen")
+    residues_text: list[str] = []
+    for terms_key, patch in patch_names.items():
+        residues_text += ["", f"PRES {patch} 0.00  ! bond to a periodic image", *terms_key]
+    # only the atom tables are reduced: this topology is for the PSF writer
+    reduced = replace(
+        topology,
+        bonds=kept["bonds"],
+        angles=kept["angles"],
+        dihedrals=kept["dihedrals"],
+        impropers=kept["impropers"],
+    )
+    return ImagePatches(reduced, residues_text, commands)
+
+
+def charmm_orientation(system: System) -> System:
+    """The structure turned so that its box matrix is symmetric.
+
+    CHARMM builds a crystal from the six cell parameters with a symmetric
+    matrix of lattice vectors (crystl.info, "The Lattice Coordinate System"),
+    where this program, PDB files and the other engines put the first vector
+    along x. For a box with right angles the two are the same.
+    """
+    if system.box is None:
+        return system
+    cell = np.asarray(system.box.matrix, dtype=float)
+    if np.allclose(cell, cell.T, atol=1e-9):
+        return system
+    # polar decomposition: cell = symmetric @ rotation
+    u, _, vt = np.linalg.svd(cell)
+    rotation = u @ vt
+    return replace(system, xyz=np.asarray(system.xyz, dtype=float) @ rotation.T)
 
 
 def format_namd_coordinates(system: System) -> bytes:
@@ -160,7 +283,12 @@ def format_namd_coordinates(system: System) -> bytes:
 def format_crd(system: System, topology: Topology) -> str:
     """Coordinates as an extended CHARMM coordinate card."""
     _require_charmm(topology)
-    lines = [*_title(topology, "coordinates"), "*", f"{system.n_atoms:10d}  EXT"]
+    title = _title(topology, "coordinates")
+    turned = charmm_orientation(system)
+    if turned is not system:
+        title.append("* turned to the orientation CHARMM gives a crystal (symmetric cell matrix)")
+        system = turned
+    lines = [*title, "*", f"{system.n_atoms:10d}  EXT"]
     segments = _segments(system)
     resid = system.res_seq[system.resindex].tolist()
     residue, names = topology.atom_residue_names.tolist(), topology.atom_names.tolist()
@@ -294,39 +422,53 @@ def _image_centering(system: System, topology: Topology) -> list[str]:
     return lines
 
 
-def format_charmm_input(system: System, topology: Topology, name: str) -> str:
-    """A CHARMM input file that reads the files and minimizes."""
+def format_charmm_input(
+    system: System, topology: Topology, name: str, patches: ImagePatches | None = None
+) -> str:
+    """A CHARMM input file that reads the files and minimizes.
+
+    ``patches`` (from ``image_patches``) is needed for a structure with bonds
+    across the box; the input then reads ``name_charmm.psf``.
+    """
+    if patches is None:
+        patches = image_patches(system, topology)
     lines = [*_title(topology, "minimization input"), "*", ""]
     lines += [
         f"read rtf card name {name}.rtf",
         f"read para card flex name {name}.prm",
-        f"read psf card name {name}.psf",
+        f"read psf card name {name}{'' if patches is None else '_charmm'}.psf",
         f"read coor card name {name}.crd",
         "",
     ]
     if system.box is not None:
         a, b, c, alpha, beta, gamma = system.box.parameters
-        if is_periodic_molecule(system):
-            # without image patches CHARMM takes each such bond at its full
-            # length across the box (19 million kcal/mol for a small crystal
-            # in CHARMM c51b1), so the input stops instead of running wrongly
-            lines += [
-                "! Chains in this structure are bonded to their own periodic images.",
-                "! CHARMM needs image patches (IMPATCH) for such bonds, and they are not",
-                "! written here. Use the NAMD input, which handles bonds across the box.",
-                "echo this structure has bonds across the box: use the NAMD input",
-                "stop",
-                "",
-            ]
-            return "\n".join(lines)
+        nonbonded = [
+            "atom vatom vfswitch cutnb 14.0 ctofnb 12.0 ctonnb 10.0 -",
+            "       ewald pmewald kappa 0.34 order 6 "
+            f"fftx {_fft_size(a)} ffty {_fft_size(b)} fftz {_fft_size(c)}",
+        ]
         lines += [
             f"crystal define triclinic {a:.6f} {b:.6f} {c:.6f} {alpha:.6f} {beta:.6f} {gamma:.6f}",
             "crystal build cutoff 14.0 noper 0",
             *_image_centering(system, topology),
-            "energy atom vatom vfswitch cutnb 14.0 ctofnb 12.0 ctonnb 10.0 -",
-            "       ewald pmewald kappa 0.34 order 6 "
-            f"fftx {_fft_size(a)} ffty {_fft_size(b)} fftz {_fft_size(c)}",
         ]
+        if patches is not None:
+            # The image atoms must exist before a patch can name them. All of
+            # them are kept (imall, with a cut-off beyond the box): when the
+            # list of image atoms changed during a minimization, CHARMM c51b1
+            # lost the exclusions of the patched bonds (172 000 kcal/mol).
+            lines += [
+                "",
+                "! bonds between atoms and periodic images of atoms (see the PRES",
+                f"! entries of {name}.rtf); {name}_charmm.psf leaves these terms out.",
+                "! Every image atom is kept, so that the list never changes.",
+                f"update {nonbonded[0]}",
+                f"{nonbonded[1]} -",
+                "       cutim 999.0 imall",
+                *patches.commands,
+                "",
+            ]
+        lines += [f"energy {nonbonded[0]}", nonbonded[1]]
     else:
         lines.append("energy atom vatom vfswitch cutnb 14.0 ctofnb 12.0 ctonnb 10.0")
     if len(find_waters(system, topology)):
@@ -405,7 +547,8 @@ def write_charmm(
     *,
     allow_incomplete: bool = False,
 ) -> dict[str, Path]:
-    """Write ``name.psf``, ``name.crd``, ``name.pdb``, ``name.rtf``, ``name.prm`` and the
+    """Write ``name.psf``, ``name.crd``, ``name.pdb``, ``name.rtf``, ``name.prm`` (and
+    ``name_charmm.psf`` for a structure with bonds across the box) and the
     starter inputs ``charmm_min.inp`` and ``namd_min.conf``.
 
     The PDB file carries the same coordinates as the CRD file, for NAMD, which
@@ -417,8 +560,10 @@ def write_charmm(
     _require_charmm(topology)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
+    patches = image_patches(system, topology)
     files = {
         "psf": directory / f"{name}.psf",
+        **({"charmm_psf": directory / f"{name}_charmm.psf"} if patches is not None else {}),
         "crd": directory / f"{name}.crd",
         "pdb": directory / f"{name}.pdb",
         "coor": directory / f"{name}.coor",
@@ -431,8 +576,10 @@ def write_charmm(
     write_text(files["crd"], format_crd(system, topology))
     write_text(files["pdb"], _format_pdb(system, topology))
     files["coor"].write_bytes(format_namd_coordinates(system))
-    write_text(files["rtf"], format_rtf(topology))
+    if patches is not None:
+        write_text(files["charmm_psf"], format_psf(system, patches.topology))
+    write_text(files["rtf"], format_rtf(topology, patches))
     write_text(files["prm"], format_prm(topology, find_waters(system, topology)))
-    write_text(files["charmm"], format_charmm_input(system, topology, name))
+    write_text(files["charmm"], format_charmm_input(system, topology, name, patches))
     write_text(files["namd"], format_namd_input(system, topology, name))
     return files

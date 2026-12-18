@@ -16,7 +16,7 @@ files = write_gromacs(typed, topology, "out/gromacs")   # returns {kind: path}
 | Engine | Function | Files | Force fields |
 |---|---|---|---|
 | GROMACS | `write_gromacs` | `system.top`, `system.gro`, `em.mdp`, `nvt.mdp` (and `npt.mdp` with a box) | CHARMM36, GLYCAM06 |
-| CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.coor`, `system.rtf`, `system.prm`, `charmm_min.inp`, `namd_min.conf` | CHARMM36 |
+| CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.coor`, `system.rtf`, `system.prm`, `charmm_min.inp` (and `system_charmm.psf` with bonds across the box), `namd_min.conf` | CHARMM36 |
 | AMBER | `write_amber` | `system.prmtop`, `system.inpcrd`, `min.in` (and `nvt.in`, `npt.in` with a box) | GLYCAM06 |
 | LAMMPS | `write_lammps` | `system.data`, `system.settings`, `in.min` | CHARMM36, GLYCAM06 |
 
@@ -129,9 +129,9 @@ Extra salt beyond the counterions is not added.
   GROMACS or LAMMPS for either.
 - **Chains bonded across the box** (infinite chains): GROMACS files set
   `periodic-molecules = yes`; NAMD and LAMMPS handle such bonds directly.
-  CHARMM needs image patches for them, which are not written: for such a
-  structure `charmm_min.inp` reads the files, says so and stops, and the NAMD
-  input is the one to use. AMBER files are refused, because the AMBER programs do not apply
+  CHARMM does not take the nearest image for bonded terms, so the CHARMM files
+  use image patches (see "CHARMM: bonds across the box"). AMBER files are
+  refused, because the AMBER programs do not apply
   the box to bonded terms (override with `allow_periodic_bonds=True`).
 - **Box shape.** Engines want a box whose second and third vectors lean by at
   most half a box length. Where a crystal's box leans more (cellulose II), the
@@ -278,7 +278,7 @@ CHARMM c51b1 (built from source with gfortran 15 in WSL, without MPI) ran
 |---|---|---|
 | Finite crystal with sulfate and methyl groups and sodium | 738 | minimized, 1000 steps, no warnings |
 | Sulfated chain with sodium in TIP3P water | 4753 | minimized, 1000 steps, no warnings |
-| Cellulose I-beta crystal, chains bonded across the box | 4032 | files read; the input stops with a message (no image patches) |
+| Cellulose I-beta crystal, chains bonded across the box | 4032 | minimized, 1000 steps, no warnings (with image patches, see below) |
 
 Energies before the minimization, against `single_point_energy`:
 
@@ -304,14 +304,50 @@ The first runs failed, and the exporter was changed for each cause:
   and pulled them apart (bond energy 658 000 kcal/mol). Only segments of
   one-residue molecules (water, ions) are re-centred now.
 - With chains bonded across the box, CHARMM ran with a bond energy of 19
-  million kcal/mol. The input now stops instead.
+  million kcal/mol. Image patches are now written (next section).
+
+### CHARMM: bonds across the box
+
+CHARMM computes a bond from the coordinates as they are, not to the nearest
+periodic image. For a chain bonded to its own image, three things are written
+(CHARMM documentation, `images.info`, "Image Structure File Patching"):
+
+- `system_charmm.psf`: the PSF without the bonds, angles, dihedrals and
+  impropers that cross the box. `system.psf`, which NAMD reads, keeps them.
+- Patch residues (`PRES IM01`, ...) in `system.rtf` that list those terms
+  between a residue (`1`) and a residue of an image (`2`). Chains with the
+  same linkage share one patch.
+- One `impatch` command per bond across the box in `charmm_min.inp`, which
+  names the image (for example `Z0Z0P1R1`: one box length along the third
+  lattice vector).
+
+Two more things follow from how CHARMM treats a crystal:
+
+- `system.crd` is turned to the orientation CHARMM gives a box without right
+  angles (a symmetric matrix of lattice vectors; `crystl.info`, "The Lattice
+  Coordinate System"). Its title says so. The PDB and `.coor` files keep the
+  usual orientation, with the first lattice vector along x. Before this the
+  CHARMM input was wrong for any box without right angles.
+- The input keeps every image atom (`cutim 999.0 imall`). With only the image
+  atoms near the box, CHARMM c51b1 lost the exclusions of the patched bonds
+  when the list changed during a minimization (the energy rose by 172 000
+  kcal/mol at step 50 of the second minimizer). This costs memory and time
+  for large systems.
+
+Checked in CHARMM c51b1 with the I-beta crystal of 4032 atoms: the bonded
+energy equals the reference in every printed digit (16044.3985 kcal/mol), the
+total is 25216.2292 against 25216.2779 from LAMMPS and 25216.0948 from NAMD,
+and 1000 steps of minimization end at 15080.59 kcal/mol without warnings.
+
+Not supported: a box so small that one bonded term reaches more than two
+images (the exporter says so and points to the NAMD input).
 
 ### NAMD
 
 NAMD 3.0.3 (Linux multicore CUDA build, in WSL) ran `namd_min.conf` for the
 same three CHARMM36 systems on 2026-12-17, 1000 steps each, without errors.
 This includes the crystal with chains bonded across the box, which CHARMM
-cannot run from these files.
+could not run from these files at the time (it can now, with image patches).
 
 Energies before the minimization, against `single_point_energy` (kcal/mol;
 NAMD prints the angle and Urey-Bradley energies as one number):
@@ -379,6 +415,7 @@ The reference (`single_point_energy`) has no non-bonded part with a box.
 | | GROMACS | 16044.2639 | -846.0899 | 10008.8623 | 25206.9790 |
 | | LAMMPS | 16044.3985 | -837.1575 | 10009.0369 | 25216.2779 |
 | | NAMD | 16044.3945 | -837.1363 | 10008.8367 | 25216.0948 |
+| | CHARMM | 16044.3985 | -837.1576 | 10008.9882 | 25216.2292 |
 
 **GLYCAM06**
 
@@ -396,8 +433,8 @@ The reference (`single_point_energy`) has no non-bonded part with a box.
 | | GROMACS | 8658.4178 | -1421.6938 | 17326.8642 | 24563.5755 |
 | | LAMMPS | 8658.5748 | -1421.9436 | 17326.8511 | 24563.4823 |
 
-CHARMM does not run the crystal with chains across the box, and AMBER files
-are not written for it (see "Rules that apply to every format").
+AMBER files are not written for the crystal with chains across the box (see
+"Rules that apply to every format").
 
 **Stated tolerance.** With the same functional form, the engines agree with
 each other and with the reference within:
@@ -481,6 +518,5 @@ python -m pytest tests/test_export.py
 If a run fails or an energy disagrees, please report the engine version, the
 command and the message.
 
-Not yet done: CHARMM image patches for chains bonded across the box. The
-engine runs are not part of the test suite, because the engines are not
+The engine runs are not part of the test suite, because the engines are not
 installed where the tests run; `tools/engine_energies/` repeats them.
