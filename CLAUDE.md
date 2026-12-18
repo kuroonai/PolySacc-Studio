@@ -6,16 +6,15 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Phase 8 (GUI) in progress, for cellulose** (started 2026-12-17; PySide6
-with VTK through PyVista confirmed that day, as the optional install
-`polysacc[gui]`). All three steps are done and await approval: the form window with
-recipe open and save, check and export; the live display of counts, charge,
-degree of substitution and warnings; the 3D view with picking of atoms,
-residues, chains, crystal faces and sites, and measurements. Phase 7 (CLI: recipe files,
+**Phase 6 (additional polysaccharides) resumed** on 2026-12-17, after
+Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
+form in pages, menus and toolbar, the live display, the 3D view with picking,
+settings for force-field files and simulation programs, and running the
+starter minimization (`polysacc minimize`); PySide6 with VTK through PyVista
+as the optional install `polysacc[gui]`. A user manual is in `docs/manual/`. Phase 7 (CLI: recipe files,
 `polysacc build`, `functionalize`, `export`, `run`, `list`, batch sweeps) was
-approved on 2026-12-17 for cellulose. **Phase 6 is paused, not finished**: the general builder
-is done (2026-12-17); further residues and crystal packings follow once the
-cellulose path works end to end. Phase 5
+approved on 2026-12-17 for cellulose. In Phase 6 the general builder
+is done (2026-12-17); further residues and crystal packings are the open work. Phase 5
 (exporters for GROMACS, CHARMM/NAMD, AMBER and LAMMPS) was approved on
 2026-12-17. Phase 1 was completed and its architecture
 (`docs/ARCHITECTURE.md`) approved on 2026-12-16. Phase 2 was approved and

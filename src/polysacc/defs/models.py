@@ -223,6 +223,9 @@ class ResidueDef(_Model):
     hydroxyl_geometry: HydroxylGeometry | None = None
     template: Template
     charge: int = 0
+    # the atoms that carry the charge of a charged residue, for example the
+    # carbon and the two oxygens of a carboxylate; counterions are placed there
+    charged_atoms: list[AtomName] = Field(default_factory=list)
     forcefields: dict[Identifier, ResidueFF] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -231,6 +234,8 @@ class ResidueDef(_Model):
         known = set(names)
         if len(known) != len(names):
             raise ValueError(f"residue {self.id}: duplicate atom names")
+        if not set(self.charged_atoms) <= known:
+            raise ValueError(f"residue {self.id}: charged_atoms names atoms it does not have")
         for name, element in self.atoms:
             if element not in ATOMIC_WEIGHTS:
                 raise ValueError(f"residue {self.id}: unknown element {element!r} for {name}")

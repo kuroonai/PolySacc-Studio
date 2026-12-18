@@ -451,7 +451,7 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
             f"{system.n_chains} chains",
         ]
         spec = recipe.functionalize
-        if spec is not None and spec.steps:
+        if spec is not None and (spec.steps or spec.counterions is not None):
             ions = spec.counterions
             system, report = functionalize(
                 system,

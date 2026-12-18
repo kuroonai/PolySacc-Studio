@@ -761,3 +761,31 @@ def test_surface_degree_of_substitution(crystal, registry):
         Step("sulfate", Target(surface_ds=0.2), Scope(positions=("O6",)))
     with pytest.raises(ValueError, match="cannot be negative"):
         Target(surface_ds=-0.1)
+
+
+def test_counterions_answer_charged_residues(registry):
+    """A chain of uronate residues is charged as built: counterions are placed
+    for its residues as for added groups, next to the carboxylate."""
+    from polysacc.build import build_glycan
+
+    pectin = build_glycan("{DGalpAa1-4}5DGalpAa1-OH", registry)
+    assert formal_charge(pectin, registry) == -6
+    system, report = functionalize(
+        pectin, [], seed=1, registry=registry, counterions=Counterions("sodium")
+    )
+    assert report.charge_before_counterions == -6 and report.counterions == {"sodium": 6}
+    assert report.net_charge == 0 and formal_charge(system, registry) == 0
+    ions = system.xyz[-6:]
+    carbons = pectin.xyz[pectin.names == "C6"]
+    nearest = np.linalg.norm(ions[:, None, :] - carbons[None, :, :], axis=2).min(axis=1)
+    assert nearest.max() < 9.0 and closest_contact(system).distance > 1.5
+    # calcium takes two residues each; a sulfate added on top is counted with them
+    _, report = functionalize(
+        pectin, [], seed=1, registry=registry, counterions=Counterions("calcium")
+    )
+    assert report.counterions == {"calcium": 3}
+    step = Step("sulfate", Target(count=2), Scope(positions=("O2",)))
+    _, report = functionalize(
+        pectin, [step], seed=1, registry=registry, counterions=Counterions("sodium")
+    )
+    assert report.counterions == {"sodium": 8} and report.net_charge == 0

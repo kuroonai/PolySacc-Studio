@@ -36,14 +36,14 @@ Files searched:
 | Cellulose | β-D-Glc (1→4) | `BGLC` + `14bb` | `4GB`, `0GB`, `ROH` | glucose 1→4 blocks (`GLC0`/`GLC`/`GLCN` in the ports) |
 | Amylose | α-D-Glc (1→4) | `AGLC` + `14ab` (axial C1 on equatorial O4; built and assigned, Phase 6) | `4GA`, `0GA` (assigned, Phase 6) | all hexopyranose anomers and linkages listed in the mtb |
 | Amylopectin branch | α-D-Glc (1→6) | `16AT` (assigned, Phase 6) | 4,6-branch residue found by its atoms (assigned, Phase 6) | 1→6 blocks present; branch residue: check |
-| Chitin | β-D-GlcNAc (1→4) | `BGLCNA` + `14bb` | `4YB`, `0YB` | not found |
+| Chitin | β-D-GlcNAc (1→4) | `BGLCNA` + `14bb` (assigned, Phase 6) | `4YB`, `0YB` (assigned, Phase 6) | not found |
 | Chitosan | β-D-GlcN (1→4) | `2AGLC0` (neutral), `2AGLC1` (+1), `BGLCN` (+1) | not found in this bundle | not found |
 | Xylan | β-D-Xyl (1→4) | `BXYL` + `14bb` (assigned, Phase 6) | `4XB`, `0XB` (assigned, Phase 6) | not found (hexopyranoses only) |
 | Mannan | β-D-Man (1→4) | `BMAN` + `14bb` (assigned, Phase 6) | `4MB`, `0MB` (assigned, Phase 6) | present (all hexopyranose epimers) |
 | Xyloglucan | Glc backbone, α-Xyl (1→6), Gal, Fuc | `BGLC`, `AXYL`, `BGAL`, `AFUC` + `16AT`; branch patches: check | `4GB`, `0XA`: check; branch residues: check | not found (needs xylose) |
-| Alginate | β-D-ManA, α-L-GulA (1→4) | `BMANA` (−1), `ALGULA` (α-L-guluronic, −1); linkage patch: check | check | uronate blocks `MB4U`, `LA4U` named in the header |
-| Pectin (homogalacturonan) | α-D-GalA (1→4) | `AGALA` (−1) | `4OA`, `0OA` | uronate block named in the header: check which |
-| Hyaluronan | β-D-GlcA (1→3) β-D-GlcNAc (1→4) | `BGLCA` (−1), `BGLCNA`, `13bb`, `14bb` | `4ZB`, `3YB` | GlcA `GB4U` yes; GlcNAc not found |
+| Alginate | β-D-ManA, α-L-GulA (1→4) | `BMANA` (−1), `ALGULA` (α-L-guluronic, −1) + `14bb`, `14aa`, `14ba`, `14ab` (assigned, Phase 6) | no mannuronate or guluronate unit in GLYCAM_06j-1.prep: refused | uronate blocks `MB4U`, `LA4U` named in the header |
+| Pectin (homogalacturonan) | α-D-GalA (1→4) | `AGALA` (−1) + `14aa` (assigned, Phase 6) | `4OA`, `0OA` (assigned, Phase 6) | uronate block named in the header: check which |
+| Hyaluronan | β-D-GlcA (1→3) β-D-GlcNAc (1→4) | `BGLCA` (−1), `BGLCNA`, `13bb`, `14bb` (assigned, Phase 6) | `4ZB`, `3YB` (assigned, Phase 6) | GlcA `GB4U` yes; GlcNAc not found |
 
 ## Functional groups
 

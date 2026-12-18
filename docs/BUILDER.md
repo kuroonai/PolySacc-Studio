@@ -58,6 +58,36 @@ units = [
 | `aDGalp`, `bDGalp` | alpha-, beta-D-galactopyranose | `AGAL`, `BGAL` | `LA`, `LB` |
 | `aDManp`, `bDManp` | alpha-, beta-D-mannopyranose | `AMAN`, `BMAN` | `MA`, `MB` |
 | `aDXylp`, `bDXylp` | alpha-, beta-D-xylopyranose | `AXYL`, `BXYL` | `XA`, `XB` |
+| `aDGlcpNAc`, `bDGlcpNAc` | N-acetyl-alpha-, -beta-D-glucosamine | `AGLCNA`, `BGLCNA` | `YA`, `YB` |
+| `aDGlcpA`, `bDGlcpA` | alpha-, beta-D-glucuronate (charge -1) | `AGLCA`, `BGLCA` | `ZA`, `ZB` |
+| `aDGalpA` | alpha-D-galacturonate (charge -1) | `AGALA` | `OA` |
+| `bDManpA` | beta-D-mannuronate (charge -1) | `BMANA` | none in GLYCAM06j-1 |
+| `aLGulpA` | alpha-L-guluronate (charge -1) | `ALGULA` | none in GLYCAM06j-1 |
+
+In a sequence the part after the ring letter names the variant: `DGlcpNAcb1-4`,
+`DGalpAa1-4`, `LGulpAa1-4`. With these residues the builder makes chains of
+
+| Polysaccharide | Sequence (six residues) | Force fields |
+|---|---|---|
+| chitin | `{DGlcpNAcb1-4}5DGlcpNAcb1-OH` | CHARMM36, GLYCAM06 |
+| hyaluronan | `{DGlcpAb1-3DGlcpNAcb1-4}2DGlcpAb1-3DGlcpNAcb1-OH` | CHARMM36, GLYCAM06 |
+| homogalacturonan (pectin) | `{DGalpAa1-4}5DGalpAa1-OH` | CHARMM36, GLYCAM06 |
+| alginate | `{DManpAb1-4LGulpAa1-4}2DManpAb1-4LGulpAa1-OH` | CHARMM36 only |
+| glucuronoxylan branch | `DGlcpAa1-2DXylpb1-4DXylpb1-OH` | CHARMM36, GLYCAM06 |
+
+These are single chains with starting torsions, not crystal packings. The
+uronate residues carry a charge of -1 as built; counterions (`counterions` in
+a recipe, `--counterion`) are placed next to their carboxylate groups as for
+added groups. The N-acetyl group of GLYCAM06 has 1-4 scaling factors that
+differ from those of the sugar, which the AMBER files carry but the GROMACS
+and LAMMPS writers do not write yet: with GLYCAM06, export N-acetylated
+sugars to AMBER.
+
+**L sugars.** The torsions of a linkage definition are those of D sugars in
+the 4C1 chair. A ring of the other handedness with the same axial or
+equatorial bonds (alpha-L-guluronate in the 1C4 chair) is their mirror image
+and is built with the torsions of opposite sign: phi follows the ring of the
+donor, psi the ring of the acceptor.
 
 Linkages from position 1 to positions 2, 3, 4 and 6 are defined. A force
 field does not treat a linkage by the names of the two sugars but by how the
@@ -123,9 +153,11 @@ polysaccharide is needed; none is included yet.
 
 - A monosaccharide that `top_all36_carb.rtf` contains: add a line to
   `RESIDUES` in `tools/make_carbohydrate_data.py` (its CHARMM name, PDB name
-  and GLYCAM code) and run the tool. Residues with atoms other than ring
-  carbons, hydroxyl groups and hydrogens (N-acetyl, carboxylate) need the
-  tool extended first.
+  and GLYCAM code) and run the tool; residues of
+  `stream/carb/toppar_all36_carb_imlab.str` are found as well. N-acetyl and
+  carboxylate groups are handled; their GLYCAM atom names are listed in
+  `GLYCAM_NAMES`. Other kinds of atoms (amines, sulfates as part of the
+  residue) need the tool extended first.
 - Any other residue or linkage: write a definition file by hand, as described
   in `docs/ARCHITECTURE.md`; give its source.
 - A linkage takes part in the automatic choice when its `donor.orientation`
@@ -133,8 +165,8 @@ polysaccharide is needed; none is included yet.
 
 ## Not yet done
 
-- Residues other than the eight above (N-acetylglucosamine, uronic acids,
-  fucose, rhamnose, arabinose, furanoses).
+- Residues other than those above (glucosamine, N-acetylgalactosamine,
+  iduronate, fucose, rhamnose, arabinose, furanoses).
 - Linkages from a position other than 1 (ketoses, sialic acids) and 1<->1.
 - Ends other than `-OH` (for example a methyl glycoside, `-OME`).
 - Torsions for sequences that overlap with the starting values (see above).

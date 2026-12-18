@@ -282,3 +282,92 @@ def test_built_sequences_get_a_complete_topology(registry, forcefield_id):
         energy = single_point_energy(system, topology)
         # a starting structure, not a minimized one, but nothing overlaps
         assert energy["total"] < 200.0 * system.n_residues, (text, energy["total"])
+
+
+# ------------------------------------- amino sugars and uronates (Phase 6)
+def test_acetamido_and_uronate_residues(registry):
+    nag = registry.residue("bDGlcpNAc")
+    assert "O2" not in nag.sites and set(nag.sites) == {"O1", "O3", "O4", "O6"}
+    assert {"N", "HN", "C", "O", "CT"} <= set(nag.atom_names) and nag.charge == 0
+    assert nag.forcefields["charmm36"].residue == "BGLCNA"
+    assert nag.forcefields["glycam06"].residue == "YB"
+    assert nag.forcefields["glycam06"].atoms["CT"] == "CME"
+    glucose = registry.residue("bDGlcp")
+    for carbon in ("C1", "C3", "C4", "C5"):  # the gluco configuration is kept
+        assert _handedness(nag, carbon) == _handedness(glucose, carbon)
+    assert _handedness(registry.residue("aDGlcpNAc"), "C1") != _handedness(glucose, "C1")
+
+    for key, charmm, glycam in (
+        ("bDGlcpA", "BGLCA", "ZB"),
+        ("aDGlcpA", "AGLCA", "ZA"),
+        ("aDGalpA", "AGALA", "OA"),
+        ("bDManpA", "BMANA", None),
+        ("aLGulpA", "ALGULA", None),
+    ):
+        acid = registry.residue(key)
+        assert acid.charge == -1 and acid.charged_atoms == ["C6", "O61", "O62"], key
+        assert "O6" not in acid.sites and {"O2", "O3", "O4"} <= set(acid.sites), key
+        assert acid.forcefields["charmm36"].residue == charmm
+        # no unit is claimed where the GLYCAM06j-1 files have none
+        assert ("glycam06" in acid.forcefields) == (glycam is not None), key
+        if glycam:
+            assert acid.forcefields["glycam06"].residue == glycam
+    galacturonate = registry.residue("aDGalpA")
+    assert _handedness(galacturonate, "C4") != _handedness(registry.residue("aDGlcpA"), "C4")
+
+
+def test_a_mirror_image_ring_takes_mirrored_torsions(registry):
+    """alpha-L-guluronate has the ring of the other handedness: its (1->4)
+    linkage is built with the torsions of the definition, sign reversed, and
+    the chain does not fold onto itself."""
+    system = build_glycan("{LGulpAa1-4}5LGulpAa1-OH", registry)  # no overlap error
+    geo = registry.linkage(system.provenance["linkages"][0]).geometry
+    c1, o5 = _position(system, 0, "C1"), _position(system, 0, "O5")
+    oxygen, c4 = _position(system, 1, "O4"), _position(system, 1, "C4")
+    reference = _position(system, 1, geo.psi_ref)
+    assert dihedral(o5, c1, oxygen, c4) == pytest.approx(-geo.phi, abs=1e-3)
+    assert dihedral(c1, oxygen, c4, reference) == pytest.approx(-geo.psi, abs=1e-3)
+    # in a mixed chain each torsion follows the ring it turns about
+    mixed = build_glycan("DManpAb1-4LGulpAa1-4DManpAb1-OH", registry)
+    first, second = (registry.linkage(key).geometry for key in mixed.provenance["linkages"][:2])
+    phi = dihedral(_position(mixed, 0, "O5"), _position(mixed, 0, "C1"),
+                   _position(mixed, 1, "O4"), _position(mixed, 1, "C4"))  # fmt: skip
+    psi = dihedral(_position(mixed, 0, "C1"), _position(mixed, 1, "O4"),
+                   _position(mixed, 1, "C4"), _position(mixed, 1, first.psi_ref))  # fmt: skip
+    assert phi == pytest.approx(first.phi, abs=1e-3)  # the donor is a D ring
+    assert psi == pytest.approx(-first.psi, abs=1e-3)  # the acceptor an L ring
+    assert second.phi != 0.0
+
+
+CHARGED = [  # sequence, net charge
+    ("{DGlcpNAcb1-4}5DGlcpNAcb1-OH", 0),  # chitin
+    ("{DGlcpAb1-3DGlcpNAcb1-4}2DGlcpAb1-3DGlcpNAcb1-OH", -3),  # hyaluronan
+    ("{DGalpAa1-4}5DGalpAa1-OH", -6),  # homogalacturonan (pectin)
+    ("DGlcpAa1-2DXylpb1-4DXylpb1-OH", -1),  # a glucuronoxylan branch
+]
+ALGINATE = "{DManpAb1-4LGulpAa1-4}2DManpAb1-4LGulpAa1-OH"
+
+
+@pytest.mark.parametrize("forcefield_id", ["charmm36", "glycam06"])
+def test_amino_sugars_and_uronates_get_a_complete_topology(registry, forcefield_id):
+    directory = forcefield_directory(forcefield_id) or REAL[forcefield_id]
+    if not directory.is_dir():
+        pytest.skip(f"the files of {forcefield_id} are not available")
+    forcefield = load_forcefield(forcefield_id, directory, registry=registry)
+    for text, charge in CHARGED:
+        try:
+            system, topology = assign(build_glycan(text, registry), forcefield, registry=registry)
+        except IncompleteTopologyError as error:
+            pytest.fail(f"{text}: {error}")
+        assert topology.complete, text
+        assert topology.net_charge == pytest.approx(charge, abs=1e-6), text
+        whole = np.round(topology.residue_charges)
+        assert np.allclose(topology.residue_charges, whole, atol=0.25), text
+        assert single_point_energy(system, topology)["total"] < 400.0 * system.n_residues, text
+    alginate = build_glycan(ALGINATE, registry)
+    if forcefield_id == "charmm36":
+        _, topology = assign(alginate, forcefield, registry=registry)
+        assert topology.complete and topology.net_charge == pytest.approx(-6.0, abs=1e-6)
+    else:  # GLYCAM06j-1 has no mannuronate or guluronate: refused, not approximated
+        with pytest.raises(IncompleteTopologyError, match="no entry for force field glycam06"):
+            assign(alginate, forcefield, registry=registry)

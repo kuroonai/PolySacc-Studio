@@ -722,6 +722,27 @@ def _add_counterions(
     return system, needed
 
 
+def _charged_residues(system: System, registry: Registry) -> list[tuple[int, Array, Array]]:
+    """The charged residues of the polymer as (charge, place, outward direction):
+    where a counterion for each belongs. Ions and solvent are not counted."""
+    found: list[tuple[int, Array, Array]] = []
+    polymer = polymer_residues(system, registry)
+    order = np.argsort(system.resindex, kind="stable")
+    bounds = np.searchsorted(system.resindex[order], np.arange(system.n_residues + 1))
+    for res in np.nonzero(polymer)[0].tolist():
+        definition = registry.residue(str(system.res_defs[res]))
+        if not definition.charge:
+            continue
+        atoms = order[bounds[res] : bounds[res + 1]]
+        centre = system.xyz[atoms].mean(axis=0)
+        carriers = atoms[np.isin(system.names[atoms], definition.charged_atoms)]
+        middle = system.xyz[carriers].mean(axis=0) if len(carriers) else centre
+        away = middle - centre
+        outward = unit(away) if float(np.linalg.norm(away)) > 1e-6 else np.array([0.0, 0.0, 1.0])
+        found.append((definition.charge, middle, outward))
+    return found
+
+
 def functionalize(
     system: System,
     steps: Sequence[Step],
@@ -742,7 +763,8 @@ def functionalize(
     """
     registry = registry or Registry.default()
     rng = np.random.Generator(np.random.PCG64(seed))
-    groups: list[tuple[int, Array, Array]] = []
+    # counterions answer the charged residues of the structure and the groups added
+    groups: list[tuple[int, Array, Array]] = _charged_residues(system, registry)
     reports: list[StepReport] = []
     surface, surface_sites = _surface(system, registry)
     n_surface = int(surface.sum())

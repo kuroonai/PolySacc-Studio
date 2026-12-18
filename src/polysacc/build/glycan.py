@@ -18,7 +18,7 @@ from numpy.typing import NDArray
 from scipy.spatial import cKDTree
 
 from polysacc.build.chain import _sources, _template, assemble
-from polysacc.core.geometry import angle, kabsch, place_atom
+from polysacc.core.geometry import angle, dihedral, kabsch, place_atom
 from polysacc.core.system import System
 from polysacc.defs.loader import Registry, check_linkage_fits
 from polysacc.defs.models import LinkageDef, ResidueDef
@@ -177,6 +177,23 @@ def parse_sequence(text: str, registry: Registry | None = None) -> list[Unit]:
     return [unit for unit in units if unit is not None]
 
 
+def _ring_sense(residue: ResidueDef) -> float:
+    """+1 or -1: the handedness of the ring, from the sign of the torsion over
+    its last and first three atoms (O5-C1-C2-C3 in a pyranose).
+
+    The torsions of a linkage definition are those of rings of positive sense
+    (D sugars in the 4C1 chair). A ring of negative sense with the same axial
+    or equatorial bonds is their mirror image, as an L sugar in the 1C4 chair
+    is, and a mirror image has the same torsions with the opposite sign.
+    """
+    ring = residue.ring
+    if len(ring) < 4:
+        return 1.0
+    xyz = _template(residue)
+    torsion = dihedral(xyz[ring[-1]], xyz[ring[0]], xyz[ring[1]], xyz[ring[2]])
+    return -1.0 if torsion < 0.0 else 1.0
+
+
 def _place_donor(
     donor: ResidueDef,
     acceptor: ResidueDef,
@@ -197,7 +214,7 @@ def _place_donor(
         oxygen,
         float(np.linalg.norm(c_ref - o_ref)),
         geo.angle,
-        geo.psi,
+        geo.psi * _ring_sense(acceptor),  # psi turns about a bond of the acceptor
     )
     third = place_atom(
         acceptor_xyz[site.carbon],
@@ -205,7 +222,7 @@ def _place_donor(
         carbon,
         float(np.linalg.norm(phi_ref - c_ref)),
         angle(o_ref, c_ref, phi_ref),
-        geo.phi,
+        geo.phi * _ring_sense(donor),  # phi turns about a bond of the donor
     )
     rot, trans = kabsch(np.array([o_ref, c_ref, phi_ref]), np.array([oxygen, carbon, third]))
     return {name: rot @ xyz + trans for name, xyz in ref.items()}
