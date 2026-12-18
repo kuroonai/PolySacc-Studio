@@ -13,6 +13,10 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 - finite crystals and crystals with infinite (periodic) chains
 - single chains of any length
 - PDB, mmCIF, GRO, and XYZ files
+- a general builder for linear and branched oligo- and polysaccharides from
+  a sequence such as `DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH`, with
+  alpha/beta glucose, galactose, mannose and xylose and (1->2), (1->3),
+  (1->4) and (1->6) linkages (see `docs/BUILDER.md`)
 - functionalization: sulfate half-ester, carboxylate (oxidized C6), acetyl and
   methyl groups, placed by hydroxyl position (O2, O3, O6), crystal face,
   surface or bulk, chain end, or an exact site list; to a target degree of
@@ -97,6 +101,15 @@ write_gro(bulk, "bulk.gro")
 
 # A single chain of 12 residues.
 chain = build_chain(["bDGlcp"] * 12, "b14")
+```
+
+Build other polysaccharides from a sequence (`docs/BUILDER.md`):
+
+```python
+from polysacc.build import build_glycan
+
+amylose = build_glycan("{DGlcpa1-4}19DGlcpa1-OH")
+branched = build_glycan("DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH")
 ```
 
 Functionalize a crystal:

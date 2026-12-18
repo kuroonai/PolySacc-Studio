@@ -1,0 +1,284 @@
+"""The general builder: sequences, branching, the residues and linkages
+generated from the CHARMM36 internal-coordinate tables."""
+
+from __future__ import annotations
+
+import itertools
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from polysacc.build import Unit, build_chain, build_glycan, find_linkage, parse_sequence
+from polysacc.build.glycan import (
+    CloseContactWarning,
+    OverlapError,
+    SequenceError,
+    site_orientation,
+)
+from polysacc.core.geometry import angle, dihedral
+from polysacc.ff import IncompleteTopologyError, assign, forcefield_directory, load_forcefield
+from polysacc.validate.energy import single_point_energy
+
+REPO = Path(__file__).resolve().parents[1]
+REAL = {
+    "charmm36": REPO / "reference/forcefields/charmm36/toppar",
+    "glycam06": REPO / "reference/forcefields/glycam06/leaprc_GLYCAM_06j-1_2014-03-14",
+}
+GENERATED = ["aDGlcp", "aDGalp", "bDGalp", "aDManp", "bDManp", "aDXylp", "bDXylp"]
+
+
+def _xyz(residue):
+    return {n: np.array(v, dtype=float) for n, v in residue.template.coordinates.items()}
+
+
+def _handedness(residue, carbon: str) -> float:
+    """Sign of the arrangement of the oxygen and the two ring neighbours of a
+    ring carbon: it changes when the carbon is inverted."""
+    xyz, ring = _xyz(residue), residue.ring
+    at = ring.index(carbon)
+    before, after = ring[at - 1], ring[(at + 1) % len(ring)]
+    outside = "C6" if carbon == "C5" else f"O{carbon[1:]}"
+    vectors = [xyz[n] - xyz[carbon] for n in (outside, before, after)]
+    return float(np.sign(np.linalg.det(np.array(vectors))))
+
+
+# ------------------------------------------------------------ definitions
+def test_generated_residues_have_the_stereochemistry_of_their_names(registry):
+    """Each sugar differs from beta-D-glucose (from the cellulose crystal) at
+    the carbons its name says, and nowhere else."""
+    glucose = registry.residue("bDGlcp")
+    inverted = {"Glc": set(), "Gal": {"C4"}, "Man": {"C2"}, "Xyl": set()}
+    for key in GENERATED:
+        residue = registry.residue(key)
+        expected = set(inverted[key[2:5]]) | ({"C1"} if key[0] == "a" else set())
+        carbons = ["C1", "C2", "C3", "C4"] + (["C5"] if "C6" in residue.atom_names else [])
+        found = {c for c in carbons if _handedness(residue, c) != _handedness(glucose, c)}
+        assert found == expected, key
+        # a closed ring with ordinary bond lengths
+        xyz = _xyz(residue)
+        for a, b in residue.bonds:
+            assert 0.9 < np.linalg.norm(xyz[a] - xyz[b]) < 1.6, (key, a, b)
+        assert residue.forcefields["charmm36"].residue == {"a": "A", "b": "B"}[key[0]] + {
+            "Glc": "GLC", "Gal": "GAL", "Man": "MAN", "Xyl": "XYL"}[key[2:5]]  # fmt: skip
+    assert "C6" not in registry.residue("bDXylp").atom_names
+
+
+def test_site_orientation_follows_the_chair(registry):
+    expected = {
+        "bDGlcp": {"O1": "equatorial", "O2": "equatorial", "O4": "equatorial", "O6": "exocyclic"},
+        "aDGlcp": {"O1": "axial", "O4": "equatorial"},
+        "bDGalp": {"O1": "equatorial", "O4": "axial"},
+        "aDManp": {"O1": "axial", "O2": "axial", "O3": "equatorial"},
+        "bDXylp": {"O1": "equatorial", "O4": "equatorial"},
+    }
+    for key, sites in expected.items():
+        for site, stands in sites.items():
+            assert site_orientation(registry.residue(key), site) == stands, (key, site)
+
+
+def test_linkage_is_chosen_from_the_stereochemistry(registry):
+    cases = [
+        ("aDGlcp", "aDGlcp", "O4", "l14_ax_eq", "14ab"),  # maltose
+        ("bDGalp", "bDGlcp", "O4", "l14_eq_eq", "14bb"),  # lactose
+        ("bDGlcp", "bDGalp", "O4", "l14_eq_ax", "14ba"),
+        ("aDManp", "aDManp", "O2", "l12_ax_ax", "12aa"),
+        ("bDGlcp", "bDGlcp", "O3", "l13_eq_eq", "13bb"),  # laminaribiose
+        ("aDGlcp", "aDGlcp", "O6", "l16_ax_ex", "16AT"),  # isomaltose
+        ("bDGlcp", "bDGlcp", "O6", "l16_eq_ex", "16BT"),  # gentiobiose
+    ]
+    for donor, acceptor, site, expected, patch in cases:
+        link = find_linkage(registry, registry.residue(donor), registry.residue(acceptor), site)
+        assert link.id == expected and link.forcefields["charmm36"].patch == patch
+    with pytest.raises(SequenceError, match="no site 'O6'"):
+        find_linkage(registry, registry.residue("bDGlcp"), registry.residue("bDXylp"), "O6")
+    # the linkage measured on the cellulose crystal is used only when it is named
+    assert registry.linkage("b14").donor.orientation is None
+
+
+# ---------------------------------------------------------------- sequence
+def test_parse_sequence(registry):
+    assert parse_sequence("DGlcpb1-4DGlcpb1-OH", registry) == [
+        Unit("bDGlcp", 1, "O4"),
+        Unit("bDGlcp"),
+    ]
+    branched = parse_sequence("DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH", registry)
+    assert branched == [
+        Unit("aDManp", 2, "O6"),
+        Unit("aDManp", 2, "O3"),
+        Unit("bDManp", 3, "O4"),
+        Unit("bDGlcp"),
+    ]
+    chain = parse_sequence("{DGlcpa1-4}9 DGlcpa1-OH", registry)
+    assert len(chain) == 10 and [u.parent for u in chain] == [*range(1, 10), None]
+    # a branch that is itself a chain, and a branch inside a repeat
+    nested = parse_sequence("DGlcpa1-6[{DGlcpa1-4}2]DGlcpa1-OH", registry)
+    assert [u.parent for u in nested] == [3, 2, 3, None]
+    assert [u.site for u in nested] == ["O6", "O4", "O4", None]
+    comb = parse_sequence("{DXylpa1-6[DGlcpb1-4]}0DGlcpb1-OH", registry)
+    assert comb == [Unit("bDGlcp")]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("DGlcpb1-4DGlcpb1-4", "must end with the reducing-end residue"),
+        ("DGlcpb1-OHDGlcpb1-OH", "only the last residue may end in -OH"),
+        ("DTalpb1-OH", "no residue 'bDTalp' is defined"),
+        ("glucose", "cannot read the sequence"),
+        ("DGlcpb2-4DGlcpb1-OH", "only linkages from position 1"),
+        ("DGlcpb1-4]DGlcpb1-OH", "has no matching"),
+        ("[DGlcpb1-4DGlcpb1-OH", "has no matching"),
+    ],
+)
+def test_parse_sequence_errors(registry, text, message):
+    with pytest.raises(SequenceError, match=message):
+        parse_sequence(text, registry)
+
+
+# ------------------------------------------------------------------- build
+def _position(system, residue: int, name: str):
+    first = int(np.searchsorted(system.resindex, residue))
+    last = int(np.searchsorted(system.resindex, residue, side="right"))
+    index = first + system.names[first:last].tolist().index(name)
+    return system.xyz[index]
+
+
+def test_built_linkage_has_the_torsions_of_its_definition(registry):
+    for text, site in (
+        ("DGlcpa1-4DGlcpa1-OH", "O4"),
+        ("DGlcpb1-4DGalpb1-OH", "O4"),
+        ("DManpa1-2DManpa1-OH", "O2"),
+        ("DGlcpb1-3DGlcpb1-OH", "O3"),
+        ("DGlcpa1-6DGlcpa1-OH", "O6"),
+    ):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", CloseContactWarning)  # tested below
+            system = build_glycan(text, registry)
+        geo = registry.linkage(system.provenance["linkages"][0]).geometry
+        carbon = f"C{site[1:]}"
+        c1, o5 = _position(system, 0, "C1"), _position(system, 0, "O5")
+        oxygen, c_n = _position(system, 1, site), _position(system, 1, carbon)
+        reference = _position(system, 1, geo.psi_ref)
+        assert angle(c1, oxygen, c_n) == pytest.approx(geo.angle, abs=1e-3)
+        assert dihedral(o5, c1, oxygen, c_n) == pytest.approx(geo.phi, abs=1e-3)
+        assert dihedral(c1, oxygen, c_n, reference) == pytest.approx(geo.psi, abs=1e-3)
+        assert 1.3 < np.linalg.norm(c1 - oxygen) < 1.5
+        # two hydroxyl groups became one ether oxygen: O1, HO1 and HOn are gone
+        names0 = system.names[system.resindex == 0].tolist()
+        names1 = system.names[system.resindex == 1].tolist()
+        assert "O1" not in names0 and "HO1" not in names0 and f"H{site}" not in names1
+        assert site in names1 and "O1" in names1
+
+
+def test_a_chain_is_the_same_from_either_builder(registry):
+    """``build_chain`` places each residue after its donor, ``build_glycan``
+    places each donor on its acceptor: the same internal geometry."""
+    chain = build_chain(["bDGlcp"] * 4, "b14", registry)
+    units = [Unit("bDGlcp", k + 1, "O4", "b14") for k in range(3)] + [Unit("bDGlcp")]
+    tree = build_glycan(units, registry)
+    assert tree.names.tolist() == chain.names.tolist() and tree.n_bonds == chain.n_bonds
+    heavy = chain.elements != "H"
+
+    def distances(system):
+        xyz = system.xyz[heavy]
+        return np.linalg.norm(xyz[:, None] - xyz[None], axis=2)
+
+    assert np.allclose(distances(tree), distances(chain), atol=1e-4)
+
+
+def test_branched_structure(registry):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", CloseContactWarning)
+        system = build_glycan("DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH", registry)
+    assert system.n_residues == 4 and system.n_chains == 1
+    assert system.provenance["linkages"] == ["l16_ax_ex", "l13_ax_eq", "l14_eq_eq", None]
+    assert system.provenance["closest_contact"] > 2.0
+    branch = system.names[system.resindex == 2].tolist()
+    assert "HO3" not in branch and "HO6" not in branch and "HO2" in branch and "HO4" in branch
+    # one molecule: every atom is reached from the first through the bonds
+    reached, frontier = {0}, [0]
+    neighbours: dict[int, list[int]] = {}
+    for a, b in system.bonds.tolist():
+        neighbours.setdefault(a, []).append(b)
+        neighbours.setdefault(b, []).append(a)
+    while frontier:
+        for other in neighbours[frontier.pop()]:
+            if other not in reached:
+                reached.add(other)
+                frontier.append(other)
+    assert len(reached) == system.n_atoms
+    # four hexoses less three waters
+    assert system.n_atoms == 4 * 24 - 3 * 3
+    # no two atoms on top of each other
+    pairs = itertools.combinations(range(system.n_atoms), 2)
+    assert min(np.linalg.norm(system.xyz[a] - system.xyz[b]) for a, b in pairs) > 0.85
+
+
+def test_build_errors(registry):
+    with pytest.raises(SequenceError, match="two residues are attached to O4"):
+        build_glycan([Unit("bDGlcp", 2, "O4"), Unit("bDGlcp", 2, "O4"), Unit("bDGlcp")], registry)
+    with pytest.raises(SequenceError, match="one reducing end"):
+        build_glycan([Unit("bDGlcp"), Unit("bDGlcp")], registry)
+    with pytest.raises(SequenceError, match="in a loop"):
+        loop = [Unit("bDGlcp", 1, "O4"), Unit("bDGlcp", 0, "O4"), Unit("bDGlcp")]
+        build_glycan(loop, registry)
+    with pytest.raises(SequenceError, match="bonds to site O4, not O3"):
+        build_glycan([Unit("bDGlcp", 1, "O3", "b14"), Unit("bDGlcp")], registry)
+
+
+def test_close_contacts_are_reported_and_overlaps_refused(registry):
+    """The starting torsions of the patch for an equatorial C1 on an axial O4
+    bring two hydroxyl oxygens to 1.9 A, and fold a chain of such linkages
+    onto itself."""
+    with pytest.warns(CloseContactWarning, match="1.88 A apart"):
+        pair = build_glycan("DGlcpb1-4DGalpb1-OH", registry)
+    assert pair.provenance["closest_contact"] == pytest.approx(1.882, abs=1e-3)
+    with pytest.raises(OverlapError, match="folds onto itself"):
+        build_glycan("{DGalpb1-4}5DGalpb1-OH", registry)
+    with pytest.warns(CloseContactWarning):
+        chain = build_glycan("{DGalpb1-4}5DGalpb1-OH", registry, allow_overlap=True)
+    assert chain.n_residues == 6 and chain.provenance["closest_contact"] < 1.0
+
+
+def test_same_sequence_same_structure(registry):
+    text = "DGalpa1-6[DManpb1-4]DManpb1-4DManpb1-OH"
+    first, second = build_glycan(text, registry), build_glycan(text, registry)
+    assert np.array_equal(first.xyz, second.xyz) and first.provenance == second.provenance
+
+
+# ---------------------------------------------------- real force-field files
+SEQUENCES = [
+    "DGlcpa1-4DGlcpa1-OH",
+    "DGalpb1-4DGlcpb1-OH",
+    "DGalpa1-3DGalpb1-OH",
+    "DManpa1-2DManpa1-OH",
+    "DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH",
+    "{DXylpb1-4}3DXylpb1-OH",
+    "DGlcpa1-6[{DGlcpa1-4}2]DGlcpa1-4DGlcpa1-OH",
+    "DGalpa1-6[DManpb1-4]DManpb1-4DManpb1-OH",
+    "DXylpa1-6DGlcpb1-4DGlcpb1-OH",
+    "DGlcpb1-3DGlcpb1-6DGlcpb1-OH",
+]
+
+
+@pytest.mark.parametrize("forcefield_id", ["charmm36", "glycam06"])
+def test_built_sequences_get_a_complete_topology(registry, forcefield_id):
+    """Every residue and linkage of the generated set has parameters in both
+    force fields: no missing term, no net charge."""
+    directory = forcefield_directory(forcefield_id) or REAL[forcefield_id]
+    if not directory.is_dir():
+        pytest.skip(f"the files of {forcefield_id} are not available")
+    forcefield = load_forcefield(forcefield_id, directory, registry=registry)
+    for text in SEQUENCES:
+        try:
+            system, topology = assign(build_glycan(text, registry), forcefield, registry=registry)
+        except IncompleteTopologyError as error:
+            pytest.fail(f"{text}: {error}")
+        assert topology.complete, text
+        assert topology.net_charge == pytest.approx(0.0, abs=1e-6), text
+        assert np.allclose(topology.residue_charges, 0.0, atol=0.25), text
+        energy = single_point_energy(system, topology)
+        # a starting structure, not a minimized one, but nothing overlaps
+        assert energy["total"] < 200.0 * system.n_residues, (text, energy["total"])

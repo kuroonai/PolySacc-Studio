@@ -34,12 +34,12 @@ Files searched:
 | Polysaccharide | Repeat and linkage | CHARMM36 | GLYCAM06j-1 | GROMOS 56A6@CARBO |
 |---|---|---|---|---|
 | Cellulose | β-D-Glc (1→4) | `BGLC` + `14bb` | `4GB`, `0GB`, `ROH` | glucose 1→4 blocks (`GLC0`/`GLC`/`GLCN` in the ports) |
-| Amylose | α-D-Glc (1→4) | `AGLC` + `14aa`/`14ab` (check which applies) | `4GA`, `0GA` | all hexopyranose anomers and linkages listed in the mtb |
-| Amylopectin branch | α-D-Glc (1→6) | `16AT` | `6GA` (4,6-branch residue: check) | 1→6 blocks present; branch residue: check |
+| Amylose | α-D-Glc (1→4) | `AGLC` + `14ab` (axial C1 on equatorial O4; built and assigned, Phase 6) | `4GA`, `0GA` (assigned, Phase 6) | all hexopyranose anomers and linkages listed in the mtb |
+| Amylopectin branch | α-D-Glc (1→6) | `16AT` (assigned, Phase 6) | 4,6-branch residue found by its atoms (assigned, Phase 6) | 1→6 blocks present; branch residue: check |
 | Chitin | β-D-GlcNAc (1→4) | `BGLCNA` + `14bb` | `4YB`, `0YB` | not found |
 | Chitosan | β-D-GlcN (1→4) | `2AGLC0` (neutral), `2AGLC1` (+1), `BGLCN` (+1) | not found in this bundle | not found |
-| Xylan | β-D-Xyl (1→4) | `BXYL` + `14bb` | `4XB`, `0XB` | not found (hexopyranoses only) |
-| Mannan | β-D-Man (1→4) | `BMAN` + `14bb` | `4MB`, `0MB` | present (all hexopyranose epimers) |
+| Xylan | β-D-Xyl (1→4) | `BXYL` + `14bb` (assigned, Phase 6) | `4XB`, `0XB` (assigned, Phase 6) | not found (hexopyranoses only) |
+| Mannan | β-D-Man (1→4) | `BMAN` + `14bb` (assigned, Phase 6) | `4MB`, `0MB` (assigned, Phase 6) | present (all hexopyranose epimers) |
 | Xyloglucan | Glc backbone, α-Xyl (1→6), Gal, Fuc | `BGLC`, `AXYL`, `BGAL`, `AFUC` + `16AT`; branch patches: check | `4GB`, `0XA`: check; branch residues: check | not found (needs xylose) |
 | Alginate | β-D-ManA, α-L-GulA (1→4) | `BMANA` (−1), `ALGULA` (α-L-guluronic, −1); linkage patch: check | check | uronate blocks `MB4U`, `LA4U` named in the header |
 | Pectin (homogalacturonan) | α-D-GalA (1→4) | `AGALA` (−1) | `4OA`, `0OA` | uronate block named in the header: check which |

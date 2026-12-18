@@ -304,12 +304,19 @@ class Donor(_Model):
 
     atom: AtomName
     leaving_site: Identifier
+    # Set for a linkage that is chosen from the stereochemistry of the two
+    # residues (``polysacc.build.glycan.find_linkage``): how the leaving
+    # oxygen stands on the donor ring.
+    orientation: Literal["axial", "equatorial"] | None = None
 
 
 class Acceptor(_Model):
     """The residue whose hydroxyl oxygen bonds to the donor atom."""
 
     site: Identifier
+    # As for the donor: how the site's oxygen stands on the acceptor ring, or
+    # "exocyclic" for an oxygen on a carbon outside the ring.
+    orientation: Literal["axial", "equatorial", "exocyclic"] | None = None
 
 
 class LinkageGeometry(_Model):
