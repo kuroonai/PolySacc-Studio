@@ -24,7 +24,7 @@ preview, Check the recipe, Build and export, and Settings.
 | File | new, open, the recipes opened recently, save, open the output folder, quit |
 | Edit | add a modification step; Settings |
 | View | go to a page of the form (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); drawing style, colouring, hydrogens, solvent, box; reset the view; save an image |
-| Build | update the preview (F5), update while editing, check the recipe (Ctrl+T), build and export (Ctrl+B) |
+| Build | update the preview (F5), update while editing, check the recipe (Ctrl+T), build and export (Ctrl+B); run the minimization in the simulation programs; stop the running program |
 | Tools | Settings; the installation report; what can be named in a recipe |
 | Help | this guide, the command-line reference, about |
 
@@ -43,8 +43,8 @@ where its files are. Do that once in Tools > Settings:
 - **Simulation programs**: the command that starts GROMACS, LAMMPS, AMBER,
   CHARMM and NAMD on this computer: a name on the search path, a full path, or
   a command such as `wsl gmx`. "Find" looks for the usual names. The dialog
-  says whether the program can be found; it does not start it. The files
-  written do not depend on these commands.
+  says whether the program can be found. The files written do not depend on
+  these commands; they are used to run a minimization (see below).
 - **Installation**: the packages with their versions, and everything above,
   as one report (also Tools > Installation report).
 
@@ -54,6 +54,29 @@ in the file named by the environment variable `POLYSACC_SETTINGS`;
 recipe comes first, then the environment variable `POLYSACC_FF_<ID>`, then the
 settings. The page "Force field and files" says which directory is used, or
 that the files have not been located.
+
+## Running the simulation programs
+
+After "Build and export", Build > "Run the minimization in" starts a
+simulation program on the files just written: the starter energy minimization
+of that engine, with the commands listed in `EXPORT.md`. "Every exported
+engine" (Ctrl+Shift+M) runs each engine whose files are there and whose
+program is set in the settings. What the program prints appears in the log
+while it runs, and is kept in `minimize_<engine>.log` next to the files; the
+status line says whether the run ended without an error. "Stop the running
+program" ends it.
+
+The programs are the commands of Tools > Settings > Simulation programs. For
+programs inside the Windows Subsystem for Linux give `wsl` and the program,
+for example `wsl gmx` or `wsl /home/me/namd/namd3 +p4`; a program that is not
+on the search path there needs its full path. `polysacc minimize DIR` does
+the same from the command line.
+
+A run that ends without an error shows that the program accepted the files
+and could minimize the structure; it is not a check of the physics. The
+exported files are not changed; the program writes its own output files next
+to them. Stopping a program inside the Windows Subsystem for Linux ends the
+`wsl` call; the program there may run on for a moment.
 
 ## The form
 

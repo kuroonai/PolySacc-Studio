@@ -20,12 +20,15 @@ from polysacc.recipe import (
     ForceFieldLocation,
     Recipe,
     RecipeError,
+    available,
     catalog,
     find_program,
     format_installation,
     installation,
     load_recipe,
     load_settings,
+    minimization_commands,
+    minimize,
     parse_recipe,
     parse_variation,
     run,
@@ -255,6 +258,26 @@ def _parser() -> argparse.ArgumentParser:
     )
     studio.add_argument("recipe", nargs="?", type=Path, metavar="RECIPE", help="a recipe to open")
 
+    minimizer = commands.add_parser(
+        "minimize",
+        help="run the starter minimization of exported files in a simulation program",
+        description="Start the simulation programs on the files of a finished run: the "
+        "starter energy minimization of each engine, with the commands of docs/EXPORT.md. "
+        "The programs are those of 'polysacc config'. Exit status 1 when a run fails.",
+    )
+    minimizer.add_argument(
+        "directory", type=Path, metavar="DIR", help="the output directory of a run"
+    )
+    minimizer.add_argument(
+        "--engine", action="append", default=None, metavar="ENGINE",
+        help="gromacs, lammps, amber, charmm or namd; repeat for several "
+        "(default: every engine whose files are there and whose program is set)",
+    )  # fmt: skip
+    minimizer.add_argument("--timeout", type=float, metavar="SECONDS", help="stop a run after this")
+    minimizer.add_argument(
+        "--dry-run", action="store_true", help="show the commands; start nothing"
+    )
+
     config = commands.add_parser(
         "config",
         help="show or set where force-field files and simulation programs are",
@@ -416,6 +439,34 @@ def _staged(args: argparse.Namespace, recipe: Recipe, out: Any, err: Any) -> Non
     _report(result, out, err)
 
 
+def _minimize(args: argparse.Namespace, out: Any) -> int:
+    settings = load_settings()
+    there = available(args.directory)
+    engines = args.engine
+    if engines is None:
+        engines = [e for e in there if settings.engines.get(e) or find_program(e)]
+        if not engines:
+            raise RecipeError(
+                f"{args.directory}: nothing to run. Files are there for: "
+                f"{', '.join(there) or 'no engine'}; programs are set for: "
+                f"{', '.join(settings.engines) or 'none'} (see 'polysacc config')"
+            )
+    failed = False
+    for engine in engines:
+        if args.dry_run:
+            command = settings.engines.get(engine) or find_program(engine) or engine.upper()
+            for words in minimization_commands(args.directory, engine, command):
+                print(" ".join(words), file=out)
+            continue
+        result = minimize(
+            args.directory, engine, settings=settings, timeout=args.timeout,
+            on_output=lambda line: print(line, file=out),
+        )  # fmt: skip
+        print(result.summary(), file=out)
+        failed = failed or not result.ok
+    return 1 if failed else 0
+
+
 def _config(args: argparse.Namespace) -> str:
     """Store what was given, then say what is set up."""
     settings = load_settings()
@@ -464,6 +515,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             from polysacc.gui import launch
 
             return launch(args.recipe)
+        if args.command == "minimize":
+            return _minimize(args, out)
         if args.command == "config":
             print(_config(args), file=out)
             return 0

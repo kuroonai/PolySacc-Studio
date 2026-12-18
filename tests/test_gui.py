@@ -752,3 +752,43 @@ def test_settings_dialog_and_recent_files(window, application, tmp_path, monkeyp
     window.new_recipe()
     window.recent_menu.actions()[0].trigger()
     assert window.path == path
+
+
+def test_simulation_programs_run_from_the_window(window, application, tmp_path):
+    """Build > Run the minimization starts the programs of the settings on the
+    exported files and shows what they print."""
+    from test_recipe import _exported
+
+    output, program = _exported(tmp_path)
+    assert not window.run_engines()
+    assert "nothing has been exported yet" in window.log.toPlainText()
+    window.output.set_text(str(output))
+    assert window.export_directory() == output
+    assert not window.run_engines()
+    assert "Set the programs in Tools > Settings" in window.log.toPlainText()
+
+    window.settings.engines = {"gromacs": program, "lammps": program + " fail"}
+    assert window.actions_by_name["minimize_all"].isEnabled()
+    assert not window.actions_by_name["stop"].isEnabled()
+    assert window.run_engines(["gromacs"])
+    assert window.busy() and window.actions_by_name["stop"].isEnabled()
+    _wait(window, application)
+    application.processEvents()
+    text = window.log.toPlainText()
+    assert "started with mdrun -deffnm em" in text and "ended without an error" in text
+    assert [r.ok for r in window.engine_runs] == [True]
+    assert "without an error in 1 program" in window.statusBar().currentMessage()
+    assert not window.actions_by_name["stop"].isEnabled()
+
+    window.actions_by_name["minimize_all"].trigger()
+    _wait(window, application)
+    application.processEvents()
+    assert [(r.engine, r.ok) for r in window.engine_runs] == [("gromacs", True), ("lammps", False)]
+    assert "Not done in lammps" in window.statusBar().currentMessage()
+
+    window.settings.engines["lammps"] = program + " wait"
+    assert window.run_engines(["lammps"])
+    window.stop_engines()
+    _wait(window, application)
+    application.processEvents()
+    assert window.engine_runs[0].stopped and "stopped on request" in window.log.toPlainText()

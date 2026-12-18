@@ -156,7 +156,8 @@ class SettingsDialog(QDialog):
         note = QLabel(
             "The command that starts each simulation program on this computer, for example "
             "gmx, a full path, or 'wsl gmx' for a program inside the Windows Subsystem for "
-            "Linux. The files written do not depend on these."
+            "Linux. They are used by Build > Run the minimization; the files written do not "
+            "depend on them."
         )
         note.setWordWrap(True)
         form.addRow(note)

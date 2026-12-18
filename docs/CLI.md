@@ -142,6 +142,28 @@ parameter is missing, and the engine must fit the force field (CHARMM and NAMD
 files only for CHARMM36, AMBER files only for GLYCAM06; GROMACS and LAMMPS
 take both).
 
+### `polysacc minimize`
+
+`polysacc minimize DIR` starts the simulation programs on the files of a
+finished run (`DIR` is its output directory): the starter energy minimization
+of each engine, with the commands of `EXPORT.md`. It prints what the program
+prints, keeps it in `minimize_<engine>.log` next to the files, and says how
+the run ended. The exit status is 1 when a run fails.
+
+| Option | Meaning |
+|---|---|
+| `--engine ENGINE` | `gromacs`, `lammps`, `amber`, `charmm` or `namd`; repeat for several. Default: every engine whose files are there and whose program is set |
+| `--timeout SECONDS` | stop a run after this time |
+| `--dry-run` | show the commands; start nothing |
+
+The programs are those of `polysacc config --engine`, or the usual names on
+the search path.
+
+```bash
+polysacc config --engine gromacs "wsl gmx"      # GROMACS inside WSL
+polysacc minimize my_cnc --engine gromacs
+```
+
 ### `polysacc config`
 
 Shows what is installed and set up on this computer (packages and versions,
@@ -165,7 +187,7 @@ directory or the file named by `POLYSACC_SETTINGS`; the window edits the same
 file (Tools > Settings). A directory given in the recipe or with `--ff-dir` of
 `polysacc export` comes first, then the environment variable
 `POLYSACC_FF_<ID>`, then the settings. The commands of the programs are
-recorded and checked for existence; polysacc does not start them.
+used by `polysacc minimize` and by the Build menu of the window.
 
 ### The cut-off
 

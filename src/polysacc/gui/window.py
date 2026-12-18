@@ -58,11 +58,13 @@ from polysacc.gui.status import StatusPanel
 from polysacc.recipe import (
     Recipe,
     Settings,
+    available,
     catalog,
     format_installation,
     installation,
     load_recipe,
     load_settings,
+    minimize,
     options,
     parse_recipe,
     preview,
@@ -96,6 +98,37 @@ class WheelGuard(QObject):
         return False
 
 
+class EngineTask(QThread):
+    """Runs simulation programs off the window's thread and passes on what they print."""
+
+    line = Signal(str)
+    done = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, directory: Path, engines: list[str], settings: Settings, parent: QWidget):
+        super().__init__(parent)
+        self._directory, self._engines, self._settings = directory, engines, settings
+        self.stop = False
+
+    def run(self) -> None:
+        results = []
+        try:
+            for engine in self._engines:
+                self.line.emit(f"--- {engine}")
+                result = minimize(
+                    self._directory, engine, settings=self._settings,
+                    on_output=self.line.emit, stop=lambda: self.stop,
+                )  # fmt: skip
+                self.line.emit(result.summary())
+                results.append(result)
+                if self.stop:
+                    break
+        except ERRORS as error:
+            self.failed.emit(str(error))
+        else:
+            self.done.emit(results)
+
+
 class Task(QThread):
     """Runs one function off the window's thread and reports how it ended."""
 
@@ -121,7 +154,8 @@ class MainWindow(QMainWindow):
         self.path: Path | None = None
         self.result: Any = None
         self.error: str | None = None
-        self._task: Task | None = None
+        self._task: Task | EngineTask | None = None
+        self.engine_runs: list[Any] = []
         self._preview: Task | None = None
         self._stale = False
         self.preview_error: str | None = None
@@ -343,6 +377,19 @@ class MainWindow(QMainWindow):
                               lambda: self.start(dry_run=False), "Ctrl+B",
                               "Build the structure and write the files")  # fmt: skip
 
+        build.addSeparator()
+        self.engine_menu = build.addMenu("Run the &minimization in")
+        self._action(self.engine_menu, "minimize_all", "&Every exported engine",
+                     self.run_engines, "Ctrl+Shift+M",
+                     "Start each program that is set up, on the last export")  # fmt: skip
+        self.engine_menu.addSeparator()
+        for key in ("gromacs", "lammps", "amber", "charmm", "namd"):
+            self._action(self.engine_menu, f"minimize_{key}", key.upper(),
+                         partial(self.run_engines, [key]))  # fmt: skip
+        self._action(build, "stop", "&Stop the running program", self.stop_engines, "",
+                     "End the simulation program that is running")  # fmt: skip
+        self.actions_by_name["stop"].setEnabled(False)
+
         tools = bar.addMenu("&Tools")
         tools.addAction(settings)
         self._action(tools, "installation", "&Installation report", self.show_installation, "",
@@ -431,6 +478,75 @@ class MainWindow(QMainWindow):
     def _add_step(self) -> None:
         self.pages.setCurrentIndex(2)
         self.modifications.add_button.click()
+
+    # ------------------------------------------------- simulation programs
+    def export_directory(self) -> Path | None:
+        """Where the files of the last export are, or of the output directory."""
+        directory = None
+        if self.result is not None and not getattr(self.result, "dry_run", True):
+            directory = getattr(self.result, "directory", None)
+        chosen = self.output.text()
+        if directory is None and chosen is not None:
+            directory = self._base() / chosen
+        return Path(directory) if directory is not None and Path(directory).is_dir() else None
+
+    def run_engines(self, engines: list[str] | None = None) -> bool:
+        """Run the starter minimization of the exported files in the simulation
+        programs of the settings; what they print goes to the log. Returns
+        whether a run was started."""
+        if self.busy():
+            return False
+        directory = self.export_directory()
+        if directory is None:
+            self._failed("nothing has been exported yet: use Build and export first")
+            return False
+        if engines is None:
+            there = available(directory)
+            engines = [e for e in there if self.settings.engines.get(e)]
+            if not engines:
+                self._failed(
+                    f"nothing to run in {directory}. Files are there for: "
+                    f"{', '.join(there) or 'no engine'}; programs are set for: "
+                    f"{', '.join(self.settings.engines) or 'none'}. "
+                    "Set the programs in Tools > Settings."
+                )
+                return False
+        self.error = None
+        self.engine_runs = []
+        self.log.clear()
+        self.tabs.setCurrentWidget(self.log)
+        task = EngineTask(directory, list(engines), self.settings, self)
+        task.line.connect(self.log.appendPlainText)
+        task.done.connect(self._engines_done)
+        task.failed.connect(self._engines_failed)
+        task.finished.connect(self._finished)
+        self._task = task
+        for button in (self.check_button, self.export_button):
+            button.setEnabled(False)
+        self.actions_by_name["stop"].setEnabled(True)
+        self.statusBar().showMessage(f"Running {', '.join(engines)}...")
+        task.start()
+        return True
+
+    def stop_engines(self) -> None:
+        if isinstance(self._task, EngineTask):
+            self._task.stop = True
+            self.statusBar().showMessage("Stopping...")
+
+    def _engines_done(self, results: list[Any]) -> None:
+        self.engine_runs = results
+        failed = [run.engine for run in results if not run.ok]
+        self.statusBar().showMessage(
+            f"Not done in {', '.join(failed)}: see the log"
+            if failed
+            else f"The minimization ended without an error in {len(results)} "
+            f"program{'s' if len(results) != 1 else ''}"
+        )
+
+    def _engines_failed(self, message: str) -> None:
+        self.error = message
+        self.log.appendPlainText(f"error: {message}")
+        self.statusBar().showMessage("Not done: see the message in the log")
 
     def show_installation(self) -> None:
         self.log.setPlainText(format_installation(installation(self.settings)))
@@ -695,6 +811,7 @@ class MainWindow(QMainWindow):
             task.deleteLater()
         for button in (self.check_button, self.export_button):
             button.setEnabled(True)
+        self.actions_by_name["stop"].setEnabled(False)
         if self._stale:
             self.update_status()
 

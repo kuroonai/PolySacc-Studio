@@ -1,5 +1,6 @@
 """Recipes: one file that describes a whole build, and the function that runs it."""
 
+from polysacc.recipe.engines import EngineRun, available, minimization_commands, minimize
 from polysacc.recipe.model import (
     Recipe,
     RecipeError,
@@ -28,6 +29,7 @@ from polysacc.recipe.sweep import SweepResult, expand, parse_variation, sweep
 __all__ = [
     "ENGINES",
     "PROGRAMS",
+    "EngineRun",
     "ForceFieldLocation",
     "Recipe",
     "RecipeError",
@@ -36,6 +38,7 @@ __all__ = [
     "Settings",
     "SweepResult",
     "Variation",
+    "available",
     "catalog",
     "check",
     "expand",
@@ -46,6 +49,8 @@ __all__ = [
     "load_recipe",
     "load_settings",
     "locate",
+    "minimization_commands",
+    "minimize",
     "options",
     "parse_recipe",
     "parse_variation",

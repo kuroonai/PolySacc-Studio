@@ -605,3 +605,121 @@ def test_settings_keep_recent_files_and_find_programs(tmp_path):
     assert load_settings() == settings
     assert locate(f'"{sys.executable}" -m anything') is not None
     assert locate("no_such_program_at_all --version") is None and locate("") is None
+
+
+# A stand-in for a simulation program: prints its arguments, then does what
+# the first one says.
+PROGRAM = """
+import sys, time
+print("started with", *sys.argv[1:], flush=True)
+if "fail" in sys.argv:
+    print("something is wrong", flush=True)
+    sys.exit(3)
+if "wait" in sys.argv:
+    time.sleep(60)
+print("finished", flush=True)
+"""
+
+
+def _exported(tmp_path: Path) -> tuple[Path, str]:
+    """An output directory that holds the starter files of two engines, and
+    the command of the stand-in program."""
+    import sys
+
+    output = tmp_path / "out"
+    for folder, names in (
+        ("gromacs", ("em.mdp", "cnc.gro", "cnc.top")),
+        ("lammps", ("in.min", "cnc.data")),
+    ):
+        (output / folder).mkdir(parents=True)
+        for name in names:
+            (output / folder / name).write_text("", encoding="utf-8")
+    script = tmp_path / "program.py"
+    script.write_text(PROGRAM, encoding="utf-8")
+    return output, f'"{sys.executable}" "{script}"'
+
+
+def test_minimization_commands_and_runs(tmp_path, capsys):
+    from polysacc.recipe import available, load_settings, minimization_commands, minimize
+
+    output, program = _exported(tmp_path)
+    assert available(output) == ["gromacs", "lammps"]
+    calls = minimization_commands(output, "gromacs", "wsl gmx")
+    assert calls == [
+        ["wsl", "gmx", "grompp", "-f", "em.mdp", "-c", "cnc.gro", "-p", "cnc.top", "-o", "em.tpr"],
+        ["wsl", "gmx", "mdrun", "-deffnm", "em"],
+    ]
+    assert minimization_commands(output, "lammps", "lmp")[0] == ["lmp", "-in", "in.min"]
+    with pytest.raises(RecipeError, match="export for this engine first"):
+        minimization_commands(output, "amber", "sander")
+    with pytest.raises(RecipeError, match="no engine 'other'"):
+        minimization_commands(output, "other", "x")
+
+    seen: list[str] = []
+    result = minimize(output, "gromacs", command=program, on_output=seen.append)
+    assert result.ok and len(result.commands) == 2 and "ended without an error" in result.summary()
+    assert [line for line in seen if line.startswith("started")] == [
+        "started with grompp -f em.mdp -c cnc.gro -p cnc.top -o em.tpr",
+        "started with mdrun -deffnm em",
+    ]
+    assert result.log.read_text(encoding="utf-8").splitlines()[-1] == "finished"
+    assert result.log.parent == output / "gromacs"
+
+    # a failing run is reported, and the second call is not made
+    failed = minimize(output, "gromacs", command=program + " fail")
+    assert not failed.ok and failed.returncode == 3 and "exit status 3" in failed.summary()
+    assert failed.tail.splitlines()[-1] == "something is wrong" and failed.tail.count("$ ") == 1
+    # a run can be stopped, and has a time limit
+    stopped = minimize(output, "lammps", command=program + " wait", stop=lambda: True)
+    assert stopped.stopped and not stopped.ok and stopped.seconds < 30
+    late = minimize(output, "lammps", command=program + " wait", timeout=0.5)
+    assert late.stopped and "time limit" in late.tail
+    with pytest.raises(RecipeError, match="could not be started"):
+        minimize(output, "lammps", command="no_such_program_at_all")
+
+    # the command line uses the programs of the settings
+    import shutil
+
+    if not any(shutil.which(name) for name in ("gmx", "gmx_mpi", "lmp", "lmp_serial", "lmp_mpi")):
+        assert _cli("minimize", output) == 2
+        assert "nothing to run" in capsys.readouterr().err
+    assert _cli("config", "--engine", "gromacs", program, "--engine", "lammps", program) == 0
+    assert set(load_settings().engines) == {"gromacs", "lammps"}
+    capsys.readouterr()
+    assert _cli("minimize", output, "--dry-run") == 0
+    assert "mdrun -deffnm em" in capsys.readouterr().out
+    assert _cli("minimize", output) == 0
+    out = capsys.readouterr().out
+    assert "gromacs: the minimization ended without an error" in out and "lammps:" in out
+    assert _cli("minimize", output, "--engine", "amber") == 2
+
+
+def test_real_programs_minimize_an_export(tmp_path):
+    """Where the Windows Subsystem for Linux has GROMACS, it minimizes a
+    sulfated crystal exported with CHARMM36."""
+    import os
+    import shutil
+    import subprocess
+
+    from polysacc.recipe import minimize
+
+    files = os.environ.get("POLYSACC_FF_CHARMM36") or "reference/forcefields/charmm36/toppar"
+    if shutil.which("wsl") is None or not Path(files).is_dir():
+        pytest.skip("needs the CHARMM36 files and the Windows Subsystem for Linux")
+    try:
+        found = subprocess.run(
+            ["wsl", "which", "gmx"], capture_output=True, stdin=subprocess.DEVNULL, timeout=60
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pytest.skip("the Windows Subsystem for Linux does not answer")
+    if found.returncode != 0:
+        pytest.skip("GROMACS is not installed there")
+    data = {
+        **SULFATED,
+        "forcefield": {"id": "charmm36", "directory": str(Path(files).resolve())},
+        "export": [{"engine": "gromacs"}],
+    }
+    run(parse_recipe(data), tmp_path)
+    result = minimize(tmp_path, "gromacs", command="wsl gmx", timeout=300)
+    assert result.ok, result.tail
+    assert "Potential Energy" in result.tail and (tmp_path / "gromacs" / "em.gro").is_file()
