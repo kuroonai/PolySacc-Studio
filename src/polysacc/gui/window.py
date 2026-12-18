@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QFontDatabase
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -37,17 +37,20 @@ from polysacc.gui.panels import (
     StructurePanel,
     _row,
 )
+from polysacc.gui.status import StatusPanel
 from polysacc.recipe import (
     Recipe,
     load_recipe,
     options,
     parse_recipe,
+    preview,
     run,
     save_recipe,
 )
 
 RECIPE_FILTER = "Recipe files (*.yaml *.yml);;All files (*)"
 ERRORS = (ValueError, OSError, NotImplementedError)
+PREVIEW_DELAY = 500  # milliseconds without a change before the live display is rebuilt
 
 
 class Task(QThread):
@@ -76,6 +79,13 @@ class MainWindow(QMainWindow):
         self.result: Any = None
         self.error: str | None = None
         self._task: Task | None = None
+        self._preview: Task | None = None
+        self._stale = False
+        self.preview_error: str | None = None
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(PREVIEW_DELAY)
+        self._timer.timeout.connect(self.update_status)
         self._modified = False
         self._options = options()
         # keys of a recipe the form has no widgets for; kept as they are
@@ -122,7 +132,15 @@ class MainWindow(QMainWindow):
         )
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(left)
-        splitter.addWidget(self.log)
+        self.status = StatusPanel()
+        self.status.refresh.connect(self.update_status)
+        self.status.live.toggled.connect(lambda on: self.update_status() if on else None)
+        right = QWidget()
+        right_column = QVBoxLayout(right)
+        right_column.setContentsMargins(0, 0, 0, 0)
+        right_column.addWidget(self.status)
+        right_column.addWidget(self.log, 1)
+        splitter.addWidget(right)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         self.setCentralWidget(splitter)
@@ -157,6 +175,7 @@ class MainWindow(QMainWindow):
         self._structure_changed()
         self._set_modified(False)
         self.statusBar().showMessage("Ready")
+        self._timer.start()
 
     # ------------------------------------------------------------- the recipe
     def recipe_data(self) -> dict[str, Any]:
@@ -198,6 +217,51 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ files
     def _touched(self) -> None:
         self._set_modified(True)
+        self.status.show_pending()
+        if self.status.live.isChecked():
+            self._timer.start()
+
+    # ----------------------------------------------------------- live display
+    def previewing(self) -> bool:
+        return self._preview is not None or self._timer.isActive() or self._stale
+
+    def update_status(self) -> None:
+        """Build the recipe of the form in memory, off the window's thread, and
+        show its counts, charge, degree of substitution and warnings. Only one
+        build runs at a time; a change made meanwhile starts another after it."""
+        self._timer.stop()
+        if self._preview is not None or self._task is not None:
+            self._stale = True
+            return
+        self._stale = False
+        self.preview_error = None
+        try:
+            recipe = self.recipe().model_copy(update={"sweep": ()})
+        except ERRORS as error:
+            self._preview_failed(str(error))
+            return
+        base = self._base()
+        self.status.state.setText("updating...")
+        self._preview = Task(lambda: preview(recipe, base), self)
+        self._preview.done.connect(self._preview_done)
+        self._preview.failed.connect(self._preview_failed)
+        self._preview.finished.connect(self._preview_finished)
+        self._preview.start()
+
+    def _preview_done(self, result: Any) -> None:
+        if not self._stale:
+            self.status.show_summary(result.summary())
+
+    def _preview_failed(self, message: str) -> None:
+        self.preview_error = message
+        self.status.show_problem(message)
+
+    def _preview_finished(self) -> None:
+        task, self._preview = self._preview, None
+        if task is not None:
+            task.deleteLater()
+        if self._stale and self._task is None:
+            self.update_status()
 
     def _set_modified(self, modified: bool) -> None:
         self._modified = modified
@@ -267,6 +331,9 @@ class MainWindow(QMainWindow):
         window's thread. Returns whether a run was started."""
         if self.busy():
             return False
+        if self._preview is not None:  # one build at a time: let the preview end
+            self._preview.wait()
+        self._timer.stop()
         self.error = self.result = None
         try:
             recipe = self.recipe()
@@ -302,6 +369,7 @@ class MainWindow(QMainWindow):
             message = "The recipe is valid; nothing was written"
         else:
             message = f"Written to {result.directory}"
+            self.status.show_summary(result.summary())
         if notes:
             message += f" - {notes} warning{'s' if notes > 1 else ''}, see the log"
         self.statusBar().showMessage(message)
@@ -317,10 +385,14 @@ class MainWindow(QMainWindow):
             task.deleteLater()
         for button in (self.check_button, self.export_button):
             button.setEnabled(True)
+        if self._stale:
+            self.update_status()
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        if self._task is not None:
-            self._task.wait()
+        self._timer.stop()
+        for task in (self._task, self._preview):
+            if task is not None:
+                task.wait()
         if self._modified and self.isVisible():
             answer = QMessageBox.question(
                 self, "PolySacc Studio", "The recipe has changes that are not saved. Quit anyway?"

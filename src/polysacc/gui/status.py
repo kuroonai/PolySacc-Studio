@@ -1,0 +1,130 @@
+"""The live display: counts, charge, degree of substitution and warnings of
+the structure the form describes, before anything is written."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+)
+
+ROWS = (
+    ("size", "Size"),
+    ("box", "Box"),
+    ("ds", "Degree of substitution"),
+    ("charge", "Charge"),
+    ("topology", "Force field"),
+)
+WARNING_STYLE = "color: #9a5b00;"
+PROBLEM_STYLE = "color: #b00020;"
+
+
+def describe(summary: dict[str, Any]) -> dict[str, str]:
+    """The text of each row for a summary from ``Result.summary()``."""
+    text = {
+        "size": f"{summary['atoms']:,} atoms, {summary['residues']:,} residues, "
+        f"{summary['chains']:,} chains",
+    }
+    box = summary["box"]
+    text["box"] = (
+        "none"
+        if box is None
+        else f"{box[0]:.2f} x {box[1]:.2f} x {box[2]:.2f} A, "
+        f"angles {box[3]:.1f} {box[4]:.1f} {box[5]:.1f}"
+    )
+    if summary["substituents"]:
+        by_position = ", ".join(f"{k} {v:.3f}" for k, v in summary["ds_by_position"].items())
+        text["ds"] = (
+            f"{summary['degree_of_substitution']:.4f} ({summary['substituents']} groups"
+            + (f"; {by_position}" if by_position else "")
+            + ")"
+        )
+    else:
+        text["ds"] = "0 (no groups added)"
+    ions = ", ".join(f"{count} {ion}" for ion, count in summary["counterions"].items())
+    text["charge"] = f"formal {summary['formal_charge']:+d}"
+    if summary["net_charge"] is not None:
+        text["charge"] += f", sum of partial charges {summary['net_charge']:+.4f}"
+    if ions:
+        text["charge"] += f" (with {ions})"
+    topology = summary["topology"]
+    if topology is None:
+        text["topology"] = "not assigned"
+    elif topology["complete"]:
+        text["topology"] = f"{topology['forcefield']}: complete, every term has parameters"
+    else:
+        text["topology"] = (
+            f"{topology['forcefield']}: INCOMPLETE, {topology['problems']} problems, "
+            f"{topology['missing']} kinds of terms without parameters"
+        )
+    text["warnings"] = "\n".join(summary["warnings"]) or "none"
+    return text
+
+
+class StatusPanel(QGroupBox):
+    """Shows the summary of the last preview and whether it is up to date."""
+
+    refresh = Signal()
+
+    def __init__(self) -> None:
+        super().__init__("Structure as set up")
+        self.summary: dict[str, Any] = {}
+        self.state = QLabel("not built yet")
+        self.live = QCheckBox("Update while editing")
+        self.live.setChecked(True)
+        self.live.setToolTip(
+            "Build the structure in memory after each change. Switch off for very large "
+            "structures and use Update now."
+        )
+        self.button = QPushButton("Update now")
+        self.button.clicked.connect(self.refresh)
+        top = QHBoxLayout()
+        top.addWidget(self.state, 1)
+        top.addWidget(self.live)
+        top.addWidget(self.button)
+        form = QFormLayout(self)
+        form.addRow(top)
+        self.values: dict[str, QLabel] = {}
+        for key, label in ROWS:
+            value = QLabel("-")
+            value.setWordWrap(True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.values[key] = value
+            form.addRow(label, value)
+        # a text box, not a label: long warnings wrap and scroll
+        self.warnings = QPlainTextEdit("none")
+        self.warnings.setReadOnly(True)
+        self.warnings.setFixedHeight(84)
+        form.addRow("Warnings", self.warnings)
+
+    def show_summary(self, summary: dict[str, Any]) -> None:
+        self.summary = summary
+        text = describe(summary)
+        for key, value in self.values.items():
+            value.setText(text[key])
+        self.warnings.setPlainText(text["warnings"])
+        topology = summary["topology"]
+        incomplete = topology is not None and not topology["complete"]
+        self.values["topology"].setStyleSheet(PROBLEM_STYLE if incomplete else "")
+        self.warnings.setStyleSheet(WARNING_STYLE if summary["warnings"] else "")
+        self.state.setStyleSheet("")
+        self.state.setText("up to date")
+
+    def show_pending(self) -> None:
+        self.state.setStyleSheet("")
+        self.state.setText("updating..." if self.live.isChecked() else "changed; not updated")
+
+    def show_problem(self, message: str) -> None:
+        """The form cannot be built as it stands; the numbers shown are old."""
+        self.state.setStyleSheet(PROBLEM_STYLE)
+        self.state.setText("cannot be built: " + " ".join(message.split()))
+        self.state.setToolTip(message)
+        self.state.setWordWrap(True)

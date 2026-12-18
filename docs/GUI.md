@@ -34,11 +34,33 @@ what to change.
 **File** opens and saves recipes. Relative paths in a recipe are taken from
 the directory of its file, as on the command line.
 
+## The live display
+
+The panel at the top right, "Structure as set up", shows the structure the
+form describes before anything is written:
+
+| Row | What it shows |
+| --- | --- |
+| Size | atoms, residues and chains (counterions and water count as chains of their own) |
+| Box | box lengths and angles, or none |
+| Degree of substitution | the achieved value, the number of groups, and the value per position |
+| Charge | the formal charge; with a force field also the sum of the partial charges; the counterions placed |
+| Force field | not assigned, complete, or incomplete with the number of problems and of terms without parameters (in red) |
+| Warnings | a net charge left on the system, fewer groups placed than requested, force-field files that were not found, a water model that is not the standard one |
+
+Half a second after the last change the structure is built again in memory,
+in the background, with the same code that writes the files, so the numbers
+are those of the files **Build and export** would write. A form that cannot
+be built says why in red at the top of the panel, and the old numbers stay.
+
+Building takes well under a second for a crystal of a few thousand atoms and
+a few seconds for one of 100 000. For larger structures untick **Update while
+editing** and press **Update now** when you want the numbers.
+
 ## Limits of this version
 
-- No 3D view yet, and no live counts while editing: these are the next two
-  steps of the work. Until then, use **Check**, or open the written PDB file
-  in a viewer.
+- No 3D view yet: that is the next step of the work. Until then, open the
+  written PDB file in a viewer.
 - One cut-off for all engines. A recipe with different cut-offs per engine
   opens with the smallest.
 - A recipe with a `sweep` can be opened and saved, but runs from the command

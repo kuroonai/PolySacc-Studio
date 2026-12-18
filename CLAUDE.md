@@ -8,9 +8,10 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 **Phase 8 (GUI) in progress, for cellulose** (started 2026-12-17; PySide6
 with VTK through PyVista confirmed that day, as the optional install
-`polysacc[gui]`). Step 1 of 3 is done: the form window, recipe open and save,
-check and export. Still to do: live counts while editing, and the 3D view
-with picking of atoms, residues, faces and sites. Phase 7 (CLI: recipe files,
+`polysacc[gui]`). Steps 1 and 2 of 3 are done: the form window, recipe open and
+save, check and export; the live display of counts, charge, degree of
+substitution and warnings. Still to do: the 3D view with picking of atoms,
+residues, faces and sites. Phase 7 (CLI: recipe files,
 `polysacc build`, `functionalize`, `export`, `run`, `list`, batch sweeps) was
 approved on 2026-12-17 for cellulose. **Phase 6 is paused, not finished**: the general builder
 is done (2026-12-17); further residues and crystal packings follow once the

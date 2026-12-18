@@ -95,6 +95,16 @@ def _wait(window: MainWindow, application: QApplication, seconds: float = 120.0)
     assert not window.busy()
 
 
+def _settle(window: MainWindow, application: QApplication, seconds: float = 120.0) -> None:
+    """Wait until the live display has caught up with the form."""
+    stop = time.monotonic() + seconds
+    while window.previewing() and time.monotonic() < stop:
+        application.processEvents()
+        time.sleep(0.01)
+    application.processEvents()
+    assert not window.previewing()
+
+
 def _digests(directory: Path) -> dict[str, str]:
     return {
         path.relative_to(directory).as_posix(): hashlib.sha1(path.read_bytes()).hexdigest()
@@ -264,6 +274,103 @@ def test_full_export_from_the_form(window, application, tmp_path):
     assert window.error is None and window.result.topology.complete
     assert (tmp_path / "gromacs/cnc.top").is_file() and (tmp_path / "charmm/cnc.psf").is_file()
     assert "complete: every atom has a type" in window.log.toPlainText()
+
+
+# ----------------------------------------------------------------- live display
+def test_live_display_follows_the_form(window, application, tmp_path):
+    _settle(window, application)
+    assert window.status.state.text() == "up to date"
+    assert window.status.summary["degree_of_substitution"] == 0.0
+    assert window.status.values["ds"].text() == "0 (no groups added)"
+    assert window.status.values["topology"].text() == "not assigned"
+
+    window.set_recipe(parse_recipe(SULFATED))
+    assert window.status.state.text() == "updating..."
+    _settle(window, application)
+    summary = window.status.summary
+    assert (summary["atoms"], summary["residues"], summary["chains"]) == (799, 40, 10)
+    assert summary["substituents"] == 4 and summary["formal_charge"] == 0
+    assert summary["counterions"] == {"sodium": 4} and summary["net_charge"] is None
+    assert window.status.values["size"].text() == "799 atoms, 40 residues, 10 chains"
+    assert window.status.values["ds"].text() == "0.1111 (4 groups; O6 0.111)"
+    assert window.status.values["charge"].text() == "formal +0 (with 4 sodium)"
+    assert window.status.warnings.toPlainText() == "none"
+    assert not list(tmp_path.iterdir())  # nothing is written by the live display
+
+    # the display shows the numbers of the files that are then written
+    window.output.set_text(str(tmp_path))
+    _settle(window, application)
+    assert window.start(dry_run=False)
+    _wait(window, application)
+    assert window.result.summary() == summary
+
+    # without counterions the charge shows at once
+    from polysacc.gui.panels import _select
+
+    _select(window.modifications.counterion, None)
+    _settle(window, application)
+    assert window.status.values["charge"].text() == "formal -4"
+    # several quick changes end with the numbers of the last one
+    for dp in (5, 6, 7, 8):
+        window.structure.dp.setValue(dp)
+        application.processEvents()
+    _settle(window, application)
+    assert window.status.summary["residues"] == 9 * 8
+
+
+def test_live_display_says_what_cannot_be_built(window, application, monkeypatch):
+    monkeypatch.delenv("POLYSACC_FF_CHARMM36", raising=False)
+    window.set_recipe(parse_recipe(SULFATED))
+    _settle(window, application)
+    window.structure.faces.setRowCount(0)
+    window.structure.changed.emit()
+    _settle(window, application)
+    assert window.status.state.text().startswith("cannot be built: the form: the recipe is not")
+    assert window.status.summary["atoms"] == 799  # the old numbers stay
+
+    window.set_recipe(parse_recipe({**SULFATED, "forcefield": {"id": "charmm36"}}))
+    _settle(window, application)
+    assert window.status.state.text() == "up to date"
+    assert window.status.values["topology"].text() == "not assigned"
+    assert "the force field was not assigned" in window.status.warnings.toPlainText()
+
+    # a request that cannot be met is a warning before anything is exported
+    steps = [{"modification": "methyl", "ds": 5.0}]
+    window.set_recipe(parse_recipe({**SULFATED, "functionalize": {"steps": steps}}))
+    _settle(window, application)
+    assert "requested groups were placed" in window.status.warnings.toPlainText()
+
+
+def test_live_display_can_be_switched_off(window, application):
+    _settle(window, application)
+    window.status.live.setChecked(False)
+    window.structure.dp.setValue(3)
+    _settle(window, application)
+    assert window.status.state.text() == "changed; not updated"
+    assert window.status.summary["residues"] != 3 * window.status.summary["chains"]
+    window.status.button.click()
+    _settle(window, application)
+    assert window.status.state.text() == "up to date"
+    assert window.status.summary["residues"] == 3 * window.status.summary["chains"]
+
+
+@needs_charmm36
+def test_live_display_with_a_force_field(window, application):
+    data = {**SULFATED, "forcefield": {"id": "charmm36", "directory": str(CHARMM36)}}
+    window.set_recipe(parse_recipe(data))
+    _settle(window, application)
+    assert window.status.values["topology"].text() == (
+        "charmm36: complete, every term has parameters"
+    )
+    assert window.status.values["charge"].text() == (
+        "formal +0, sum of partial charges +0.0000 (with 4 sodium)"
+    )
+    from polysacc.gui.panels import _select
+
+    _select(window.modifications.counterion, None)
+    _settle(window, application)
+    assert "sum of partial charges -4.0000" in window.status.values["charge"].text()
+    assert "net charge of -4.0000" in window.status.warnings.toPlainText()
 
 
 def test_studio_command_without_the_optional_packages(monkeypatch, capsys):

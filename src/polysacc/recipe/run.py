@@ -28,7 +28,15 @@ from polysacc.build import (
     parse_sequence,
     solvate,
 )
-from polysacc.chem import Counterions, Report, Scope, Step, Target, functionalize
+from polysacc.chem import (
+    Counterions,
+    Report,
+    Scope,
+    Step,
+    Target,
+    formal_charge,
+    functionalize,
+)
 from polysacc.core.system import System
 from polysacc.core.topology import Topology
 from polysacc.defs import Registry
@@ -76,6 +84,39 @@ class Result:
     system: System | None = None
     topology: Topology | None = None
     report: Report | None = None
+    formal_charge: int | None = None
+
+    def summary(self) -> dict[str, Any]:
+        """The numbers a display shows, as plain data; empty after a dry run.
+
+        ``net_charge`` is the sum of the partial charges and is ``None`` until
+        a force field is assigned; ``formal_charge`` is always known.
+        """
+        system, report, topology = self.system, self.report, self.topology
+        if system is None:
+            return {}
+        return {
+            "atoms": system.n_atoms,
+            "residues": system.n_residues,
+            "chains": system.n_chains,
+            "box": None if system.box is None else [float(v) for v in system.box.parameters],
+            "substituents": 0 if report is None else report.substituents,
+            "degree_of_substitution": 0.0 if report is None else report.degree_of_substitution,
+            "ds_by_position": {} if report is None else dict(report.ds_by_position),
+            "ds_by_modification": {} if report is None else dict(report.ds_by_modification),
+            "counterions": {} if report is None else dict(report.counterions),
+            "formal_charge": self.formal_charge,
+            "net_charge": None if topology is None else round(topology.net_charge, 4) + 0.0,
+            "topology": None
+            if topology is None
+            else {
+                "forcefield": topology.forcefield,
+                "complete": topology.complete,
+                "problems": len(topology.problems),
+                "missing": len(topology.missing),
+            },
+            "warnings": list(self.warnings),
+        }
 
 
 def _resolve(base: Path, path: str) -> Path:
@@ -423,6 +464,7 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 f"box: {a:.4f} {b:.4f} {c:.4f} A, {alpha:.3f} {beta:.3f} {gamma:.3f} degrees"
             )
 
+        charge = formal_charge(system, registry)
         if write:
             directory.mkdir(parents=True, exist_ok=True)
         for extension in recipe.structure_files if write else ():
@@ -490,7 +532,7 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
     text = "\n".join(log) + "\n"
     if write:
         files["log"].write_text(text, encoding="utf-8", newline="\n")
-    return Result(recipe, directory, False, text, files, notes, system, topology, report)
+    return Result(recipe, directory, False, text, files, notes, system, topology, report, charge)
 
 
 def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[str, Any]:
