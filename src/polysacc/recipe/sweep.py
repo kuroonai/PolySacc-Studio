@@ -131,6 +131,7 @@ def _table(recipe: Recipe, extra: tuple[Variation, ...], sweep: SweepResult) -> 
         "residues",
         "degree_of_substitution",
         "surface_ds",
+        "surface_charge_e_per_nm2",
         "net_charge",
         "warnings",
     ]
@@ -146,7 +147,10 @@ def _table(recipe: Recipe, extra: tuple[Variation, ...], sweep: SweepResult) -> 
             charge = report.net_charge
         ds: Any = "" if report is None else round(report.degree_of_substitution, 6)
         surface: Any = "" if report is None else round(report.surface_ds, 6)
-        counts = [system.n_atoms, system.n_residues, ds, surface, charge, len(result.warnings)]
+        density: Any = "" if report is None else round(report.surface_charge_e_per_nm2, 6)
+        counts = [
+            system.n_atoms, system.n_residues, ds, surface, density, charge, len(result.warnings)
+        ]  # fmt: skip
         writer.writerow([label, *combination, *counts])
     return text.getvalue()
 

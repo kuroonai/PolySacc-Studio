@@ -84,8 +84,9 @@ def _parser() -> argparse.ArgumentParser:
     crystal = kinds.add_parser(
         "crystal",
         help="a crystal from unit-cell data",
-        description="Build a crystal. Give the cross-section as --supercell or as one "
-        "--face for each pair of faces, and the length as --dp or --repeats.",
+        description="Build a crystal. Give the cross-section as --supercell, as one "
+        "--face for each pair of faces, or as --slab (a surface for adsorption, periodic "
+        "along the surface and turned towards z), and the length as --dp or --repeats.",
     )
     crystal.add_argument("crystal", metavar="CRYSTAL", help="crystal id; see 'polysacc list'")
     shape = crystal.add_mutually_exclusive_group(required=True)
@@ -99,6 +100,22 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         metavar=("H", "K", "L", "LAYERS"),
         help="a pair of opposite faces (hkl) with LAYERS chain layers between them; repeat",
+    )
+    shape.add_argument(
+        "--slab",
+        nargs=5,
+        type=int,
+        metavar=("H", "K", "L", "WIDTH", "LAYERS"),
+        help="a slab with the face (hkl) as its surface, towards +z: WIDTH cells along "
+        "the surface (periodic) and LAYERS lattice planes of the face thick",
+    )
+    crystal.add_argument(
+        "--up",
+        nargs=3,
+        type=int,
+        metavar=("H", "K", "L"),
+        help="turn the crystal so that the face (hkl) looks along +z and the chains run "
+        "along x (default: chains along z; a slab has its own face upwards)",
     )
     length = crystal.add_mutually_exclusive_group(required=True)
     length.add_argument("--dp", type=int, help="residues per chain (finite chains)")
@@ -218,6 +235,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     export.add_argument("--no-solvate", action="store_true", help="remove solvent from the recipe")
     export.add_argument(
+        "--solvent-density",
+        type=float,
+        metavar="G_PER_CM3",
+        help="density of the solvent in the free volume of the box (default 0.997); "
+        "it fixes the number of molecules",
+    )
+    export.add_argument(
         "--allow-incomplete",
         action="store_true",
         help="write files even when parameters are missing (not for simulation)",
@@ -327,8 +351,13 @@ def _build(args: argparse.Namespace) -> Recipe:
                 "nb": args.supercell[1],
                 "periodic": [args.periodic_a, args.periodic_b],
             }
+        elif args.slab is not None:
+            structure["slab"] = {
+                "hkl": args.slab[:3], "width": args.slab[3], "layers": args.slab[4]
+            }  # fmt: skip
         else:
             structure["faces"] = [{"hkl": face[:3], "layers": face[3]} for face in args.face]
+        _set(structure, "up", args.up)
         _set(structure, "dp", args.dp)
         _set(structure, "repeats", args.repeats)
         _set(structure, "padding", args.padding)
@@ -413,6 +442,8 @@ def _export(args: argparse.Namespace) -> Recipe:
     ]
     if args.solvate is not None:
         data["solvate"] = {**(data.get("solvate") or {}), "padding": args.solvate}
+    if args.solvent_density is not None:
+        data["solvate"] = {**(data.get("solvate") or {}), "density": args.solvent_density}
     if args.no_solvate:
         data["solvate"] = None
     return parse_recipe(data, "polysacc export")

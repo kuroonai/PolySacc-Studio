@@ -303,7 +303,8 @@ def test_live_display_follows_the_form(window, application, tmp_path):
     assert window.status.values["size"].text() == "799 atoms, 40 residues, 10 chains"
     assert window.status.values["ds"].text() == "0.1111 (4 groups; O6 0.111)"
     assert window.status.values["surface"].text() == (
-        "degree of substitution 0.1176 over 34 surface residues; sulfate 633 mmol/kg, S 2.03 wt%"
+        "degree of substitution 0.1176 over 34 surface residues; sulfate 633 mmol/kg, "
+        "S 2.03 wt%; -0.136 e/nm2 of accessible area, -0.227 e/nm2 of outer shape"
     )
     assert window.status.values["charge"].text() == "formal +0 (with 4 sodium)"
     assert window.status.warnings.toPlainText() == "none"
@@ -792,3 +793,98 @@ def test_simulation_programs_run_from_the_window(window, application, tmp_path):
     _wait(window, application)
     application.processEvents()
     assert window.engine_runs[0].stopped and "stopped on request" in window.log.toPlainText()
+
+
+def test_slab_orientation_and_water_density_in_the_form(window):
+    structure = window.structure
+    structure.by_slab.setChecked(True)
+    structure.slab_face.set_face([1, -1, 0])
+    structure.slab_width.setValue(3)
+    structure.slab_layers.setValue(5)
+    recipe = window.recipe()
+    assert recipe.structure.slab.hkl == (1, -1, 0)
+    assert (recipe.structure.slab.width, recipe.structure.slab.layers) == (3, 5)
+    assert recipe.structure.up is None and not structure.turn.isEnabled()
+
+    structure.by_faces.setChecked(True)
+    assert structure.turn.isEnabled() and not structure.up.isEnabled()
+    structure.turn.setChecked(True)
+    structure.up.set_face([-1, -1, 0])
+    recipe = window.recipe()
+    assert recipe.structure.slab is None and recipe.structure.up == (-1, -1, 0)
+
+    window.export.solvate.setChecked(True)
+    window.export.solvent_density.setValue(0.95)
+    assert window.recipe().solvate.density == 0.95
+
+    data = {
+        "name": "slab",
+        "structure": {"type": "crystal", "crystal": "cellulose_Ibeta", "repeats": 2,
+                      "slab": {"hkl": [1, 0, 0], "width": 2, "layers": 2},
+                      "periodic_chain": True},
+        "solvate": {"padding": 8.0, "density": 1.05},
+    }  # fmt: skip
+    recipe = parse_recipe(data)
+    window.set_recipe(recipe)
+    assert window.recipe() == recipe
+    assert structure.by_slab.isChecked() and structure.slab_face.face() == [1, 0, 0]
+    assert window.export.solvent_density.value() == 1.05
+
+
+def test_form_and_summary_fold_away(window, application):
+    window.show()
+    application.processEvents()
+    actions = window.actions_by_name
+    assert window.form.isVisible() and window.status.isVisible()
+    window.form_toggle.click()
+    assert window.form.isHidden() and "Show the form" in window.form_toggle.toolTip()
+    actions["toggle_form"].trigger()
+    assert window.form.isVisible()
+    window.summary_toggle.click()
+    assert window.status.isHidden()
+    actions["toggle_summary"].trigger()
+    assert window.status.isVisible()
+    # the largest view hides both, and gives back what was there before
+    window.set_summary_visible(False)
+    actions["maximize_view"].trigger()
+    assert window.form.isHidden() and window.status.isHidden()
+    actions["maximize_view"].trigger()
+    assert window.form.isVisible() and window.status.isHidden()
+    window.hide()
+
+
+def test_view_furniture():
+    """Axes, ruler, projection and the views along the box directions."""
+    import numpy as np
+    import pyvista as pv
+
+    from polysacc.gui.view import Renderer
+
+    scene = _scene()
+    try:
+        plotter = pv.Plotter(off_screen=True, window_size=(400, 300))
+        renderer = Renderer(plotter)
+        renderer.set_scene(scene)
+        plain = plotter.screenshot(return_img=True)
+    except Exception as error:  # no OpenGL on this machine
+        pytest.skip(f"off-screen rendering is not available: {error}")
+    assert plotter.camera.parallel_projection  # lengths compare across the view
+    renderer.perspective = True
+    renderer.redraw()
+    assert not plotter.camera.parallel_projection
+    renderer.perspective = False
+    renderer.scale = True
+    renderer.redraw()
+    ruled = plotter.screenshot(return_img=True)
+    assert (ruled != plain).any()
+    renderer.scale = False
+    renderer.redraw()
+    for axis, index in (("x", 0), ("y", 1), ("z", 2)):
+        renderer.look_along(axis)
+        direction = np.array(plotter.camera.focal_point) - np.array(plotter.camera.position)
+        direction /= np.linalg.norm(direction)
+        assert abs(direction[index]) == pytest.approx(1.0, abs=1e-6)
+        # z stays upright on the screen unless the view is along z
+        up = np.array(plotter.camera.up)
+        assert abs(up[2]) == pytest.approx(0.0 if axis == "z" else 1.0, abs=1e-6)
+    plotter.close()

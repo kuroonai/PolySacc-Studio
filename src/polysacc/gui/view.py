@@ -9,6 +9,7 @@ and which site or face it belongs to are answered by the scene.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -83,6 +85,10 @@ class Renderer:
         self.hydrogens = True
         self.solvent = False
         self.box = True
+        self.axes = True
+        self.scale = False
+        self.perspective = False
+        self._triad = False
         self.visible: NDArray[np.int64] = np.zeros(0, dtype=np.int64)
         self.simplified = False
         self._extent = 0.0
@@ -143,6 +149,39 @@ class Renderer:
         self._extent = extent
         self.redraw(reset_camera=reset)
 
+    def _furniture(self) -> None:
+        """The axes in the corner, the ruler around the structure, the projection."""
+        plotter = self.plotter
+        if self.perspective:
+            plotter.disable_parallel_projection()
+        else:
+            plotter.enable_parallel_projection()
+        # the corner axes are a widget of the window: there is none off screen
+        if getattr(plotter, "iren", None) is not None and plotter.iren.initialized:
+            if self.axes and not self._triad:
+                plotter.add_axes(xlabel="x", ylabel="y", zlabel="z", line_width=3)
+                self._triad = True
+            elif self._triad:
+                (plotter.show_axes if self.axes else plotter.hide_axes)()
+        plotter.remove_bounds_axes()
+        if self.scale and self.scene is not None and self.scene.n_atoms:
+            plotter.show_bounds(
+                xtitle="x (A)", ytitle="y (A)", ztitle="z (A)", grid=False, location="outer",
+                ticks="outside", font_size=11, color="black", render=False,
+            )  # fmt: skip
+
+    def look_along(self, axis: str) -> None:
+        """Look at the structure along x, y or z; z (or y, along z) points up."""
+        plotter = self.plotter
+        if axis == "x":
+            plotter.view_yz(render=False)
+        elif axis == "y":
+            plotter.view_xz(render=False)
+        else:
+            plotter.view_xy(render=False)
+        plotter.reset_camera()
+        plotter.render()
+
     def redraw(self, *, reset_camera: bool = False) -> None:
         plotter = self.plotter
         for name in ("atoms", "bonds", "box", "selection", "measure"):
@@ -150,6 +189,7 @@ class Renderer:
         scene = self.scene
         if scene is None or not scene.n_atoms:
             self.visible = np.zeros(0, dtype=np.int64)
+            self._furniture()
             plotter.render()
             return
         self.visible = self._visible()
@@ -221,6 +261,7 @@ class Renderer:
             cells = np.array([(2, i, j) for i, j in edges]).ravel()
             plotter.add_mesh(pv.PolyData(corners, lines=cells), color="black", line_width=1,
                              name="box", pickable=False, render=False)  # fmt: skip
+        self._furniture()
         if reset_camera:
             plotter.reset_camera()
         plotter.render()
@@ -340,6 +381,22 @@ class StructureView(QWidget):
         self.solvent = QCheckBox("Solvent")
         self.box = QCheckBox("Box")
         self.box.setChecked(True)
+        self.axes = QCheckBox("Axes")
+        self.axes.setChecked(True)
+        self.axes.setToolTip("The x, y and z directions, in the corner of the view")
+        self.scale = QCheckBox("Ruler")
+        self.scale.setToolTip("Axes with lengths in angstrom around the structure")
+        self.perspective = QCheckBox("Perspective")
+        self.perspective.setToolTip(
+            "Off: parallel projection, in which equal lengths look equal at any depth"
+        )
+        self.along = {axis: QToolButton() for axis in ("x", "y", "z")}
+        for axis, button in self.along.items():
+            button.setText(axis)
+            button.setToolTip(f"Look along {axis}")
+        self.details = QCheckBox("Details")
+        self.details.setChecked(True)
+        self.details.setToolTip("Show the box with the details of what is selected")
         self.reset_button = QPushButton("Reset view")
         self.image_button = QPushButton("Save image...")
         self.clear_button = QPushButton("Clear")
@@ -356,18 +413,27 @@ class StructureView(QWidget):
 
         controls = QHBoxLayout()
         for widget in (QLabel("Style"), self.style_box, QLabel("Colour"), self.colour_box,
-                       self.hydrogens, self.solvent, self.box):  # fmt: skip
+                       self.hydrogens, self.solvent):  # fmt: skip
             controls.addWidget(widget)
         controls.addStretch(1)
         controls.addWidget(self.reset_button)
         controls.addWidget(self.image_button)
+        camera = QHBoxLayout()
+        for widget in (self.box, self.axes, self.scale, self.perspective):
+            camera.addWidget(widget)
+        camera.addStretch(1)
+        camera.addWidget(QLabel("Look along"))
+        for button in self.along.values():
+            camera.addWidget(button)
         picking = QHBoxLayout()
         for control in (QLabel("Click selects"), self.mode, self.clear_button, self.use_button):
             picking.addWidget(control)
         picking.addStretch(1)
+        picking.addWidget(self.details)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(controls)
+        layout.addLayout(camera)
         layout.addWidget(self.plotter, 1)
         layout.addWidget(self.legend)
         layout.addLayout(picking)
@@ -375,8 +441,12 @@ class StructureView(QWidget):
 
         self.style_box.currentTextChanged.connect(self._display_changed)
         self.colour_box.currentTextChanged.connect(self._display_changed)
-        for box in (self.hydrogens, self.solvent, self.box):
+        for box in (self.hydrogens, self.solvent, self.box, self.axes, self.scale,
+                    self.perspective):  # fmt: skip
             box.toggled.connect(self._display_changed)
+        for axis, button in self.along.items():
+            button.clicked.connect(partial(self.renderer.look_along, axis))
+        self.details.toggled.connect(self.info.setVisible)
         self.mode.currentTextChanged.connect(lambda _text: self.clear())
         self.clear_button.clicked.connect(self.clear)
         self.use_button.clicked.connect(lambda: self.use.emit(self.scope()))
@@ -401,6 +471,9 @@ class StructureView(QWidget):
         renderer.hydrogens = self.hydrogens.isChecked()
         renderer.solvent = self.solvent.isChecked()
         renderer.box = self.box.isChecked()
+        renderer.axes = self.axes.isChecked()
+        renderer.scale = self.scale.isChecked()
+        renderer.perspective = self.perspective.isChecked()
         renderer.redraw()
         self._highlight()
         self._notes()

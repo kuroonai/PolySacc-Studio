@@ -789,3 +789,46 @@ def test_counterions_answer_charged_residues(registry):
         pectin, [step], seed=1, registry=registry, counterions=Counterions("sodium")
     )
     assert report.counterions == {"sodium": 8} and report.net_charge == 0
+
+
+def test_surface_charge_density(registry):
+    """Charge of the polymer per solvent-accessible area and per area of the
+    convex hull, both taken on the structure before the run."""
+    from scipy.spatial import ConvexHull
+
+    from polysacc.chem.exposure import accessible_area, exposure
+    from polysacc.core.elements import vdw_radius
+
+    crystal = build_crystal("cellulose_Ibeta", HEXAGON, dp=6, registry=registry)
+    step = Step("sulfate", Target(count=10), O6_SURFACE)
+    _, report = functionalize(
+        crystal, [step], seed=2, registry=registry, counterions=Counterions("sodium")
+    )
+    atoms = np.arange(crystal.n_atoms)
+    fraction, _ = exposure(crystal, atoms)
+    area = accessible_area(crystal, atoms, fraction) / 100.0
+    hull = ConvexHull(crystal.xyz).area / 100.0
+    assert report.charge_before_counterions == -10 and report.net_charge == 0
+    assert report.surface_area_nm2 == pytest.approx(area)
+    assert report.surface_charge_e_per_nm2 == pytest.approx(-10 / area)
+    assert report.envelope_area_nm2 == pytest.approx(hull)
+    assert report.envelope_charge_e_per_nm2 == pytest.approx(-10 / hull)
+    # the accessible surface lies outside the atoms and follows their roughness
+    assert hull < area < 2.0 * hull
+    assert "e/nm2" in report.summary() and "convex hull" in report.summary()
+    # one isolated atom exposes its whole sphere
+    lone = crystal.select(np.arange(crystal.n_atoms) == 0)
+    fraction, _ = exposure(lone, np.array([0]))
+    radius = 1.4 + vdw_radius(str(lone.elements[0]))
+    assert accessible_area(lone, np.array([0]), fraction) == pytest.approx(4 * np.pi * radius**2)
+
+
+def test_no_outer_shape_for_periodic_structures(registry):
+    crystal = build_crystal(
+        "cellulose_Ibeta", HEXAGON, repeats=3, periodic_chain=True, registry=registry
+    )
+    step = Step("sulfate", Target(count=4), O6_SURFACE)
+    _, report = functionalize(crystal, [step], seed=2, registry=registry)
+    assert report.surface_area_nm2 > 0 and report.surface_charge_e_per_nm2 < 0
+    assert report.envelope_area_nm2 == 0.0 and report.envelope_charge_e_per_nm2 == 0.0
+    assert "convex hull" not in report.summary()

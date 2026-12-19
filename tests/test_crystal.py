@@ -3,7 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from polysacc.build import Face, Faces, Supercell, build_crystal
+from polysacc.build import Face, Faces, Supercell, build_crystal, slab
+from polysacc.chem import Scope, Step, Target, face_normal, functionalize
 from polysacc.core.cell import cell_matrix, reciprocal
 from polysacc.core.elements import AVOGADRO, atomic_weight
 from polysacc.core.geometry import unit
@@ -360,3 +361,182 @@ def test_described_faces_of_ibeta(registry):
     # nothing is claimed where no source was found
     assert registry.crystal("cellulose_II").faces == []
     assert registry.crystal("cellulose_III_I").faces == []
+
+
+ROD = Faces((Face((1, 1, 0), 3), Face((1, -1, 0), 3)))
+
+
+def _internal(system):
+    """Bond lengths with images, and the distances between the first atoms."""
+    lengths = np.linalg.norm(system.bond_vectors(), axis=1)
+    first = system.xyz[:40]
+    return lengths, np.linalg.norm(first[:, None, :] - first[None, :, :], axis=2)
+
+
+@pytest.mark.parametrize("up", [(1, 1, 0), (1, -1, 0), (1, 0, 0), (0, 1, 0), (-1, -1, 0)])
+def test_a_chosen_face_looks_along_z(registry, up):
+    """The crystal is turned as a rigid body: the face normal becomes +z and
+    the chain axis x; nothing inside the crystal changes."""
+    plain = build_crystal("cellulose_Ibeta", ROD, dp=6, registry=registry)
+    turned = build_crystal("cellulose_Ibeta", ROD, dp=6, up=up, registry=registry)
+    assert turned.box is None and turned.n_atoms == plain.n_atoms
+    assert np.array_equal(turned.names, plain.names)
+    for ours, theirs in zip(_internal(turned), _internal(plain)):
+        assert np.allclose(ours, theirs, atol=1e-4)
+    assert np.allclose(face_normal(turned, up, registry), [0.0, 0.0, 1.0], atol=1e-9)
+    opposite = tuple(-v for v in up)
+    assert np.allclose(face_normal(turned, opposite, registry), [0.0, 0.0, -1.0], atol=1e-9)
+    assert turned.provenance["orientation"]["up"] == list(up)
+    # the chains run along x: C1 to C4 of every residue lies along it
+    c1, c4 = turned.xyz[turned.names == "C1"], turned.xyz[turned.names == "C4"]
+    assert np.all(np.abs((c4 - c1)[:, 0]) > 2.5)
+    # the longest extent of a chain of six residues is along x
+    extent = np.ptp(turned.xyz, axis=0)
+    assert extent[0] == pytest.approx(np.ptp(plain.xyz[:, 2]), abs=0.3)
+    # the residues that carry the face are those at the top
+    step = Step("sulfate", Target(fraction=1.0), Scope(positions=("O6",), faces=(up,)))
+    modified, report = functionalize(turned, [step], seed=1, registry=registry)
+    sulfur = modified.xyz[modified.elements == "S"]
+    assert report.substituents > 0 and sulfur[:, 2].min() > turned.xyz[:, 2].max() - 3.0
+
+
+def test_proportional_indices_are_the_same_face(registry):
+    first = build_crystal("cellulose_Ibeta", ROD, dp=4, up=(1, 0, 0), registry=registry)
+    second = build_crystal("cellulose_Ibeta", ROD, dp=4, up=(2, 0, 0), registry=registry)
+    assert np.allclose(first.xyz, second.xyz)
+    assert second.provenance["orientation"]["up"] == [1, 0, 0]
+
+
+def test_infinite_chains_turned_keep_their_bonds_across_the_box(registry):
+    plain = build_crystal(
+        "cellulose_Ibeta", ROD, repeats=3, periodic_chain=True, padding=8.0, registry=registry
+    )
+    turned = build_crystal(
+        "cellulose_Ibeta", ROD, repeats=3, periodic_chain=True, padding=8.0, up=(1, 1, 0),
+        registry=registry,
+    )  # fmt: skip
+    assert turned.box.periodic == (True, False, False)
+    assert turned.box.matrix[0, 0] == pytest.approx(plain.box.matrix[2, 2])
+    assert np.allclose(turned.box.matrix, np.diag(np.diag(turned.box.matrix)))
+    assert np.allclose(
+        np.sort(np.linalg.norm(turned.bond_vectors(), axis=1)),
+        np.sort(np.linalg.norm(plain.bond_vectors(), axis=1)),
+        atol=1e-4,
+    )
+    crossing = turned.bond_image[np.any(turned.bond_image != 0, axis=1)]
+    assert len(crossing) == turned.n_chains and np.all(crossing[:, 1:] == 0)
+    # 8 A of empty space on each open side, measured before the hydroxyl
+    # hydrogens are placed
+    low, high = turned.xyz.min(axis=0), turned.xyz.max(axis=0)
+    for axis in (1, 2):
+        assert low[axis] == pytest.approx(8.0, abs=1.0)
+        assert turned.box.matrix[axis, axis] - high[axis] == pytest.approx(8.0, abs=1.0)
+    assert closest_contact(turned).distance == pytest.approx(closest_contact(plain).distance)
+
+
+@pytest.mark.parametrize("crystal", ["cellulose_Ibeta", "cellulose_Ialpha", "cellulose_II"])
+@pytest.mark.parametrize("hkl", [(1, 1, 0), (1, -1, 0), (1, 0, 0), (0, 1, 0)])
+def test_slab_of_any_face_is_the_same_crystal(registry, crystal, hkl):
+    """A slab is periodic along the chains and along its surface, with the
+    face at right angles to z; inside, it is the published crystal."""
+    cdef = registry.crystal(crystal)
+    cell = cell_matrix(**cdef.cell.model_dump())
+    system = build_crystal(
+        crystal, slab(hkl, 3, 4), repeats=2, periodic_chain=True, padding=12.0, up=hkl,
+        registry=registry,
+    )  # fmt: skip
+    box = system.box.matrix
+    assert system.box.periodic == (True, True, False)
+    assert np.allclose(face_normal(system, hkl, registry), [0.0, 0.0, 1.0], atol=1e-9)
+    assert box[0, 0] == pytest.approx(2 * np.linalg.norm(cell[2])) and box[2, 2] > 24.0
+    assert box[0, 1] == box[0, 2] == box[1, 2] == box[2, 0] == box[2, 1] == 0.0
+    assert abs(box[1, 0]) <= box[0, 0] / 2 + 1e-9
+    # the area of the surface cell times the plane spacing is the cell volume
+    spacing = 1.0 / np.linalg.norm(np.array(hkl, dtype=float) @ reciprocal(cell))
+    area = box[0, 0] * box[1, 1]
+    assert area * spacing == pytest.approx(2 * 3 * abs(np.linalg.det(cell)), rel=1e-9)
+    # 3 x 4 cells of the same chains as the unit cell, each complete
+    chains_per_cell = build_crystal(crystal, Supercell(1, 1), dp=2, registry=registry).n_chains
+    assert system.n_chains == 3 * 4 * chains_per_cell
+    assert check_residues(system, registry) == []
+    assert closest_contact(system).distance > 1.5
+    lengths = np.linalg.norm(system.bond_vectors(), axis=1)
+    assert lengths.max() < 1.7
+    # every chain lies inside the box along the surface
+    fractional = system.xyz @ np.linalg.inv(box)
+    chain = system.res_chain[system.resindex]
+    for c in range(system.n_chains):
+        middle = fractional[chain == c].mean(axis=0)
+        assert -0.02 < middle[0] < 1.02 and -0.02 < middle[1] < 1.02
+    # 12 A of empty space above and below
+    assert system.xyz[:, 2].min() == pytest.approx(12.0, abs=1.0)
+    assert box[2, 2] - system.xyz[:, 2].max() == pytest.approx(12.0, abs=1.0)
+
+
+def test_slab_has_the_density_of_the_crystal(registry):
+    """Thick enough, a slab holds the mass of the unit cells it is made of."""
+    cdef = registry.crystal("cellulose_Ibeta")
+    cell = cell_matrix(**cdef.cell.model_dump())
+    system = build_crystal(
+        "cellulose_Ibeta", slab((1, 1, 0), 2, 6), repeats=2, periodic_chain=True,
+        up=(1, 1, 0), registry=registry,
+    )  # fmt: skip
+    plain = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 6, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    assert system.n_atoms == plain.n_atoms and system.n_residues == plain.n_residues
+    spacing = 1.0 / np.linalg.norm(np.array([1.0, 1.0, 0.0]) @ reciprocal(cell))
+    volume = system.box.matrix[0, 0] * system.box.matrix[1, 1] * 6 * spacing
+    assert volume == pytest.approx(plain.box.volume, rel=1e-9)
+
+
+def test_faces_that_cannot_be_turned_upwards(registry):
+    with pytest.raises(ValueError, match="not a free face of this structure"):
+        build_crystal(
+            "cellulose_Ibeta", Supercell(3, 3, (True, False)), repeats=2, periodic_chain=True,
+            up=(1, 1, 0), registry=registry,
+        )  # fmt: skip
+    with pytest.raises(ValueError, match="no free face"):
+        build_crystal(
+            "cellulose_Ibeta", Supercell(3, 3, (True, True)), repeats=2, periodic_chain=True,
+            up=(1, 0, 0), registry=registry,
+        )  # fmt: skip
+    with pytest.raises(ValueError, match="parallel to the chain axis"):
+        build_crystal("cellulose_Ibeta", ROD, dp=4, up=(0, 0, 1), registry=registry)
+    with pytest.raises(ValueError, match="built with up"):
+        build_crystal("cellulose_Ibeta", slab((1, 1, 0), 2, 2), dp=4, registry=registry)
+    # a block periodic along a has (010) as its free face
+    block = build_crystal(
+        "cellulose_Ibeta", Supercell(3, 3, (True, False)), repeats=2, periodic_chain=True,
+        up=(0, 1, 0), registry=registry,
+    )  # fmt: skip
+    assert block.box.periodic == (True, True, False)
+    assert np.allclose(face_normal(block, (0, 1, 0), registry), [0.0, 0.0, 1.0], atol=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("crystal", "hkl", "sheets"),
+    [
+        ("cellulose_Ibeta", (1, 1, 0), 1),
+        ("cellulose_Ibeta", (1, -1, 0), 1),
+        ("cellulose_Ibeta", (1, 0, 0), 2),
+        ("cellulose_Ibeta", (0, 1, 0), 2),
+        ("cellulose_Ialpha", (1, 1, 0), 1),
+    ],
+)
+def test_every_layer_of_a_slab_is_a_complete_plane_of_chains(registry, crystal, hkl, sheets):
+    """Seen along the chains, the chains of a slab lie in flat sheets parallel
+    to the surface, each with the same number of chains: no half-filled plane
+    is left at the top or the bottom."""
+    width, layers = 3, 4
+    built = build_crystal(
+        crystal, slab(hkl, width, layers), repeats=2, periodic_chain=True, up=hkl,
+        registry=registry,
+    )  # fmt: skip
+    chain_of = built.res_chain[built.resindex]
+    heights = np.array([built.xyz[chain_of == c, 2].mean() for c in range(built.n_chains)])
+    levels = np.unique(np.round(np.sort(heights) / 1.5).astype(int), return_counts=True)[1]
+    per_cell = built.n_chains // (width * layers)
+    assert len(levels) == layers * sheets
+    assert set(levels) == {width * per_cell // sheets}

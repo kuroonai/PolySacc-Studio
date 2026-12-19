@@ -54,6 +54,16 @@ def describe(summary: dict[str, Any]) -> dict[str, str]:
             f"degree of substitution {summary['surface_ds']:.4f} "
             f"over {summary['surface_residues']:,} surface residues"
             + ("; " + ", ".join(content) if content else "")
+            + (
+                f"; {summary['surface_charge_e_per_nm2']:+.3f} e/nm2 of accessible area"
+                + (
+                    f", {summary['envelope_charge_e_per_nm2']:+.3f} e/nm2 of outer shape"
+                    if summary["envelope_charge_e_per_nm2"]
+                    else ""
+                )
+                if summary["surface_charge_e_per_nm2"]
+                else ""
+            )
         )
     else:
         text["ds"] = "0 (no groups added)"

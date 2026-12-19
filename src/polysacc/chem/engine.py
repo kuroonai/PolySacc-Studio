@@ -16,7 +16,7 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import NDArray
 
-from polysacc.chem.exposure import exposure, sphere_points
+from polysacc.chem.exposure import accessible_area, envelope_area, exposure, sphere_points
 from polysacc.core.cell import cell_matrix, reciprocal
 from polysacc.core.elements import atomic_weight
 from polysacc.core.geometry import place_atoms, unit
@@ -216,6 +216,14 @@ class Report:
     content_mmol_per_kg: dict[str, float] = field(default_factory=dict)
     # Mass per cent, in the modified polymer, of the elements the groups brought in.
     element_wt_percent: dict[str, float] = field(default_factory=dict)
+    # Solvent-accessible area of the polymer before the run, and the charge of
+    # the polymer after it (without counterions) per that area.
+    surface_area_nm2: float = 0.0
+    surface_charge_e_per_nm2: float = 0.0
+    # The same with the area of the convex hull of the atom centres, the smooth
+    # outer shape; zero for a structure that is periodic in any direction.
+    envelope_area_nm2: float = 0.0
+    envelope_charge_e_per_nm2: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -258,6 +266,16 @@ class Report:
                 lines.append(
                     f"  {label}: " + ", ".join(f"{k} {v:.4g}{unit_}" for k, v in values.items())
                 )
+        lines.append(
+            f"accessible surface area before the run {self.surface_area_nm2:.2f} nm2, "
+            f"surface charge density {self.surface_charge_e_per_nm2:+.4f} e/nm2 "
+            "(charge before counterions per that area)"
+        )
+        if self.envelope_area_nm2:
+            lines.append(
+                f"  per area of the smooth outer shape (convex hull, "
+                f"{self.envelope_area_nm2:.2f} nm2): {self.envelope_charge_e_per_nm2:+.4f} e/nm2"
+            )
         lines.append(
             f"charge before counterions {self.charge_before_counterions:+d}, "
             f"counterions {self.counterions or 'none'}, net charge {self.net_charge:+d}"
@@ -304,13 +322,15 @@ SURFACE_EXPOSURE = 0.01  # share of the probe sphere, as Scope.min_exposure
 
 def _surface(
     system: System, registry: Registry, min_exposure: float = SURFACE_EXPOSURE
-) -> tuple[NDArray[np.bool_], dict[str, int]]:
-    """Surface residues, and the number of free exposed sites per position."""
+) -> tuple[NDArray[np.bool_], dict[str, int], tuple[float, float]]:
+    """Surface residues, the number of free exposed sites per position, and the
+    solvent-accessible and convex-hull areas of the polymer in square angstrom."""
     polymer = polymer_residues(system, registry)
-    heavy = np.nonzero((system.elements != "H") & polymer[system.resindex])[0]
-    fraction, _ = exposure(system, heavy)
+    atoms = np.nonzero(polymer[system.resindex])[0]
+    fraction, _ = exposure(system, atoms)
+    area = (accessible_area(system, atoms, fraction), envelope_area(system, atoms))
     exposed = np.zeros(system.n_atoms, dtype=bool)
-    exposed[heavy] = fraction >= min_exposure
+    exposed[atoms] = (fraction >= min_exposure) & (system.elements[atoms] != "H")
     surface = np.zeros(system.n_residues, dtype=bool)
     surface[system.resindex[exposed]] = True
     sites: dict[str, int] = {}
@@ -326,7 +346,7 @@ def _surface(
                 continue
             if exposed[oxygen]:
                 sites[label] = sites.get(label, 0) + 1
-    return surface, dict(sorted(sites.items()))
+    return surface, dict(sorted(sites.items())), area
 
 
 def surface_residues(
@@ -414,7 +434,11 @@ def face_normal(system: System, hkl: Hkl, registry: Registry) -> Array:
         raise ValueError("faces can only be selected on a structure made by the crystal builder")
     cell = registry.crystal(str(crystal)).cell
     lattice = cell_matrix(cell.a, cell.b, cell.c, cell.alpha, cell.beta, cell.gamma)
-    return unit(np.array(hkl, dtype=float) @ reciprocal(lattice))
+    normal = unit(np.array(hkl, dtype=float) @ reciprocal(lattice))
+    orientation = system.provenance.get("orientation")
+    if orientation:  # the crystal was turned when it was built
+        normal = normal @ np.array(orientation["rotation"], dtype=float).T
+    return normal
 
 
 def _centroids(xyz: Array, group: NDArray[np.int64], count: int) -> Array:
@@ -766,7 +790,8 @@ def functionalize(
     # counterions answer the charged residues of the structure and the groups added
     groups: list[tuple[int, Array, Array]] = _charged_residues(system, registry)
     reports: list[StepReport] = []
-    surface, surface_sites = _surface(system, registry)
+    surface, surface_sites, area = _surface(system, registry)
+    area_nm2, envelope_nm2 = area[0] / 100.0, area[1] / 100.0
     n_surface = int(surface.sum())
     elements_before = set(np.unique(system.elements).tolist())
     for step in steps:
@@ -821,6 +846,10 @@ def functionalize(
         if mass
         else {},
         element_wt_percent=wt_percent,
+        surface_area_nm2=area_nm2,
+        surface_charge_e_per_nm2=before / area_nm2 if area_nm2 else 0.0,
+        envelope_area_nm2=envelope_nm2,
+        envelope_charge_e_per_nm2=before / envelope_nm2 if envelope_nm2 else 0.0,
     )
     history = list(system.provenance.get("functionalization", []))
     history.append({"seed": seed, "steps": [asdict(s) for s in steps]})

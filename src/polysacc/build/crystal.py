@@ -7,12 +7,18 @@ to residue; nothing here knows which polysaccharide it is building.
 A crystal is described by its cross-section (which chains are present) and by
 its length along the chain axis (finite chains or chains bonded to themselves
 across the box).
+
+Built as it is described, a crystal has its chain axis along z. With ``up``
+it is turned so that a chosen crystal face looks along +z and the chains run
+along x, the usual set-up for a surface in contact with something above it.
 """
 
 from __future__ import annotations
 
 import itertools
+import math
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -32,11 +38,51 @@ LEVEL_TOLERANCE = 1e-3  # angstrom, chains closer than this are in one layer
 
 @dataclass(frozen=True)
 class Supercell:
-    """A block of ``na`` x ``nb`` unit cells, optionally periodic sideways."""
+    """A block of ``na`` x ``nb`` unit cells, optionally periodic sideways.
+
+    ``basis`` gives the two lateral vectors of the cell that is repeated, in
+    units of the lattice vectors a and b of the crystal. It must describe the
+    same lattice (determinant +1 or -1). A basis other than the usual one is
+    how a slab with a face other than (100) or (010) is cut; see
+    :func:`slab`.
+    """
 
     na: int
     nb: int
     periodic: tuple[bool, bool] = (False, False)
+    basis: tuple[tuple[int, int], tuple[int, int]] = ((1, 0), (0, 1))
+
+
+def _primitive(hkl: tuple[int, int, int]) -> tuple[int, int, int]:
+    """The face with indices that have no common factor: (200) is (100)."""
+    if len(hkl) != 3 or hkl[2] != 0 or not any(hkl):
+        raise ValueError(
+            f"face {tuple(hkl)}: a face parallel to the chain axis is needed (l = 0, and h "
+            "and k not both zero)"
+        )
+    factor = math.gcd(abs(hkl[0]), abs(hkl[1]))
+    return hkl[0] // factor, hkl[1] // factor, 0
+
+
+def slab(hkl: tuple[int, int, int], width: int, layers: int) -> Supercell:
+    """A slab whose two surfaces are the crystal face ``hkl`` and its opposite.
+
+    The slab is periodic along the surface (``width`` cells, at right angles
+    to the chains) and ``layers`` lattice planes of that face thick. The cell
+    that is repeated has one vector in the face and one that leads from one
+    lattice plane to the next; it holds the same chains as the unit cell.
+    Build it with ``up=hkl``, which puts the surface at right angles to z.
+    """
+    h, k, _ = _primitive(hkl)
+    # (p, q) with h*p + k*q = 1: one step from a lattice plane to the next
+    p, q = next(
+        (p, q)
+        for reach in itertools.count(1)
+        for p in range(-reach, reach + 1)
+        for q in range(-reach, reach + 1)
+        if h * p + k * q == 1
+    )
+    return Supercell(width, layers, (True, False), ((k, -h), (p, q)))
 
 
 @dataclass(frozen=True)
@@ -222,6 +268,87 @@ def _select_by_faces(
             raise ValueError("the chosen faces do not enclose a finite cross-section")
 
 
+def _face_up(
+    coords: list[dict[str, Array]],
+    links: list[tuple[int, int, Any, tuple[int, int, int]]],
+    vectors: dict[int, Array],
+    axis: Array,
+    normal: Array,
+    padding: float,
+    up: tuple[int, int, int],
+    chain_of: list[int],
+) -> tuple[list[Array], list[tuple[int, int, Any, tuple[int, int, int]]], Any, Array]:
+    """Turn the structure so that ``normal`` looks along +z and ``axis`` along +x.
+
+    ``vectors`` holds the box vectors of the periodic directions by their
+    index (0 and 1 sideways, 2 along the chains). Returns the shift of every
+    residue after the rotation, the links with their periodic images in terms
+    of the new box, the new box (``None`` when nothing is periodic) and the
+    rotation matrix. The coordinates themselves are not changed here: the
+    structure is finished where it was built and moved afterwards, so that
+    turning it changes nothing inside it.
+    """
+    ex = unit(axis)
+    ez = unit(normal - float(np.dot(normal, ex)) * ex)
+    rotation = np.array([ex, np.cross(ez, ex), ez])
+    coords = [{name: x @ rotation.T for name, x in xyz.items()} for xyz in coords]
+    shifts = [np.zeros(3) for _ in coords]
+    if not vectors:
+        return shifts, links, None, rotation
+    sideways = [index for index in (0, 1) if index in vectors]
+    if len(sideways) == 2:
+        raise ValueError(
+            "a crystal that is periodic in both sideways directions has no free face to "
+            "turn upwards; make one of them finite"
+        )
+    everything = np.array([x for xyz in coords for x in xyz.values()])
+    low, high = everything.min(axis=0), everything.max(axis=0)
+    size = high - low + 2.0 * padding
+    offset = padding - low
+    rows = np.diag(size)
+    sign, along_chain = 1, 0
+    if 2 in vectors:
+        rows[0] = [float(np.linalg.norm(vectors[2])), 0.0, 0.0]
+        offset[0] = 0.0
+    if sideways:
+        vector = vectors[sideways[0]] @ rotation.T
+        if abs(vector[2]) > 1e-6 * float(np.linalg.norm(vector)):
+            name = "ab"[sideways[0]]
+            raise ValueError(
+                f"face ({up[0]} {up[1]} {up[2]}) is not a free face of this structure, which "
+                f"is periodic along {name}: only a face that contains {name} can be turned "
+                "upwards. Use a slab of that face, or a cross-section that is finite sideways"
+            )
+        sign = 1 if vector[1] > 0 else -1
+        vector = sign * vector
+        if 2 in vectors:  # keep the box as upright as the lattice allows
+            along_chain = -round(float(vector[0] / rows[0, 0]))
+            vector = vector + along_chain * rows[0]
+        rows[1] = [vector[0], vector[1], 0.0]
+        offset[1] = 0.0
+    # whole chains are moved by box vectors so that each lies inside the box
+    inverse = np.linalg.inv(rows)
+    members: dict[int, list[int]] = {}
+    for residue, chain in enumerate(chain_of):
+        members.setdefault(chain, []).append(residue)
+    for residues in members.values():
+        middle = np.mean([x for r in residues for x in coords[r].values()], axis=0) + offset
+        fraction = middle @ inverse
+        move = offset.copy()
+        if 2 in vectors:
+            move = move - math.floor(float(fraction[0])) * rows[0]
+        if sideways:
+            move = move - math.floor(float(fraction[1])) * rows[1]
+        for r in residues:
+            shifts[r] = move
+    moved = []
+    for first, second, link, image in links:
+        lateral = sign * image[sideways[0]] if sideways else 0
+        moved.append((first, second, link, (image[2] - along_chain * lateral, lateral, 0)))
+    box = Box(rows, (2 in vectors, bool(sideways), False))
+    return shifts, moved, box, rotation
+
+
 def build_crystal(
     crystal: str,
     cross_section: Supercell | Faces,
@@ -230,6 +357,7 @@ def build_crystal(
     repeats: int | None = None,
     periodic_chain: bool = False,
     padding: float = 10.0,
+    up: tuple[int, int, int] | None = None,
     registry: Registry | None = None,
 ) -> System:
     """Build a crystal.
@@ -250,6 +378,12 @@ def build_crystal(
     padding
         Empty space, in angstrom, added on each side of a non-periodic
         direction when the system has a box.
+    up
+        A crystal face parallel to the chain axis, such as ``(1, 1, 0)``. The
+        structure is turned so that this face looks along +z (its opposite
+        along -z) and the chains run along x. The box, when there is one, has
+        its first vector along the chains and its third along z. Without
+        ``up`` the chains run along z.
     """
     registry = registry or Registry.default()
     cdef = registry.crystal(crystal)
@@ -281,9 +415,20 @@ def build_crystal(
         if n_res < 1:
             raise ValueError("chains need at least one residue")
 
+    basis = np.eye(2)
     if isinstance(cross_section, Supercell):
         if cross_section.na < 1 or cross_section.nb < 1:
             raise ValueError("a supercell needs at least one cell in each direction")
+        basis = np.array(cross_section.basis, dtype=float)
+        if basis.shape != (2, 2) or round(abs(float(np.linalg.det(basis)))) != 1:
+            raise ValueError(
+                "the basis of a supercell must be two vectors of whole numbers that "
+                "describe the same lattice (determinant 1 or -1)"
+            )
+        if up is None and not np.array_equal(basis, np.eye(2)):
+            raise ValueError(
+                "a supercell with its own basis is built with up, the face to turn upwards"
+            )
         lateral_periodic = cross_section.periodic
         selected = [
             (i, j, k)
@@ -305,10 +450,19 @@ def build_crystal(
     links: list[tuple[int, int, LinkageDef, tuple[int, int, int]]] = []
     inverse = np.linalg.inv(matrix)
     reference_height: float | None = None
+    # In a cell with its own basis every chain is moved by whole cells to
+    # where it lies within the first cell of that basis (from -1/4 to 3/4 of
+    # each vector, so that chains in a lattice plane stay together). Each
+    # layer of a slab is then a complete lattice plane of chains.
+    home = np.zeros((len(chains), 2))
+    if not np.array_equal(basis, np.eye(2)):
+        for k, cell_chain in enumerate(chains):
+            lateral = (cell_chain.center @ inverse)[:2] @ np.linalg.inv(basis)
+            home[k] = -np.floor(lateral + 0.25)
     for chain_index, (i, j, k) in enumerate(selected):
         cell_chain = chains[k]
         period = np.array(cell_chain.period, dtype=float)
-        base = np.array([i, j, 0], dtype=float)
+        base = np.array([*((i + home[k, 0]) * basis[0] + (j + home[k, 1]) * basis[1]), 0.0])
 
         def shift_of(
             m: int, cell_chain: _CellChain = cell_chain, period: Array = period, base: Array = base
@@ -362,7 +516,30 @@ def build_crystal(
     # ---- box
     box: Box | None = None
     any_periodic = periodic_chain or any(lateral_periodic)
-    if any_periodic:
+    orientation: dict[str, Any] = {}
+    placement: tuple[Array, list[Array]] | None = None
+    built_lattice: Array | None = None
+    built_periodic = (False, False, False)
+    if up is not None:
+        up = _primitive(up)
+        vectors: dict[int, Array] = {}
+        if periodic_chain:
+            vectors[2] = matrix[2] * (n_res // per_repeat)
+        if isinstance(cross_section, Supercell):
+            for index, count in enumerate((cross_section.na, cross_section.nb)):
+                if lateral_periodic[index]:
+                    vectors[index] = (basis[index] @ matrix[:2]) * count
+        normal = np.array(up, dtype=float) @ reciprocal(matrix)
+        # the periodic vectors of the structure as it was built
+        built_lattice = np.array([vectors.get(index, np.eye(3)[index]) for index in range(3)])
+        built_periodic = (0 in vectors, 1 in vectors, 2 in vectors)
+
+        shifts, links, box, rotation = _face_up(
+            coords, links, vectors, matrix[2], normal, padding, up, chain_of
+        )
+        placement = (rotation, shifts)
+        orientation = {"up": list(up), "rotation": rotation.tolist()}
+    elif any_periodic:
         c_vec = matrix[2] * (n_res // per_repeat) if periodic_chain else None
         everything = np.array([x for xyz in coords for x in xyz.values()])
         if c_vec is None:
@@ -407,9 +584,10 @@ def build_crystal(
         chain_periodic=[periodic_chain] * len(selected),
         links=links,
         acceptor_names=acceptor_names,
-        lattice=box.matrix if box is not None else None,
-        periodic=box.periodic if box is not None else (False, False, False),
+        lattice=built_lattice if placement else box.matrix if box is not None else None,
+        periodic=built_periodic if placement else box.periodic if box else (False, False, False),
         box=box,
+        placement=placement,
         provenance={
             "builder": "build_crystal",
             "crystal": cdef.id,
@@ -417,6 +595,7 @@ def build_crystal(
             "residues_per_chain": n_res,
             "periodic_chain": periodic_chain,
             "chains": len(selected),
+            **({"orientation": orientation} if orientation else {}),
             "sources": sorted({s for s in sources if s}),
         },
     )

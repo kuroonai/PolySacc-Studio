@@ -37,12 +37,54 @@ typed, topology = assign(wet, forcefield, registry=registry)
 ```
 
 A structure without a box gets a rectangular one, `padding` angstrom larger
-than the structure on every side. A structure with a box keeps it. Water
-molecules are placed on a lattice at the density of liquid water with random
-orientations, and those closer than `clearance` (2.4 A) to the structure are
-left out. This is a starting configuration, not an equilibrated liquid:
-minimize, then equilibrate at constant pressure. Counterions are added before
-solvation, by the functionalization step.
+than the structure on every side. A structure with a box keeps it, with the
+empty space it was built with (`structure.padding`). Counterions are added
+before solvation, by the functionalization step.
+
+### How many water molecules
+
+The number of molecules follows from a density, `density` in g/cm3 (0.997,
+liquid water at 25 C, unless you set another: `solvate.density` in a recipe,
+`--solvent-density` on the command line, "Water density" in the window):
+
+    molecules = density x free volume / mass of one molecule
+    free volume = volume of the box - volume of the structure
+
+The volume of the structure is its solvent-excluded volume: the space the
+surface of a probe sphere of 1.4 A, the size of a water molecule, cannot
+enter (Richards 1977, doi:10.1146/annurev.bb.06.060177.001055; Connolly 1983,
+doi:10.1107/S0021889883010985). It is counted on a grid of 0.5 A. For a
+crystal it comes out at the volume of its unit cells (within about 2 % for a
+36-chain crystal, whose surface adds a little), so narrow gaps between chains
+that no water molecule can enter are not counted as space for water.
+
+The molecules are placed on a lattice with random orientations, and those
+closer than `clearance` (2.4 A) to the structure are left out. Because that
+leaves a thin empty shell around the structure, the lattice is made denser in
+steps of 2 %, up to 1.35 times the density asked for, until enough molecules
+remain; the surplus is then removed at random. If even that is not enough,
+which happens for a layer of water only a few molecules thick, the molecules
+are let nearer to the structure, down to 1.8 A at most (about the length of a
+hydrogen bond from hydrogen to oxygen). The log gives the volumes, the number
+of molecules, the density asked for and reached, and the clearance if it was
+lowered:
+
+    solvent: 1767 molecules of water
+      box volume 94.371 nm3, volume of the structure 41.339 nm3 (solvent-excluded), free volume 53.031 nm3
+      density in the free volume: requested 0.9970 g/cm3, reached 0.9968 g/cm3
+
+If the molecules still do not fit, what fits is placed and a warning says how
+many are missing; add space around the structure.
+
+This is a starting configuration with the right amount of water, not an
+equilibrated liquid: minimize, then equilibrate. For a slab, whose box cannot
+change in x and y without straining the crystal, the amount of water decides
+the pressure along z; let only z change during equilibration (semi-isotropic
+or anisotropic pressure coupling), or check the density of the water far from
+the surface after a run at constant volume.
+
+Packmol is not used: it would be one more program to install, and the method
+above needs none. Its files could be read in later as an alternative.
 
 In the written files water is rigid, the way each engine expects it:
 `[ settles ]` in GROMACS (with the flexible form under `#ifdef FLEXIBLE`), the

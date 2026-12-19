@@ -23,13 +23,22 @@ preview, Check the recipe, Build and export, and Settings.
 | --- | --- |
 | File | new, open, the recipes opened recently, save, open the output folder, quit |
 | Edit | add a modification step; Settings |
-| View | go to a page of the form (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); drawing style, colouring, hydrogens, solvent, box; reset the view; save an image |
+| View | go to a page of the form (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); hide the form (F9) or the summary (F10), largest 3D view (F11); drawing style, colouring, hydrogens, solvent, box; reset the view; save an image |
 | Build | update the preview (F5), update while editing, check the recipe (Ctrl+T), build and export (Ctrl+B); run the minimization in the simulation programs; stop the running program |
 | Tools | Settings; the installation report; what can be named in a recipe |
 | Help | this guide, the command-line reference, about |
 
 The mouse wheel scrolls the page. A box with choices or a number changes with
 the wheel only after you have clicked it.
+
+The 3D view can be given more of the window:
+
+| What | How |
+| --- | --- |
+| Hide or show the form | the arrow on the strip between the form and the view, or F9 |
+| Hide or show the summary | the arrow marked "Summary" above it, or F10 |
+| Largest 3D view: hide both, and bring back what was there | View menu, or F11 |
+| Any size in between | drag the edge between the form and the view |
 
 ## Settings: where files and programs are
 
@@ -83,9 +92,9 @@ to them. Stopping a program inside the Windows Subsystem for Linux ends the
 | Panel | What it holds |
 | --- | --- |
 | Project | name of the files, random seed, output directory |
-| Structure | the crystal; its cross-section, either pairs of crystal faces with the number of chain layers between them ("Add faces" offers the faces described in the literature for the chosen crystal, each with its character; `polysacc list "crystal faces"` prints them with their sources) or a block of unit cells; its length in residues or unit cells; infinite chains; or one molecule from a sequence |
+| Structure | the crystal; its cross-section, either pairs of crystal faces with the number of chain layers between them ("Add faces" offers the faces described in the literature for the chosen crystal, each with its character; `polysacc list "crystal faces"` prints them with their sources) a block of unit cells, or a surface slab (a face, its width in cells and its thickness in lattice planes; periodic along the surface, the face looking along +z); its length in residues or unit cells; infinite chains; "Turn this face towards +z" for a crystal that is not a slab; or one molecule from a sequence |
 | Modifications | the steps, applied from top to bottom, each edited in a dialog: modification, amount (degree of substitution, surface degree of substitution, fraction, number, or exact sites; see "Amounts on a surface" in `CLI.md`), positions, surface or interior, crystal faces, chains, residues, chain end, pattern; counterions; the smallest allowed distance to a new group |
-| Solvent, force field and engines | water around the structure; the force field, its files and water model; the engines to write for; the cut-off; structure file formats |
+| Solvent, force field and engines | water around the structure and its density (see `EXPORT.md`, "Adding water"); the force field, its files and water model; the engines to write for; the cut-off; structure file formats |
 
 Engines that do not fit the chosen force field cannot be ticked. The positions
 offered for a step are those of the chosen crystal.
@@ -110,7 +119,7 @@ form describes before anything is written:
 | Size | atoms, residues and chains (counterions and water count as chains of their own) |
 | Box | box lengths and angles, or none |
 | Degree of substitution | the achieved value, the number of groups, and the value per position |
-| On the surface | the surface degree of substitution and the number of surface residues; the content of each group in mmol/kg and the mass per cent of the elements the groups brought in |
+| On the surface | the surface degree of substitution and the number of surface residues; the content of each group in mmol/kg and the mass per cent of the elements the groups brought in; the surface charge density in charges per nm2 of accessible area and, for a finite structure, of the smooth outer shape (see `docs/CLI.md`, "Amounts on a surface") |
 | Charge | the formal charge; with a force field also the sum of the partial charges; the counterions placed |
 | Force field | not assigned, complete, or incomplete with the number of problems and of terms without parameters (in red) |
 | Warnings | a net charge left on the system, fewer groups placed than requested, force-field files that were not found, a water model that is not the standard one |
@@ -136,6 +145,11 @@ image** writes a PNG.
 | Style | ball and stick, sticks, lines, spheres (van der Waals radii) |
 | Colour | by element; by chain; by modification (added groups in colour, the rest grey); by partial charge (red negative, blue positive; needs a force field) |
 | Hydrogens, Solvent, Box | show or hide them; solvent is hidden at first |
+| Axes | the x, y and z directions, drawn in the corner of the view |
+| Ruler | axes with lengths in angstrom around the structure |
+| Perspective | off (the default): parallel projection, in which equal lengths look equal wherever they are; on: far things look smaller |
+| Look along x, y, z | views along the box directions, with z upwards (y upwards when looking along z). Along x is the view down the chains of a crystal; along y shows a slab from the side |
+| Details | show or hide the box with the details of the selection |
 
 **Click selects** sets what a click on an atom means:
 

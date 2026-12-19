@@ -11,6 +11,9 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 - cross-sections bounded by chosen crystal faces, for example (110), (1-10),
   (100), (010)
 - finite crystals and crystals with infinite (periodic) chains
+- surface slabs: any face parallel to the chains as the surface, periodic
+  along it and at right angles to z; or any crystal turned so that a chosen
+  face looks along +z (`--slab`, `--up`; see `docs/CLI.md`)
 - single chains of any length
 - PDB, mmCIF, GRO, and XYZ files
 - a general builder for linear and branched oligo- and polysaccharides from
@@ -34,7 +37,9 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
   files are checked by energy against an independent reader; GROMACS, LAMMPS,
   AMBER, CHARMM and NAMD have minimized the reference systems, and their
   single-point energies agree within the tolerance stated there; see `docs/EXPORT.md`)
-- solvation with water (CHARMM36: TIP3P by default; SPC, SPC/E and TIP3P-PME
+- solvation with water at a density you set: the number of molecules is the
+  density times the box volume less the solvent-excluded volume of the
+  structure (`docs/EXPORT.md`, "Adding water") (CHARMM36: TIP3P by default; SPC, SPC/E and TIP3P-PME
   with a warning. GLYCAM06: TIP3P, with the water and ion files of AmberTools)
 
 - the `polysacc` command line, recipe files and batch runs (`docs/CLI.md`)

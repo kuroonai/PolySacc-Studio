@@ -11,6 +11,7 @@ import hashlib
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import polysacc
@@ -386,7 +387,7 @@ def test_sweep_runs_each_recipe_in_its_own_directory(tmp_path, capsys):
     rows = (tmp_path / "a/cnc_sweep.csv").read_text(encoding="utf-8").splitlines()
     assert rows[0] == (
         "run,structure.dp,functionalize.steps.0.ds,atoms,residues,"
-        "degree_of_substitution,surface_ds,net_charge,warnings"
+        "degree_of_substitution,surface_ds,surface_charge_e_per_nm2,net_charge,warnings"
     )
     assert len(rows) == 5 and rows[4].startswith("dp-4_ds-0.2,4,0.2,")
     assert [float(row.split(",")[5]) for row in rows[1:]] == [
@@ -723,3 +724,118 @@ def test_real_programs_minimize_an_export(tmp_path):
     result = minimize(tmp_path, "gromacs", command="wsl gmx", timeout=300)
     assert result.ok, result.tail
     assert "Potential Energy" in result.tail and (tmp_path / "gromacs" / "em.gro").is_file()
+
+
+SLAB = {
+    "type": "crystal",
+    "crystal": "cellulose_Ibeta",
+    "slab": {"hkl": [1, 1, 0], "width": 2, "layers": 3},
+    "repeats": 2,
+    "periodic_chain": True,
+    "padding": 8.0,
+}
+
+
+@pytest.mark.parametrize(
+    ("structure", "message"),
+    [
+        ({**SLAB, "supercell": {"na": 2, "nb": 2}}, "exactly one of: supercell, faces, slab"),
+        ({**SLAB, "slab": {"hkl": [1, 1, 1], "width": 2, "layers": 3}}, "l = 0"),
+        ({**CRYSTAL, "up": [0, 0, 1]}, "l = 0"),
+    ],
+)
+def test_invalid_slabs_and_orientations(structure, message):
+    with pytest.raises(RecipeError, match=re.escape(message)):
+        parse_recipe({"name": "s", "structure": structure}, "test.yaml")
+
+
+def test_slab_recipe_has_its_face_along_z(tmp_path):
+    """A slab is periodic along the chains and across them, with its face along +z."""
+    recipe = parse_recipe({"name": "slab", "structure": SLAB})
+    save_recipe(recipe, tmp_path / "recipe.yaml")
+    assert load_recipe(tmp_path / "recipe.yaml") == recipe
+    result = run(recipe, tmp_path / "out")
+    system = result.system
+    assert system is not None and system.box is not None
+    matrix = system.box.matrix
+    assert tuple(system.box.periodic) == (True, True, False)  # open towards +z and -z
+    # a along x, b in the xy plane, c along z
+    assert matrix[0, 1] == pytest.approx(0.0, abs=1e-6)
+    assert matrix[0, 2] == pytest.approx(0.0, abs=1e-6)
+    assert matrix[1, 2] == pytest.approx(0.0, abs=1e-6)
+    assert matrix[2, 0] == pytest.approx(0.0, abs=1e-6)
+    assert matrix[2, 1] == pytest.approx(0.0, abs=1e-6)
+    # the empty space is above and below the slab only
+    thickness = float(np.ptp(system.xyz[:, 2]))
+    assert matrix[2, 2] == pytest.approx(thickness + 2 * 8.0, abs=2.0)
+    assert "orientation: crystal face (1 1 0) looks along +z" in result.log
+    assert result.scene is None or (1, 1, 0) in result.scene.faces
+
+
+def test_a_face_of_a_rod_is_turned_upwards(tmp_path):
+    turned = run(parse_recipe({"name": "t", "structure": {**CRYSTAL, "up": [1, -1, 0]}}), tmp_path)
+    plain = run(parse_recipe({"name": "p", "structure": CRYSTAL}), tmp_path)
+    assert turned.system is not None and plain.system is not None
+    assert "crystal face (1 -1 0) looks along +z" in turned.log
+    assert "orientation:" not in plain.log
+    assert turned.system.n_atoms == plain.system.n_atoms
+    # the same structure: all distances from the first atom are unchanged
+    first = np.linalg.norm(turned.system.xyz - turned.system.xyz[0], axis=1)
+    second = np.linalg.norm(plain.system.xyz - plain.system.xyz[0], axis=1)
+    assert np.allclose(first, second, atol=1e-4)
+    # a block that continues sideways has no free face in that direction
+    block = {**CRYSTAL, "faces": None, "supercell": {"na": 2, "nb": 2, "periodic": [True, False]}}
+    del block["faces"]
+    with pytest.raises(ValueError, match="not a free face"):
+        run(parse_recipe({"name": "x", "structure": {**block, "up": [1, 0, 0]}}), tmp_path)
+
+
+@needs_charmm36
+def test_water_density_of_a_recipe(tmp_path):
+    def wet(density: float | None, padding: float = 8.0) -> object:
+        solvate = (
+            {"padding": padding} if density is None else {"padding": padding, "density": density}
+        )
+        data = {
+            "name": "w",
+            "structure": SLAB,
+            "solvate": solvate,
+            "forcefield": {"id": "charmm36", "directory": str(CHARMM36)},
+        }
+        return preview(parse_recipe(data))
+
+    usual, thin = wet(None), wet(0.8)
+    a, b = usual.system.provenance["solvent"], thin.system.provenance["solvent"]
+    assert a["density"] == 0.997 and b["density"] == 0.8
+    assert a["molecules"] == a["wanted"] and b["molecules"] == b["wanted"]
+    assert a["achieved_density"] == pytest.approx(0.997, abs=0.01)
+    assert b["achieved_density"] == pytest.approx(0.8, abs=0.01)
+    assert b["molecules"] / a["molecules"] == pytest.approx(0.8 / 0.997, abs=0.01)
+    assert a["box_volume"] == pytest.approx(a["solute_volume"] + a["free_volume"])
+    assert "requested 0.8000 g/cm3" in thin.log
+    with pytest.raises(RecipeError, match="density"):
+        parse_recipe({"name": "w", "structure": SLAB, "solvate": {"density": 0.0}})
+
+
+def test_command_line_slab_orientation_and_density(tmp_path, capsys):
+    project = tmp_path / "slab"
+    assert _cli("build", "crystal", "cellulose_Ibeta", "--slab", 1, 1, 0, 2, 3, "--repeats", 2,
+                "--periodic-chain", "--padding", 8, "-p", project) == 0  # fmt: skip
+    assert "looks along +z" in capsys.readouterr().out
+    slab = load_recipe(project / "recipe.yaml").structure
+    assert slab.slab.hkl == (1, 1, 0) and (slab.slab.width, slab.slab.layers) == (2, 3)
+
+    rod = tmp_path / "rod"
+    assert _cli("build", "crystal", "cellulose_Ibeta", "--face", 1, 1, 0, 3,
+                "--face", 1, -1, 0, 3, "--dp", 4, "--up", 1, -1, 0, "-p", rod) == 0  # fmt: skip
+    assert load_recipe(rod / "recipe.yaml").structure.up == (1, -1, 0)
+    capsys.readouterr()
+    with pytest.raises(SystemExit):  # one cross-section only
+        _cli("build", "crystal", "cellulose_Ibeta", "--slab", 1, 1, 0, 2, 3,
+             "--supercell", 2, 2, "--dp", 4, "-p", tmp_path / "no")  # fmt: skip
+    capsys.readouterr()
+    if CHARMM36.is_dir():
+        assert _cli("export", "gromacs", "--forcefield", "charmm36", "--ff-dir", CHARMM36,
+                    "--solvate", 8, "--solvent-density", 0.9, "-p", project) == 0  # fmt: skip
+        assert load_recipe(project / "recipe.yaml").solvate.density == 0.9
+        assert "0.9" in capsys.readouterr().out

@@ -43,13 +43,28 @@ class FaceSpec(_Model):
     layers: int = Field(ge=1)
 
 
+class SlabSpec(_Model):
+    """A slab with the crystal face ``hkl`` and its opposite as its two
+    surfaces: periodic along the surface, ``width`` cells wide, and
+    ``layers`` lattice planes of that face thick."""
+
+    hkl: Hkl
+    width: int = Field(ge=1)
+    layers: int = Field(ge=1)
+
+
 class CrystalSpec(_Model):
-    """A crystal: give ``supercell`` or ``faces``, and ``dp`` or ``repeats``."""
+    """A crystal: give ``supercell``, ``faces`` or ``slab``, and ``dp`` or
+    ``repeats``. ``up`` names the crystal face that looks along +z, with the
+    chains along x; without it the chains run along z. A slab is always built
+    with its own face upwards."""
 
     type: Literal["crystal"]
     crystal: str
     supercell: SupercellSpec | None = None
     faces: tuple[FaceSpec, ...] | None = Field(default=None, min_length=1)
+    slab: SlabSpec | None = None
+    up: Hkl | None = None
     center: tuple[float, float] = (0.0, 0.0)
     dp: int | None = Field(default=None, ge=1)
     repeats: int | None = Field(default=None, ge=1)
@@ -58,8 +73,14 @@ class CrystalSpec(_Model):
 
     @model_validator(mode="after")
     def _consistent(self) -> CrystalSpec:
-        if (self.supercell is None) == (self.faces is None):
-            raise ValueError("a crystal needs exactly one of: supercell, faces")
+        given = (self.supercell, self.faces, self.slab)
+        if sum(item is not None for item in given) != 1:
+            raise ValueError("a crystal needs exactly one of: supercell, faces, slab")
+        for hkl in (self.up, self.slab.hkl if self.slab else None):
+            if hkl is not None and (hkl[2] != 0 or not any(hkl)):
+                raise ValueError(
+                    f"face {list(hkl)}: a face parallel to the chain axis is needed (l = 0)"
+                )
         if (self.dp is None) == (self.repeats is None):
             raise ValueError("a crystal needs exactly one of: dp, repeats")
         if self.periodic_chain and self.repeats is None:
@@ -128,10 +149,13 @@ class FunctionalizeSpec(_Model):
 
 class SolvateSpec(_Model):
     """Solvent around the structure. Without ``solvent``, the one that fits
-    the water model of the force field is used."""
+    the water model of the force field is used. ``density`` (g/cm^3) is that
+    of the solvent in the free volume of the box and fixes the number of
+    molecules."""
 
     solvent: str | None = None
     padding: float = Field(default=12.0, gt=0.0)
+    density: float = Field(default=0.997, gt=0.0, le=2.0)
     clearance: float = Field(default=2.4, gt=0.0)
 
 

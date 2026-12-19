@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -37,11 +38,13 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QStyle,
     QTabWidget,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -224,12 +227,32 @@ class MainWindow(QMainWindow):
         )
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(left)
+        self.form, self.splitter = left, splitter
         self.status = StatusPanel()
         self.status.refresh.connect(self.update_status)
         self.status.live.toggled.connect(lambda on: self.update_status() if on else None)
+        # arrows that fold the form and the summary away, for a larger 3D view
+        self.form_toggle = QToolButton()
+        self.form_toggle.setAutoRaise(True)
+        self.form_toggle.setFixedWidth(16)
+        self.form_toggle.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.form_toggle.clicked.connect(lambda: self.set_form_visible(self.form.isHidden()))
+        self.summary_toggle = QToolButton()
+        self.summary_toggle.setAutoRaise(True)
+        self.summary_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.summary_toggle.setText("Summary")
+        self.summary_toggle.clicked.connect(
+            lambda: self.set_summary_visible(self.status.isHidden())
+        )
         right = QWidget()
-        right_column = QVBoxLayout(right)
+        right_row = QHBoxLayout(right)
+        right_row.setContentsMargins(0, 0, 0, 0)
+        right_row.setSpacing(2)
+        right_row.addWidget(self.form_toggle)
+        right_column = QVBoxLayout()
         right_column.setContentsMargins(0, 0, 0, 0)
+        right_row.addLayout(right_column, 1)
+        right_column.addWidget(self.summary_toggle)
         right_column.addWidget(self.status)
         self.tabs = QTabWidget()
         self.view: Any = None
@@ -250,7 +273,10 @@ class MainWindow(QMainWindow):
         splitter.setStretchFactor(1, 1)
         self.setCentralWidget(splitter)
         self.resize(1400, 900)
-        splitter.setSizes([700, 700])
+        splitter.setSizes([540, 860])
+        self._folded: tuple[bool, bool] | None = None
+        self.set_form_visible(True)
+        self.set_summary_visible(True)
 
         try:
             self.settings = load_settings()
@@ -280,6 +306,35 @@ class MainWindow(QMainWindow):
         self._timer.start()
 
     # ------------------------------------------------------ menus and toolbar
+    def set_form_visible(self, visible: bool) -> None:
+        """Show the form on the left, or fold it away for a wider 3D view."""
+        self.form.setVisible(visible)
+        self.form_toggle.setArrowType(
+            Qt.ArrowType.LeftArrow if visible else Qt.ArrowType.RightArrow
+        )
+        self.form_toggle.setToolTip(("Hide" if visible else "Show") + " the form (F9)")
+
+    def set_summary_visible(self, visible: bool) -> None:
+        """Show the summary above the 3D view, or fold it away."""
+        self.status.setVisible(visible)
+        self.summary_toggle.setArrowType(
+            Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow
+        )
+        self.summary_toggle.setToolTip(("Hide" if visible else "Show") + " the summary (F10)")
+
+    def maximize_view(self) -> None:
+        """Fold the form and the summary away; called again, bring back what was shown."""
+        if self._folded is None:
+            self._folded = (not self.form.isHidden(), not self.status.isHidden())
+            self.set_form_visible(False)
+            self.set_summary_visible(False)
+        else:
+            form, summary = self._folded
+            self._folded = None
+            self.set_form_visible(form)
+            self.set_summary_visible(summary)
+        self.tabs.setCurrentIndex(0)
+
     def _action(
         self, menu: QMenu, name: str, text: str, slot: Callable[[], Any], shortcut: str = "",
         tip: str = "",
@@ -325,6 +380,21 @@ class MainWindow(QMainWindow):
             self._action(view, f"page{index}", title.replace("  ", " ", 1),
                          partial(self.pages.setCurrentIndex, index),
                          f"Ctrl+{index + 1}")  # fmt: skip
+        view.addSeparator()
+        self._action(
+            view, "toggle_form", "Show or hide the &form",
+            lambda: self.set_form_visible(self.form.isHidden()), "F9",
+            "Fold the form on the left away, or bring it back",
+        )  # fmt: skip
+        self._action(
+            view, "toggle_summary", "Show or hide the s&ummary",
+            lambda: self.set_summary_visible(self.status.isHidden()), "F10",
+            "Fold the summary above the 3D view away, or bring it back",
+        )  # fmt: skip
+        self._action(
+            view, "maximize_view", "&Largest 3D view", self.maximize_view, "F11",
+            "Fold the form and the summary away; again to bring them back",
+        )  # fmt: skip
         view.addSeparator()
         self._action(view, "show_view", "&3D view", lambda: self.tabs.setCurrentIndex(0), "F3")
         self._action(view, "show_log", "&Log", lambda: self.tabs.setCurrentWidget(self.log), "F4")

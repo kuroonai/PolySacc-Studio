@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.spatial import ConvexHull, QhullError
 
 from polysacc.core.elements import vdw_radius
 from polysacc.core.neighbors import Cloud
@@ -68,3 +69,35 @@ def exposure(
             if norm > 1e-9:
                 direction[row] = mean / norm
     return fraction, direction
+
+
+def accessible_area(
+    system: System, atoms: NDArray[np.int64], fraction: Array, probe: float = PROBE_RADIUS
+) -> float:
+    """Solvent-accessible surface area of the given atoms, in square angstrom.
+
+    ``fraction`` is their accessible fraction from :func:`exposure` with the
+    same probe. Each atom contributes that share of the sphere of radius
+    (van der Waals radius + probe radius), the surface of Lee and Richards,
+    J. Mol. Biol. 1971, 55, 379-400 (doi:10.1016/0022-2836(71)90324-X).
+    """
+    reach = np.array([vdw_radius(str(e)) for e in system.elements[atoms]]) + probe
+    return float(np.sum(fraction * 4.0 * np.pi * reach**2))
+
+
+def envelope_area(system: System, atoms: NDArray[np.int64]) -> float:
+    """Area of the convex hull of the given atom centres, in square angstrom.
+
+    This is the area of the smooth outer shape of a particle, as it is
+    estimated from the dimensions of a nanocrystal. It is zero for a
+    structure that is periodic in any direction, which has no closed outer
+    shape, and for atoms that lie in one plane.
+    """
+    if system.box is not None and any(system.box.periodic):
+        return 0.0
+    if len(atoms) < 4:
+        return 0.0
+    try:
+        return float(ConvexHull(system.xyz[atoms]).area)
+    except QhullError:
+        return 0.0

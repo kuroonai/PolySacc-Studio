@@ -26,6 +26,7 @@ from polysacc.build import (
     build_crystal,
     build_glycan,
     parse_sequence,
+    slab,
     solvate,
 )
 from polysacc.chem import (
@@ -116,6 +117,12 @@ class Result:
             "surface_sites": {} if report is None else dict(report.surface_sites),
             "content_mmol_per_kg": {} if report is None else dict(report.content_mmol_per_kg),
             "element_wt_percent": {} if report is None else dict(report.element_wt_percent),
+            "surface_area_nm2": 0.0 if report is None else report.surface_area_nm2,
+            "surface_charge_e_per_nm2": 0.0 if report is None else report.surface_charge_e_per_nm2,
+            "envelope_area_nm2": 0.0 if report is None else report.envelope_area_nm2,
+            "envelope_charge_e_per_nm2": 0.0
+            if report is None
+            else report.envelope_charge_e_per_nm2,
             "counterions": {} if report is None else dict(report.counterions),
             "formal_charge": self.formal_charge,
             "net_charge": None if topology is None else round(topology.net_charge, 4) + 0.0,
@@ -240,6 +247,8 @@ def _build(recipe: Recipe, registry: Registry) -> System:
     if structure.supercell is not None:
         cell = structure.supercell
         cross_section = Supercell(cell.na, cell.nb, cell.periodic)
+    elif structure.slab is not None:
+        cross_section = slab(structure.slab.hkl, structure.slab.width, structure.slab.layers)
     else:
         assert structure.faces is not None
         cross_section = Faces(
@@ -252,6 +261,7 @@ def _build(recipe: Recipe, registry: Registry) -> System:
         repeats=structure.repeats,
         periodic_chain=structure.periodic_chain,
         padding=structure.padding,
+        up=structure.up or (structure.slab.hkl if structure.slab is not None else None),
         registry=registry,
     )
 
@@ -450,6 +460,14 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
             f"structure: {system.n_atoms} atoms, {system.n_residues} residues, "
             f"{system.n_chains} chains",
         ]
+        turned = system.provenance.get("orientation")
+        if turned:
+            h, k, l = turned["up"]  # noqa: E741
+            height = float(np.ptp(system.xyz[:, 2]))
+            log.append(
+                f"orientation: crystal face ({h} {k} {l}) looks along +z, the chains run "
+                f"along x; extent along z {height:.2f} A"
+            )
         spec = recipe.functionalize
         if spec is not None and (spec.steps or spec.counterions is not None):
             ions = spec.counterions
@@ -473,11 +491,26 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 system,
                 solvent=_solvent(recipe, registry),
                 padding=recipe.solvate.padding,
+                density=recipe.solvate.density,
                 clearance=recipe.solvate.clearance,
                 seed=recipe.seed,
                 registry=registry,
             )
-            log += ["", f"solvent: {system.provenance['solvent']['molecules']} molecules"]
+            wet = system.provenance["solvent"]
+            log += [
+                "",
+                f"solvent: {wet['molecules']} molecules of {wet['definition']}",
+                f"  box volume {wet['box_volume'] / 1000.0:.3f} nm3, volume of the structure "
+                f"{wet['solute_volume'] / 1000.0:.3f} nm3 (solvent-excluded), free volume "
+                f"{wet['free_volume'] / 1000.0:.3f} nm3",
+                f"  density in the free volume: requested {wet['density']:.4f} g/cm3, "
+                f"reached {wet['achieved_density']:.4f} g/cm3",
+            ]
+            if wet["clearance"] < recipe.solvate.clearance:
+                log.append(
+                    f"  to fit them, molecules were let as near as {wet['clearance']:.1f} A to "
+                    f"the structure (clearance asked for: {recipe.solvate.clearance:.1f} A)"
+                )
         log += ["", f"final structure: {system.n_atoms} atoms, {system.n_residues} residues"]
         if system.box is not None:
             a, b, c, alpha, beta, gamma = system.box.parameters
@@ -550,6 +583,14 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 f"{step.target_count} requested groups were placed; {step.candidates} sites "
                 f"were in scope and {step.skipped_for_clashes} were skipped for clashes"
             )
+    wet = system.provenance.get("solvent") if system is not None else None
+    if wet and wet["shortfall"] > 0:
+        notes.append(
+            f"solvent: {wet['molecules']} of the {wet['wanted']} molecules for a density of "
+            f"{wet['density']:.4f} g/cm3 were placed (reached {wet['achieved_density']:.4f}); "
+            "the free space is too narrow for more without overlap. Add space around the "
+            "structure, or equilibrate at constant pressure"
+        )
     if topology is not None and round(topology.net_charge, 4) != 0:
         notes.append(
             f"the system has a net charge of {topology.net_charge:+.4f}; add counterions "

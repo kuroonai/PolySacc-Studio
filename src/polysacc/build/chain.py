@@ -138,8 +138,14 @@ def assemble(
     periodic: tuple[bool, bool, bool],
     box: Box | None,
     provenance: dict[str, object],
+    placement: tuple[Array, Sequence[Array]] | None = None,
 ) -> System:
     """Turn placed residues into a System.
+
+    ``placement`` is a rotation matrix and one shift per residue. With it the
+    structure is finished where it was built, with ``lattice`` as its
+    periodic vectors, and every atom is then moved as ``x @ rotation.T +
+    shift``; ``box`` and the images of ``links`` describe the moved structure.
 
     Shared by the chain and crystal builders. Adds hydroxyl hydrogens that
     have no coordinates, writes atoms in definition order, and creates the
@@ -232,6 +238,8 @@ def assemble(
                 position = placed[r][name]
             else:
                 raise ValueError(f"residue {residue.id}: no coordinates for atom {name}")
+            if placement is not None:
+                position = position @ placement[0].T + placement[1][r]
             # Rounding far below any file precision removes last-bit differences
             # between platforms, so that written files are identical everywhere.
             table[name] = builder.add_atom(

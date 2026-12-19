@@ -55,6 +55,43 @@ def _spin(low: int, high: int, value: int) -> QSpinBox:
     return box
 
 
+FACES = ((1, 1, 0), (1, -1, 0), (1, 0, 0), (0, 1, 0))
+
+
+class FaceBox(QComboBox):
+    """A choice of crystal faces parallel to the chain axis, with their opposites."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        for h, k, l in FACES:  # noqa: E741
+            self._add((h, k, l))
+            self._add((-h, -k, -l))
+
+    def _add(self, hkl: tuple[int, int, int]) -> None:
+        self.addItem(f"({hkl[0]} {hkl[1]} {hkl[2]})", list(hkl))
+
+    def face(self) -> list[int]:
+        return list(self.currentData())
+
+    def set_face(self, hkl: list[int] | tuple[int, ...]) -> None:
+        index = self.findText(f"({hkl[0]} {hkl[1]} {hkl[2]})")
+        if index < 0:  # a face from a recipe file that is not in the list
+            self._add((hkl[0], hkl[1], hkl[2]))
+            index = self.count() - 1
+        self.setCurrentIndex(index)
+
+
+def _top(*widgets: QWidget) -> QWidget:
+    """The widgets one below the other at the top of a page, the rest left empty."""
+    page = QWidget()
+    layout = QVBoxLayout(page)
+    layout.setContentsMargins(0, 0, 0, 0)
+    for widget in widgets:
+        layout.addWidget(widget)
+    layout.addStretch(1)
+    return page
+
+
 def _real(low: float, high: float, value: float, decimals: int = 2, step: float = 1.0) -> Any:
     box = QDoubleSpinBox()
     box.setDecimals(decimals)
@@ -137,10 +174,16 @@ class StructurePanel(QGroupBox):
 
         self.by_faces = QRadioButton("Bounded by crystal faces")
         self.by_cells = QRadioButton("Block of unit cells")
+        self.by_slab = QRadioButton("Surface slab")
+        self.by_slab.setToolTip(
+            "A slab with one crystal face as its surface: periodic along the surface, "
+            "with the surface at right angles to z. For adsorption on a face."
+        )
         self.by_faces.setChecked(True)
         self._section_group = QButtonGroup(self)
         self._section_group.addButton(self.by_faces)
         self._section_group.addButton(self.by_cells)
+        self._section_group.addButton(self.by_slab)
         self.faces = QTableWidget(0, 4)
         self.faces.setHorizontalHeaderLabels(["h", "k", "l", "layers"])
         self.faces.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -155,20 +198,47 @@ class StructurePanel(QGroupBox):
         faces_page = QWidget()
         faces_layout = QVBoxLayout(faces_page)
         faces_layout.setContentsMargins(0, 0, 0, 0)
-        faces_layout.addWidget(
-            QLabel("Each row is a pair of opposite faces (hkl) with chain layers between them.")
+        faces_note = QLabel(
+            "Each row is a pair of opposite faces (hkl) with chain layers between them."
         )
+        faces_note.setWordWrap(True)
+        faces_layout.addWidget(faces_note)
         faces_layout.addWidget(self.faces)
         faces_layout.addWidget(_row(self.add_face_button, self.remove_face_button))
 
         self.na, self.nb = _spin(1, 999, 4), _spin(1, 999, 4)
         self.periodic_a, self.periodic_b = QCheckBox("periodic along a"), QCheckBox("along b")
-        cells_page = _row(
-            QLabel("a:"), self.na, QLabel("b:"), self.nb, self.periodic_a, self.periodic_b
+        cells_page = _top(
+            _row(QLabel("a:"), self.na, QLabel("b:"), self.nb, self.periodic_a, self.periodic_b)
         )
-        self.section = QStackedWidget()
-        self.section.addWidget(faces_page)
-        self.section.addWidget(cells_page)
+        self.slab_face = FaceBox()
+        self.slab_width, self.slab_layers = _spin(1, 999, 4), _spin(1, 999, 4)
+        self.slab_width.setToolTip("Cells along the surface, across the chains (periodic)")
+        self.slab_layers.setToolTip("Lattice planes of the face through the slab")
+        slab_note = QLabel(
+            "A slab with this crystal face as its surface, looking along +z: periodic "
+            "along the surface (width, in cells across the chains) and a number of "
+            "lattice planes thick (layers). Use infinite chains for a surface without ends."
+        )
+        slab_note.setWordWrap(True)
+        slab_page = _top(
+            _row(
+                QLabel("Surface:"), self.slab_face, QLabel("width:"), self.slab_width,
+                QLabel("layers:"), self.slab_layers,
+            ),
+            slab_note,
+        )  # fmt: skip
+        # one below the other, only one of them shown: the place is as high as
+        # the page shown, not as the highest of them
+        self._sections = (faces_page, cells_page, slab_page)
+        self.section = _top(*self._sections)
+        self.turn = QCheckBox("Turn this face towards +z:")
+        self.turn.setToolTip(
+            "The crystal is turned so that the face looks along +z and the chains run "
+            "along x. Without it the chains run along z."
+        )
+        self.up = FaceBox()
+        self.up.setEnabled(False)
 
         self.by_dp = QRadioButton("Residues per chain")
         self.by_repeats = QRadioButton("Unit cells along the chain")
@@ -185,13 +255,15 @@ class StructurePanel(QGroupBox):
         form = QFormLayout(crystal_page)
         form.setContentsMargins(0, 0, 0, 0)
         form.addRow("Crystal", self.crystal)
-        form.addRow("Cross-section", _row(self.by_faces, self.by_cells))
+        form.addRow("Cross-section", _top(self.by_faces, self.by_cells, self.by_slab))
         form.addRow(self.section)
+        form.addRow("Orientation", _row(self.turn, self.up))
         length_buttons = QWidget()
         length_layout = QVBoxLayout(length_buttons)
         length_layout.setContentsMargins(0, 0, 0, 0)
         length_layout.addWidget(_row(self.by_dp, self.dp))
-        length_layout.addWidget(_row(self.by_repeats, self.repeats, self.periodic_chain))
+        length_layout.addWidget(_row(self.by_repeats, self.repeats))
+        length_layout.addWidget(self.periodic_chain)
         form.addRow("Length", length_buttons)
         form.addRow("Space around the crystal", self.padding)
 
@@ -214,14 +286,22 @@ class StructurePanel(QGroupBox):
         self.kind.currentIndexChanged.connect(self.pages.setCurrentIndex)
         self.crystal.currentIndexChanged.connect(self._fill_face_menu)
         self._fill_face_menu()
-        self.by_faces.toggled.connect(lambda on: self.section.setCurrentIndex(0 if on else 1))
+        self._section_group.buttonToggled.connect(self._section_changed)
+        self.turn.toggled.connect(self.up.setEnabled)
         self.by_dp.toggled.connect(self._length_changed)
         self._length_changed()
+        self._section_changed()
         self.load(self.defaults())
         for signal in (
             self.kind.currentIndexChanged,
             self.crystal.currentIndexChanged,
             self.by_faces.toggled,
+            self.by_slab.toggled,
+            self.slab_face.currentIndexChanged,
+            self.slab_width.valueChanged,
+            self.slab_layers.valueChanged,
+            self.turn.toggled,
+            self.up.currentIndexChanged,
             self.by_dp.toggled,
             self.na.valueChanged,
             self.nb.valueChanged,
@@ -270,6 +350,15 @@ class StructurePanel(QGroupBox):
             "dp": 10,
         }
 
+    def _section_changed(self) -> None:
+        slab = self.by_slab.isChecked()
+        shown = 0 if self.by_faces.isChecked() else 2 if slab else 1
+        for index, page in enumerate(self._sections):
+            page.setVisible(index == shown)
+        # a slab always has its own face upwards
+        self.turn.setEnabled(not slab)
+        self.up.setEnabled(not slab and self.turn.isChecked())
+
     def _length_changed(self) -> None:
         by_dp = self.by_dp.isChecked()
         self.dp.setEnabled(by_dp)
@@ -316,12 +405,20 @@ class StructurePanel(QGroupBox):
         if self.by_faces.isChecked():
             rows = [self._face(row) for row in range(self.faces.rowCount())]
             structure["faces"] = [{"hkl": face[:3], "layers": face[3]} for face in rows]
+        elif self.by_slab.isChecked():
+            structure["slab"] = {
+                "hkl": self.slab_face.face(),
+                "width": self.slab_width.value(),
+                "layers": self.slab_layers.value(),
+            }
         else:
             structure["supercell"] = {
                 "na": self.na.value(),
                 "nb": self.nb.value(),
                 "periodic": [self.periodic_a.isChecked(), self.periodic_b.isChecked()],
             }
+        if self.turn.isChecked() and not self.by_slab.isChecked():
+            structure["up"] = self.up.face()
         if self.by_dp.isChecked():
             structure["dp"] = self.dp.value()
         else:
@@ -341,15 +438,26 @@ class StructurePanel(QGroupBox):
         _select(self.crystal, structure["crystal"])
         self.padding.setValue(structure.get("padding", 10.0))
         cell = structure.get("supercell")
+        slab = structure.get("slab")
         self.by_cells.setChecked(cell is not None)
-        self.by_faces.setChecked(cell is None)
+        self.by_slab.setChecked(slab is not None)
+        self.by_faces.setChecked(cell is None and slab is None)
+        up = structure.get("up")
+        self.turn.setChecked(up is not None and slab is None)
+        if up is not None:
+            self.up.set_face(up)
+        if slab is not None:
+            self.slab_face.set_face(slab["hkl"])
+            self.slab_width.setValue(slab["width"])
+            self.slab_layers.setValue(slab["layers"])
+        self._section_changed()
         if cell is not None:
             self.na.setValue(cell["na"])
             self.nb.setValue(cell["nb"])
             periodic = cell.get("periodic", [False, False])
             self.periodic_a.setChecked(periodic[0])
             self.periodic_b.setChecked(periodic[1])
-        else:
+        elif slab is None:
             self.faces.setRowCount(0)
             for face in structure.get("faces") or []:
                 self.add_face(face["hkl"], face["layers"])
@@ -689,6 +797,12 @@ class ExportPanel(QGroupBox):
         self.solvate = QCheckBox("Fill a box with water, leaving around the structure")
         self.solvent_padding = _real(1.0, 500.0, 12.0)
         self.solvent_padding.setSuffix(" A")
+        self.solvent_density = _real(0.1, 2.0, 0.997, decimals=3, step=0.01)
+        self.solvent_density.setSuffix(" g/cm3")
+        self.solvent_density.setToolTip(
+            "Density of the water in the free volume of the box: the box less the volume "
+            "of the structure. It fixes the number of water molecules."
+        )
         self.forcefield = _combo(
             {key: entry["name"] for key, entry in options["forcefields"].items()},
             none="None (structure files only)",
@@ -710,6 +824,7 @@ class ExportPanel(QGroupBox):
 
         form = QFormLayout(self)
         form.addRow(_row(self.solvate, self.solvent_padding))
+        form.addRow("Water density", self.solvent_density)
         form.addRow("Force field", self.forcefield)
         form.addRow("Force-field files", self.directory)
         form.addRow("Water model", self.water)
@@ -726,12 +841,15 @@ class ExportPanel(QGroupBox):
         self.directory.changed.connect(self._show_location)
         self.custom_cutoff.toggled.connect(self.cutoff.setEnabled)
         self.solvate.toggled.connect(self.solvent_padding.setEnabled)
+        self.solvate.toggled.connect(self.solvent_density.setEnabled)
         self.cutoff.setEnabled(False)
         self.solvent_padding.setEnabled(False)
+        self.solvent_density.setEnabled(False)
         self._forcefield_changed()
         for signal in (
             self.solvate.toggled,
             self.solvent_padding.valueChanged,
+            self.solvent_density.valueChanged,
             self.forcefield.currentIndexChanged,
             self.directory.changed,
             self.water.currentIndexChanged,
@@ -809,7 +927,11 @@ class ExportPanel(QGroupBox):
         """The ``solvate``, ``forcefield``, ``export`` and ``structure_files`` keys."""
         solvate = None
         if self.solvate.isChecked():
-            solvate = {**self._extra.get("solvate", {}), "padding": self.solvent_padding.value()}
+            solvate = {
+                **self._extra.get("solvate", {}),
+                "padding": self.solvent_padding.value(),
+                "density": self.solvent_density.value(),
+            }
         forcefield = None
         export: list[dict[str, Any]] = []
         if self.forcefield.currentData() is not None:
@@ -842,11 +964,14 @@ class ExportPanel(QGroupBox):
         solvate = recipe.get("solvate")
         forcefield = recipe.get("forcefield")
         self._extra = {
-            "solvate": {k: v for k, v in (solvate or {}).items() if k != "padding"},
+            "solvate": {
+                k: v for k, v in (solvate or {}).items() if k not in ("padding", "density")
+            },
             "forcefield": {k: v for k, v in (forcefield or {}).items() if k in ("extra_files",)},
         }
         self.solvate.setChecked(solvate is not None)
         self.solvent_padding.setValue((solvate or {}).get("padding", 12.0))
+        self.solvent_density.setValue((solvate or {}).get("density", 0.997))
         _select(self.forcefield, forcefield["id"] if forcefield else None)
         self.directory.set_text((forcefield or {}).get("directory"))
         _select(self.water, (forcefield or {}).get("water"))

@@ -56,9 +56,53 @@ The same recipe and seed always give the same files.
 | --- | --- |
 | `--supercell NA NB` | a block of NA x NB unit cells; with `--periodic-a`, `--periodic-b` periodic sideways |
 | `--face H K L LAYERS` | a pair of opposite faces with LAYERS chain layers between them; repeat for each pair |
+| `--slab H K L WIDTH LAYERS` | a slab with the face (H K L) as its surface, looking along +z: WIDTH cells along the surface (periodic), LAYERS lattice planes thick (see below) |
+| `--up H K L` | turn the crystal so that this face looks along +z and the chains run along x (see below) |
 | `--dp N` | residues per chain (finite chains) |
 | `--repeats N` | unit cells along the chain; with `--periodic-chain` the chains are infinite |
 | `--padding A` | empty space on each open side of the box, in angstrom (default 10) |
+
+#### A surface along z
+
+For a simulation of one surface, of adsorption for example, the surface of
+interest should be perpendicular to z. There are two ways to get that.
+
+`--up H K L` turns a crystal so that the outward normal of the face (H K L)
+points along +z; the chains then run along x. It is the same crystal, only
+turned: the face must be a free face of it. Opposite faces are different
+choices: `--up 1 1 0` and `--up -1 -1 0` put opposite sides of the crystal on
+top. Indices in proportion name the same face, so (2 0 0) is (1 0 0).
+
+```
+polysacc build crystal cellulose_Ibeta --face 1 1 0 6 --face 1 -1 0 6 --dp 20 --up 1 -1 0
+```
+
+`--slab H K L WIDTH LAYERS` builds a slab instead of a rod: it continues
+without end along the surface, across the chains, and has the two faces
+(H K L) and (-H -K -L) as its only surfaces. With `--repeats N
+--periodic-chain` the chains are infinite too, and the slab is an unbroken
+surface in x and y with `--padding` angstrom of empty space above and below.
+Any face (H K 0) can be asked for; the slab is always the same crystal, cut
+along another plane.
+
+```
+polysacc build crystal cellulose_Ibeta --slab 1 1 0 6 4 --repeats 4 --periodic-chain --padding 15
+```
+
+| Value | Meaning |
+| --- | --- |
+| WIDTH | lattice cells along the surface, across the chains; this direction is periodic |
+| LAYERS | lattice planes of the face through the slab. One plane holds the chains of one primitive cell of the surface: one sheet of chains for (110) and (1-10) of cellulose I-beta, two for its (100) and (010) |
+
+The box of a slab or a turned crystal has its first vector along x (the
+chains), the second in the xy plane and the third along z. The log says which
+face looks along +z and how thick the structure is along z. Steps of
+`functionalize` limited to a face (`--faces`) work as before, in the turned
+structure too.
+
+Make the slab at least twice the cut-off wide in x and in y, or the engines
+refuse the box (GROMACS: "The cut-off length is longer than half the shortest
+box vector").
 
 `polysacc build chain "SEQUENCE"` builds one linear or branched molecule from
 a sequence in condensed notation, for example `"{DGlcpb1-4}9DGlcpb1-OH"`
@@ -120,6 +164,23 @@ water), and the mass per cent of each element the groups brought in (for
 example sulfur). A model crystal is usually thinner than a real one, so at the
 same surface degree of substitution its content per mass is higher.
 
+The log also gives the surface charge density in elementary charges per nm2:
+the charge of the polymer before counterions, divided by an area of the
+structure as it was before the run. Two areas are used, and they answer
+different questions:
+
+| Value | Area | Use |
+|---|---|---|
+| `surface_charge_e_per_nm2` | the solvent-accessible surface of all polymer atoms, for a probe of radius 1.4 A (Lee and Richards, J. Mol. Biol. 1971, 55, 379, doi:10.1016/0022-2836(71)90324-X; counted as in Shrake and Rupley 1973) | the area water actually meets; it follows the roughness of the surface and lies 1.4 A outside the atoms |
+| `envelope_charge_e_per_nm2` | the convex hull of the atom centres, the smooth outer shape | comparison with values estimated from the dimensions of nanocrystals, which treat the particle as a smooth rod |
+
+The accessible area is about 1.4 times the area of the outer shape for a
+cellulose I-beta crystal of 36 chains, so the first density is lower by that
+factor. The outer shape includes the two ends of a finite crystal. It is not
+defined for a structure that is periodic in any direction (infinite chains or
+a slab); the value is then 0 and only the first density is given. All the
+charge of the polymer is counted, also that of groups placed in the interior.
+
 ### `polysacc export`
 
 `polysacc export ENGINE [ENGINE ...]` assigns the force field and writes the
@@ -133,6 +194,7 @@ files. Engines: `gromacs`, `charmm`, `namd`, `amber`, `lammps` (`charmm` and
 | `--water MODEL`, `--water-dir DIR` | another water model; the directory of water and ion files when they are separate (GLYCAM06: `POLYSACC_FF_GLYCAM06_WATER`) |
 | `--cutoff A` | non-bonded cut-off of the starter input files, in angstrom (see below) |
 | `--solvate [PADDING]` | fill a box with water, PADDING angstrom around the structure (default 12); `--no-solvate` removes it |
+| `--solvent-density G_PER_CM3` | density of the water in the free volume of the box (default 0.997, liquid water at 25 C); see `EXPORT.md`, "Adding water" |
 | `--allow-incomplete` | write files even when parameters are missing; such files are not fit for simulation |
 | `--allow-periodic-bonds` | AMBER only: write a topology with bonds across the box |
 
@@ -228,9 +290,11 @@ structure:
   type: crystal
   crystal: cellulose_Ibeta
   faces:                   # or  supercell: {na: 4, nb: 4, periodic: [true, true]}
+                           # or  slab: {hkl: [1, 1, 0], width: 6, layers: 4}
   - {hkl: [1, 1, 0], layers: 6}
   - {hkl: [1, -1, 0], layers: 6}
   dp: 20                   # or  repeats: 10  (with  periodic_chain: true  for infinite chains)
+  up: [1, -1, 0]           # optional: this face looks along +z (a slab has its own face there)
 functionalize:
   steps:
   - modification: sulfate
@@ -242,7 +306,7 @@ functionalize:
     ds: 0.08
     pattern: uniform       # random (default), uniform, blockwise
   counterions: {ion: sodium}
-solvate: {padding: 12.0}
+solvate: {padding: 12.0, density: 0.997}   # density in g/cm3; 0.997 if left out
 forcefield:
   id: charmm36
   directory: /path/to/toppar      # or the environment variable POLYSACC_FF_CHARMM36

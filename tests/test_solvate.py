@@ -7,7 +7,13 @@ import pytest
 from scipy.spatial import cKDTree
 
 from polysacc.build import Supercell, build_chain, build_crystal, solvate
-from polysacc.build.solvate import WATER_DENSITY
+from polysacc.build.solvate import (
+    MAX_COMPRESSION,
+    MIN_CLEARANCE,
+    WATER_DENSITY,
+    excluded_volume,
+)
+from polysacc.core.cell import cell_matrix, cell_volume
 from polysacc.core.elements import AVOGADRO
 from polysacc.core.neighbors import image_vectors
 
@@ -38,10 +44,16 @@ def test_chain_gets_a_box_and_water_at_the_requested_density(registry):
     assert wet.n_atoms == chain.n_atoms + 3 * waters and wet.n_chains == chain.n_chains + 1
     assert wet.n_bonds == chain.n_bonds + 2 * waters
     assert set(wet.res_defs[chain.n_residues :].tolist()) == {"water"}
-    # far from the chain the lattice has the density asked for; overall a little
-    # less, because molecules near the chain are left out
+    # the number of molecules is the density times the free volume of the box
+    record = wet.provenance["solvent"]
     per_volume = WATER_DENSITY * 1e-24 * AVOGADRO / 18.015
-    assert 0.80 * per_volume < waters / wet.box.volume < per_volume * 1.02
+    assert record["box_volume"] == pytest.approx(wet.box.volume)
+    assert record["free_volume"] == pytest.approx(wet.box.volume - record["solute_volume"])
+    assert waters == record["wanted"] == round(per_volume * record["free_volume"])
+    assert record["shortfall"] == 0
+    assert record["achieved_density"] == pytest.approx(WATER_DENSITY, abs=0.001)
+    # four glucose residues take up about 0.15 nm3 each
+    assert 500.0 < record["solute_volume"] < 750.0
     # every water keeps the geometry of its definition
     oxygen = wet.xyz[chain.n_atoms :: 3]
     assert np.allclose(np.linalg.norm(wet.xyz[chain.n_atoms + 1 :: 3] - oxygen, axis=1), 0.9572)
@@ -93,3 +105,68 @@ def test_every_water_definition_has_the_geometry_of_its_model(registry, solvent,
     assert np.degrees(np.arccos(cosine)) == pytest.approx(angle, abs=1e-3)
     wet = solvate(build_chain([RES] * 2, LINK, registry), solvent=solvent, registry=registry)
     assert set(wet.res_defs[2:].tolist()) == {solvent}
+
+
+@pytest.mark.parametrize("density", [0.9, 0.997, 1.05])
+def test_the_water_count_follows_the_density(registry, density):
+    crystal = build_crystal("cellulose_Ibeta", Supercell(2, 2), dp=4, registry=registry)
+    wet = solvate(crystal, padding=10.0, density=density, seed=3, registry=registry)
+    record = wet.provenance["solvent"]
+    assert record["density"] == density and record["shortfall"] == 0
+    assert record["achieved_density"] == pytest.approx(density, abs=0.002)
+    mass = record["molecules"] * 18.015 / AVOGADRO  # g
+    assert mass / (record["free_volume"] * 1e-24) == pytest.approx(density, abs=0.002)
+    with pytest.raises(ValueError, match="above zero"):
+        solvate(crystal, density=0.0, registry=registry)
+
+
+def test_volume_of_a_crystal_is_that_of_its_unit_cells(registry):
+    """The solvent-excluded volume of a crystal without free surfaces is the
+    whole box; that of a finite crystal is close to its share of unit cells."""
+    bulk = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 2, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    assert excluded_volume(bulk.xyz, bulk.elements, bulk.box.matrix) == pytest.approx(
+        bulk.box.volume
+    )
+    cell = cell_volume(cell_matrix(**registry.crystal("cellulose_Ibeta").cell.model_dump()))
+    finite = build_crystal("cellulose_Ibeta", Supercell(3, 3), dp=10, registry=registry)
+    wet = solvate(finite, padding=8.0, registry=registry)
+    per_residue = wet.provenance["solvent"]["solute_volume"] / finite.n_residues
+    assert per_residue == pytest.approx(cell / 4.0, rel=0.06)
+    # an empty box is all free volume
+    nothing = np.zeros((0, 3))
+    assert excluded_volume(nothing, np.array([], dtype=str), np.eye(3) * 10.0) == 0.0
+
+
+def test_a_gap_too_narrow_for_the_density_is_reported(registry):
+    """Between the images of a slab 6 A apart less water fits than the density
+    asks for; what fits is placed and the shortfall is recorded."""
+    slab = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 2, (True, False)), repeats=2, periodic_chain=True,
+        padding=3.0, registry=registry,
+    )  # fmt: skip
+    record = solvate(slab, registry=registry).provenance["solvent"]
+    assert record["shortfall"] > 0 and record["molecules"] < record["wanted"]
+    assert record["achieved_density"] < 0.997 and record["compression"] == MAX_COMPRESSION
+    assert record["clearance"] == MIN_CLEARANCE
+
+
+def test_a_thin_layer_is_filled_by_letting_the_water_nearer(registry):
+    """In a layer 16 A thick too much of the space is within the clearance of
+    the slab; the clearance is lowered until the molecules wanted fit."""
+    slab = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 2, (True, False)), repeats=2, periodic_chain=True,
+        padding=8.0, registry=registry,
+    )  # fmt: skip
+    record = solvate(slab, registry=registry).provenance["solvent"]
+    assert record["shortfall"] == 0 and record["molecules"] == record["wanted"]
+    assert MIN_CLEARANCE <= record["clearance"] < 2.4
+    assert record["achieved_density"] == pytest.approx(0.997, abs=0.005)
+    # with room enough the clearance asked for is kept
+    wide = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 2, (True, False)), repeats=2, periodic_chain=True,
+        padding=15.0, registry=registry,
+    )  # fmt: skip
+    assert solvate(wide, registry=registry).provenance["solvent"]["clearance"] == 2.4

@@ -99,7 +99,9 @@ other polysaccharides are partly in place.
 \begin{itemize}
 \item \textbf{Cellulose crystals} of any size from published crystal structures:
   \Ialpha, \Ibeta, II and III$_\mathrm{I}$. Cross-sections bounded by chosen crystal
-  faces, finite crystals, and crystals with infinite (periodic) chains.
+  faces, finite crystals, and crystals with infinite (periodic) chains. Slabs with a
+  chosen crystal face as their surface, and any crystal turned so that a chosen face
+  looks along $z$, for simulations of a surface.
 \item \textbf{Single molecules} from a sequence: linear or branched oligo- and
   polysaccharides of glucose, galactose, mannose and xylose, N-acetylglucosamine and
   uronic acids (single chains of chitin, hyaluronan, pectin and alginate).
@@ -110,7 +112,8 @@ other polysaccharides are partly in place.
 \item \textbf{Force fields}: CHARMM36 carbohydrates and GLYCAM06j-1, with a report of
   anything that is missing. Parameters are never guessed.
 \item \textbf{Export} to GROMACS, CHARMM, NAMD, AMBER and LAMMPS, with starter inputs
-  for minimization and equilibration; optional solvation with water.
+  for minimization and equilibration; optional solvation with water at a density
+  you set.
 \item \textbf{Running}: the starter minimization can be started in the simulation
   programs installed on your computer, from the window or the command line.
 \end{itemize}
@@ -284,8 +287,59 @@ cellulose \Ibeta.
 \textbf{Cross-section by unit cells.} A block of $n_a \times n_b$ unit cells, which can
 be made periodic along $a$ and $b$ for a bulk crystal or a slab.
 
+\textbf{Surface slab.} A slab with one crystal face as its surface; see
+Section~\ref{sec:slab}.
+
 \textbf{Length.} Either the number of residues per chain (finite chains with free
 ends) or a number of unit cells with infinite chains, bonded across the box.
+
+\subsection{A surface along $z$: orientation and slabs}\label{sec:slab}
+
+For the simulation of one surface, of adsorption for example, the surface of interest
+should be at right angles to $z$. There are two ways to get that.
+
+\textbf{Turn a crystal.} Name a face of the crystal that should look along $+z$
+(\menu{Turn this face towards +z} on the Structure page, \code{--up H K L} on the
+command line, \code{up: [h, k, l]} in a recipe). The crystal is turned as a whole:
+the outward normal of the face points along $+z$ and the chains run along $x$. Opposite
+faces are different choices: (110) and ($\bar{1}\bar{1}$0) put opposite sides of the
+crystal on top. Indices in proportion name the same face, so (200) is (100). The
+face must be a free face of the structure.
+
+\textbf{Build a slab.} A slab continues without end along the surface and has the
+chosen face and its opposite as its only surfaces (\menu{Surface slab} on the
+Structure page, \code{--slab H K L WIDTH LAYERS}, \code{slab:} in a recipe). Any face
+parallel to the chains can be chosen, for example (100), (010), (110) or
+(1$\bar{1}$0) of cellulose \Ibeta; the slab is always the same crystal, cut along
+another plane. With infinite chains it is an unbroken surface in $x$ and $y$, with
+empty space (the \emph{padding}) above and below for water and whatever is to adsorb.
+
+\begin{tabularx}{\textwidth}{@{}P{2.2cm}L@{}}
+\toprule
+Value & Meaning \\
+\midrule
+Width & lattice cells along the surface, across the chains; this direction is
+  periodic \\
+Layers & lattice planes of the face through the slab. One plane holds the chains of
+  one cell of the surface: one sheet of chains for (110) and (1$\bar{1}$0) of
+  cellulose \Ibeta, two sheets for its (100) and (010). Every layer is a complete
+  plane of chains \\
+\bottomrule
+\end{tabularx}
+
+\begin{center}
+\includegraphics[width=0.62\textwidth]{slab_end.png}\par
+{\small A (110) slab of cellulose \Ibeta, 4 cells wide and 4 layers thick, seen along
+the chains ($x$), with sulfate groups on the upper face only. The ruler is in \AA.}
+\end{center}
+
+The box has its first vector along $x$ (the chains), the second in the $xy$ plane and
+the third along $z$. The log says which face looks along $+z$ and how thick the
+structure is along $z$. Modification steps limited to a crystal face work in the
+turned structure as before, so one face of a slab can carry groups and the other none.
+
+Make a slab at least twice the cut-off wide in $x$ and in $y$ (24\A\ and more for
+CHARMM36), or the simulation programs refuse the box.
 
 \subsection{Crystal faces described in the literature}\label{sec:faces}
 
@@ -481,8 +535,45 @@ placed next to them. Every functionalized build reports:
 \item the content of each group in mmol per kg of modified polymer (without
   counterions and water), and the mass per cent of each element the groups brought in,
   for example sulfur;
+\item the surface charge density in elementary charges per nm$^2$;
 \item the charge before counterions, the ions placed, and the net charge.
 \end{itemize}
+
+\subsection{Surface charge density}
+
+The surface charge density is the charge of the polymer before counterions, divided
+by an area of the structure as it was before the groups were added. Two areas are
+reported, because they answer different questions.
+
+\begin{tabularx}{\textwidth}{@{}P{3.4cm}P{5.2cm}L@{}}
+\toprule
+Reported as & Area & Use \\
+\midrule
+per accessible area & the solvent-accessible surface of all polymer atoms, for a probe
+  of radius 1.4~\AA{} (Lee and Richards, J.\ Mol.\ Biol.\ 1971, 55, 379.
+  doi:10.1016/0022-2836(71)90324-X) & the area that water meets; it follows the
+  roughness of the surface \\
+per area of the outer shape & the convex hull of the atom centres & comparison with
+  values estimated from the dimensions of nanocrystals, which treat the particle as a
+  smooth rod \\
+\bottomrule
+\end{tabularx}
+
+For the 36-chain \Ibeta{} crystal of the quick start (20 residues long, 65 sulfate
+groups) the accessible area is 220~nm$^2$ and the outer shape 158~nm$^2$, which gives
+$-0.30$ and $-0.41$ charges per nm$^2$. The accessible area is larger by a factor of
+about 1.4, so the first value is always the lower one. Three points to keep in mind:
+
+\begin{itemize}
+\item The outer shape includes the two ends of a finite crystal.
+\item A structure with infinite chains, or a slab, has no closed outer shape; only the
+  value per accessible area is then given.
+\item All the charge of the polymer is counted, also that of groups placed in the
+  interior and of residues that are charged as built.
+\end{itemize}
+In the log and in recipe results the two values are \code{surface\_charge\_e\_per\_nm2}
+and \code{envelope\_charge\_e\_per\_nm2}; the window shows them in the row
+\emph{On the surface}.
 
 % ---------------------------------------------------------------- 6
 \section{Force fields, water and export}
@@ -530,7 +621,37 @@ be written as PDB, mmCIF, GRO or XYZ.
 
 The structure can be placed in a box of water that leaves a chosen distance around it
 (12\A\ is a common choice). The water model is that of the force field unless you
-choose another.
+choose another. A structure that was built with a box, such as a slab, keeps that
+box, and the water fills the empty space in it.
+
+\textbf{How many water molecules.} The number follows from a density that you can
+set (\menu{Water density} on page 4, \code{--solvent-density}, \code{solvate.density}
+in a recipe; 0.997~g/cm$^3$, liquid water at 25\,$^\circ$C, by default):
+\[
+N = \frac{\rho \, (V_\mathrm{box} - V_\mathrm{structure})}{m_\mathrm{water}}
+\]
+$V_\mathrm{structure}$ is the solvent-excluded volume of the structure: the space
+that the surface of a probe sphere of 1.4\A, the size of a water molecule, cannot
+enter (Richards 1977, doi:10.1146/annurev.bb.06.060177.001055; Connolly 1983,
+doi:10.1107/S0021889883010985). Narrow gaps between chains that no water molecule can
+enter therefore do not count as space for water; for a crystal the volume comes out
+at that of its unit cells, plus about 2\,\% for the surface of a 36-chain crystal.
+
+The molecules are put on a lattice with random orientations, and those closer than
+the clearance (2.4\A) to the structure are left out. That leaves a thin empty shell
+around the structure, so the lattice is made denser in steps of 2\,\%, up to 1.35
+times the density asked for, until enough molecules remain; the surplus is removed at
+random. For a layer of water only a few molecules thick this may not be enough; the
+molecules are then let nearer to the structure, to 1.8\A\ at most. The log gives the
+volumes, the number of molecules, and the density asked for and reached. If the
+molecules still do not fit, what fits is placed and a warning says how many are
+missing.
+
+The result is a starting configuration with the right amount of water, not an
+equilibrated liquid: minimize, then equilibrate. The box of a slab should not change
+in $x$ and $y$, which would strain the crystal; let only $z$ change during
+equilibration (semi-isotropic pressure coupling), or check the density of the water
+far from the surface after a run at constant volume.
 
 \subsection{The cut-off}
 
@@ -562,14 +683,21 @@ The form is on the left, one page per stage: \menu{1 Project}, \menu{2 Structure
 the 3D view and the log are on the right. The mouse wheel scrolls the page; a box with
 choices or a number changes with the wheel only after you have clicked it.
 
+The 3D view can be given more of the window. The arrow on the narrow strip between the
+form and the view hides the form, and shows it again (F9). The arrow marked
+\menu{Summary} does the same for the summary above the view (F10).
+\menu{View $\rightarrow$ Largest 3D view} (F11) hides both and, pressed again, brings
+back what was there. The edge between the form and the view can also be dragged.
+
 \begin{tabularx}{\textwidth}{@{}P{1.6cm}L@{}}
 \toprule
 Menu & Contents \\
 \midrule
 File & new, open, recently opened recipes, save, open the output folder, quit \\
 Edit & add a modification step; Settings \\
-View & go to a page (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); drawing
-  style, colouring, hydrogens, solvent, box; reset the view; save an image \\
+View & go to a page (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); hide the
+  form (F9) or the summary (F10); largest 3D view (F11); drawing style, colouring,
+  hydrogens, solvent, box; reset the view; save an image \\
 Build & update the preview (F5); update while editing; check the recipe (Ctrl+T);
   build and export (Ctrl+B); run the minimization; stop the running program \\
 Tools & Settings; the installation report; what can be named in a recipe \\
@@ -593,6 +721,22 @@ writing them.
 Drag to turn, use the wheel to zoom, shift-drag or middle-drag to move. Styles are
 ball and stick, sticks, lines and spheres; colouring is by element, chain, modification
 or partial charge. Structures with more than 30\,000 visible atoms are drawn as lines.
+
+\begin{tabularx}{\textwidth}{@{}P{3.2cm}L@{}}
+\toprule
+Control & What it shows \\
+\midrule
+Box & the periodic box \\
+Axes & the $x$, $y$ and $z$ directions, in the corner of the view \\
+Ruler & axes with lengths in \AA\ around the structure \\
+Perspective & off (the default): parallel projection, in which equal lengths look
+  equal wherever they are; on: far things look smaller \\
+Look along x, y, z & views along the box directions with $z$ upwards. Along $x$ is the
+  view down the chains of a crystal; along $y$ shows a slab from the side; along $z$
+  looks down on its surface \\
+Details & shows or hides the box with the details of what is selected \\
+\bottomrule
+\end{tabularx}
 
 \begin{tabularx}{\textwidth}{@{}P{2.6cm}L@{}}
 \toprule
@@ -707,6 +851,10 @@ Option & Meaning \\
   them; repeat for each pair \\
 \code{--supercell NA NB} & a block of unit cells; \code{--periodic-a},
   \code{--periodic-b} make it periodic sideways \\
+\code{--slab H K L WIDTH LAYERS} & a slab with this face as its surface, looking
+  along $+z$ (Section~\ref{sec:slab}) \\
+\code{--up H K L} & turn the crystal so that this face looks along $+z$ \\
+\code{--padding X} & empty space on each open side of the box in \AA \\
 \code{--dp N} & residues per chain (finite chains) \\
 \code{--repeats N}, \code{--periodic-chain} & unit cells along the chain axis;
   infinite chains \\
@@ -731,6 +879,8 @@ Option & Meaning \\
 \code{--water MODEL}, \code{--water-dir DIR} & another water model; separate water
   and ion files \\
 \code{--solvate PADDING} & fill a box with water, leaving this distance in \AA \\
+\code{--solvent-density X} & density of the water in the free volume, in g/cm$^3$
+  (default 0.997) \\
 \code{--cutoff X} & non-bonded cut-off of the starter inputs in \AA \\
 \code{--allow-incomplete} & write a topology although parameters are missing \\
 \bottomrule
@@ -750,16 +900,18 @@ structure:
   type: crystal
   crystal: cellulose_Ibeta
   faces:                   # or  supercell: {na: 4, nb: 4, periodic: [true, true]}
+                           # or  slab: {hkl: [1, 1, 0], width: 6, layers: 4}
   - {hkl: [1, 1, 0], layers: 6}
   - {hkl: [1, -1, 0], layers: 6}
   dp: 20                   # or  repeats: 10  with  periodic_chain: true
+  up: [1, -1, 0]           # optional: this face looks along +z
 functionalize:
   steps:
   - modification: sulfate
     surface_ds: 0.15       # or ds, fraction, count, sites
     positions: [O6]
   counterions: {ion: sodium}
-solvate: {padding: 12.0}
+solvate: {padding: 12.0, density: 0.997}
 forcefield:
   id: charmm36             # directory: only if not in the settings
 export:
