@@ -1,0 +1,45 @@
+# Hydrogen phosphate monoester, R-O-PO3H(-). Replaces the hydroxyl hydrogen.
+# Atom names follow the CHARMM36 phosphate patches (P6, OP62, OP63, OP64 at O6); the
+# hydrogens of the group are named HP here because the patches name them differently
+# at each position (H63 at O6, H22 at O2).
+# The three protonation states are separate groups: phosphate_acid (0), phosphate (-1)
+# and phosphate_dianion (-2).
+kind: modification
+id: phosphate
+name: hydrogen phosphate monoester
+source:
+  citation: "phosphate monoester of a carbohydrate hydroxyl group, R-O-PO3H(-)"
+net_charge: -1
+removes: [hydrogen]
+geometry_source:
+  url: "https://mackerell.umaryland.edu/charmm_ff.shtml"
+  citation: "CHARMM36 force field, toppar_c36_feb26, stream/carb/toppar_all36_carb_imlab.str,
+    patch 6TPH1 (phosphate, charge -1, at C6), internal-coordinate table"
+  note: "O-P 1.5647 A, C-O-P 115.83 deg, P-O 1.4539/1.4527/1.4539 A, O-H 0.9486 A, as listed
+    in the table. Used for initial placement only; the torsions about C-O and O-P are
+    scanned."
+atoms:
+  - {name: "P{p}", element: P, refs: [oxygen, carbon, anchor], distance: 1.5647, angle: 115.83,
+     torsion: {rotor: 0}}
+  - {name: "OP{p}2", element: O, refs: ["P{p}", oxygen, carbon], distance: 1.4539, angle: 103.52,
+     torsion: {rotor: 1}}
+  - {name: "OP{p}3", element: O, refs: ["P{p}", "OP{p}2", oxygen], distance: 1.4527,
+     angle: 113.22, torsion: {offset: 114.97}}
+  - {name: "OP{p}4", element: O, refs: ["P{p}", "OP{p}2", oxygen], distance: 1.4539,
+     angle: 112.94, torsion: {offset: -113.66}}
+  - {name: "HP{p}2", element: H, refs: ["OP{p}2", "P{p}", oxygen], distance: 0.9486,
+     angle: 110.00, torsion: {offset: 17.38}}
+# Force-field patches, by site. A site that is not listed has no parameters
+# in that force field, and a structure modified there cannot be exported.
+# GLYCAM06j-1 has no phosphate group in its files.
+# O6 is not listed: the patch exists (6TPH1), but the angle C6-O6-P and three torsions
+# about C6-O6 and O6-P are commented out in toppar_all36_carb_imlab.str, which refers to
+# toppar_all36_na_rna_modified.str for them. That file is not among the files read.
+# O4 is not listed either: the torsion C5-C4-O4-P (CC3163-CC3161-OC30P-PC) is not in the
+# files read.
+# O1 is free only on the reducing-end residue of a chain (equatorial there, the beta anomer).
+forcefields:
+  charmm36:
+    O1: {patch: 1BPH1, atoms: {HP12: H12}}
+    O2: {patch: 2BPH1, atoms: {HP22: H22}}
+    O3: {patch: 3BPH1, atoms: {HP32: H32}}

@@ -101,10 +101,11 @@ other polysaccharides are partly in place.
   \Ialpha, \Ibeta, II and III$_\mathrm{I}$. Cross-sections bounded by chosen crystal
   faces, finite crystals, and crystals with infinite (periodic) chains.
 \item \textbf{Single molecules} from a sequence: linear or branched oligo- and
-  polysaccharides of glucose, galactose, mannose and xylose.
+  polysaccharides of glucose, galactose, mannose and xylose, N-acetylglucosamine and
+  uronic acids (single chains of chitin, hyaluronan, pectin and alginate).
 \item \textbf{Functionalization}: sulfate half-ester, carboxylate (oxidized C6),
-  acetyl and methyl groups, placed by hydroxyl position, crystal face, surface or
-  interior, chain end or exact site; to a degree of substitution or a surface degree
+  phosphate, amine, acetyl and methyl groups, placed by hydroxyl position, crystal
+  face, surface or interior, chain end or exact site; to a degree of substitution or a surface degree
   of substitution; with counterions.
 \item \textbf{Force fields}: CHARMM36 carbohydrates and GLYCAM06j-1, with a report of
   anything that is missing. Parameters are never guessed.
@@ -321,8 +322,22 @@ polysacc build chain "DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH" -p branched
 \end{lstlisting}
 
 Available residues are $\alpha$ and $\beta$ D-glucose, D-galactose, D-mannose and
-D-xylose (pyranose forms), with (1$\to$2), (1$\to$3), (1$\to$4) and (1$\to$6)
-linkages. \code{polysacc list} shows the ids.
+D-xylose (pyranose forms), N-acetyl-D-glucosamine (\code{DGlcpNAc}), and the uronates
+D-glucuronate (\code{DGlcpA}), $\alpha$-D-galacturonate (\code{DGalpA}),
+$\beta$-D-mannuronate (\code{DManpA}) and $\alpha$-L-guluronate (\code{LGulpA}), with
+(1$\to$2), (1$\to$3), (1$\to$4) and (1$\to$6) linkages. \code{polysacc list} shows the
+ids.
+
+\begin{lstlisting}
+polysacc build chain "{DGlcpNAcb1-4}5DGlcpNAcb1-OH" -p chitin
+polysacc build chain "{DGalpAa1-4}5DGalpAa1-OH" -p pectin
+\end{lstlisting}
+
+These are single chains with starting torsions, not crystal packings. A uronate
+residue carries a charge of $-1$ as built, and counterions are placed for it as for an
+added group. Mannuronate and guluronate (alginate) have parameters in CHARMM36 only.
+With GLYCAM06, export N-acetylated sugars to AMBER: the GROMACS and LAMMPS writers do
+not yet write the separate 1--4 scaling of the N-acetyl group and refuse.
 
 \begin{figure}[ht]
 \centering
@@ -339,16 +354,36 @@ modification, an amount, and where the groups may go.
 
 \subsection{Modifications}
 
-\begin{tabularx}{\textwidth}{@{}P{2.6cm}L P{2.2cm}@{}}
+\begin{tabularx}{\textwidth}{@{}P{3.6cm}L P{1.1cm}P{2.8cm}P{2.1cm}@{}}
 \toprule
-Id & Group & Charge \\
+Id & Group & Charge & CHARMM36 & GLYCAM06 \\
 \midrule
-\code{sulfate} & sulfate half-ester, $-$O$-$SO$_3^-$ & $-1$ \\
-\code{carboxylate} & carboxylate from the oxidized primary alcohol (C6) & $-1$ \\
-\code{acetyl} & acetate ester (O-acetyl) & 0 \\
-\code{methyl} & methyl ether (O-methyl) & 0 \\
+\code{sulfate} & sulfate half-ester, $-$O$-$SO$_3^-$ & $-1$ & O2, O3, O6; O1, O4 & O2, O3, O6 \\
+\code{carboxylate} & carboxylate from the oxidized primary alcohol & $-1$ & O6 & O6 \\
+\code{phosphate} & hydrogen phosphate monoester, $-$O$-$PO$_3$H$^-$ & $-1$ & O2, O3; O1 & none \\
+\code{phosphate\_dianion} & phosphate monoester, $-$O$-$PO$_3^{2-}$ & $-2$ & O2, O3; O1 & none \\
+\code{phosphate\_acid} & dihydrogen phosphate monoester, $-$O$-$PO$_3$H$_2$ & 0 & O2, O3; O1 & none \\
+\code{amine} & primary amine in place of the hydroxyl group, $-$NH$_2$ (neutral) & 0 & O6 & none \\
+\code{acetyl} & acetate ester (O-acetyl) & 0 & O2, O3, O6; O4 & O2, O3, O6 \\
+\code{methyl} & methyl ether (O-methyl) & 0 & O2, O3, O6; O1, O4 & O2, O3, O6 \\
 \bottomrule
 \end{tabularx}
+
+The last two columns list the positions for which each force field has parameters.
+O1 is free only on the reducing end of a chain and O4 only on the non-reducing end;
+a step with \code{positions: [O1]} or \code{[O4]} therefore modifies chain ends.
+
+Three limits come from the force-field files and are not choices of the program:
+\begin{itemize}
+\item \textbf{Phosphate at O6 is refused.} The CHARMM36 patch exists, but one angle and
+  three torsions it needs are not in the carbohydrate files; the same holds for one
+  torsion at O4. Phosphate groups can be placed at O2 and O3.
+\item \textbf{The amine is the neutral form.} CHARMM36 has no parameters for the
+  protonated form $-$NH$_3^+$, which is the main form in water at neutral pH.
+\item \textbf{There is no protonated carboxylic acid} ($-$COOH) in either force field.
+\end{itemize}
+The three protonation states of the phosphate group are separate modifications; mix
+them in separate steps to model a chosen pH.
 
 Which force field has parameters for which group is checked when the force field is
 assigned; a group without published parameters is reported, never filled in with

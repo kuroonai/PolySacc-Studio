@@ -19,7 +19,7 @@ import yaml
 
 from polysacc.build import Face, Faces, Supercell, build_chain, build_crystal
 from polysacc.chem import Counterions, Scope, Step, Target, formal_charge, functionalize
-from polysacc.defs import Registry
+from polysacc.defs import ModificationDef, Registry
 from polysacc.ff import (
     ForceField,
     ForceFieldFileError,
@@ -350,7 +350,7 @@ def test_modification_without_parameters_is_refused(synthetic, chain, registry):
     for modification, site, message in (
         ("acetyl", "O6", "patch 6TAC (modification acetyl at O6) is not in the files"),
         ("sulfate", "O2", "patch 2BSUF (modification sulfate at O2) is not in the files"),
-        ("sulfate", "O1", "modification sulfate at site O1 has no parameters in force field"),
+        ("acetyl", "O1", "modification acetyl at site O1 has no parameters in force field"),
     ):
         number = 4 if site == "O1" else 2
         step = Step(modification, Target(sites=((0, number, site),)))
@@ -360,7 +360,7 @@ def test_modification_without_parameters_is_refused(synthetic, chain, registry):
         text = str(caught.value)
         assert message in text and f"chain A, residue {number} BGC" in text
         assert "no atom type for" in text  # the atoms of the group stay untyped
-        assert "sites with parameters: O2, O3, O6" in text or site != "O1"
+        assert "sites with parameters: O2, O3, O4, O6" in text or site != "O1"
 
 
 def test_wrong_charges_and_elements_are_caught(synthetic, chain, registry, tmp_path):
@@ -475,6 +475,10 @@ def test_charmm36_cellulose(charmm36, registry, crystal):
         ("acetyl", ("O2", "O3", "O6")),
         ("methyl", ("O2", "O3", "O6")),
         ("carboxylate", ("O6",)),
+        ("phosphate", ("O2", "O3")),
+        ("phosphate_dianion", ("O2", "O3")),
+        ("phosphate_acid", ("O2", "O3")),
+        ("amine", ("O6",)),
     ],
 )
 def test_charmm36_functional_groups(charmm36, registry, modification, sites):
@@ -529,17 +533,65 @@ def test_charmm36_ions(charmm36, registry, ion):
     assert topology.atom_names[-1] == definition.forcefields["charmm36"].residue
 
 
-@pytest.mark.parametrize("site, number", [("O1", 4), ("O4", 1)])
-def test_charmm36_refuses_groups_it_has_no_parameters_for(charmm36, registry, site, number):
+@pytest.mark.parametrize(
+    "modification, site, number",
+    [
+        ("sulfate", "O1", 4), ("sulfate", "O4", 1), ("methyl", "O1", 4), ("methyl", "O4", 1),
+        ("acetyl", "O4", 1), ("phosphate", "O1", 4), ("phosphate_dianion", "O1", 4),
+        ("phosphate_acid", "O1", 4),
+    ],
+)  # fmt: skip
+def test_charmm36_groups_on_the_chain_ends(charmm36, registry, modification, site, number):
+    """O1 is free on the reducing end and O4 on the non-reducing end only."""
     chain = build_chain([RES] * 4, LINK, registry)
-    step = Step("sulfate", Target(sites=((0, number, site),)))
+    step = Step(modification, Target(sites=((0, number, site),)))
+    system, report = functionalize(
+        chain, [step], seed=1, registry=registry, counterions=Counterions()
+    )
+    assert report.substituents == 1
+    _typed, topology = assign(system, charmm36, registry=registry)
+    assert topology.complete, topology.report()
+    assert topology.net_charge == pytest.approx(0.0, abs=1e-9)
+    charged = registry.modification(modification).net_charge
+    assert np.round(topology.molecule_charges, 6).min() == charged
+    # the same site in the middle of the chain is part of the linkage
+    step = Step(modification, Target(sites=((0, 2, site),)))
+    with pytest.raises(ValueError):
+        functionalize(chain, [step], seed=1, registry=registry)
+
+
+@pytest.mark.parametrize("site, number, missing", [("O6", 2, "angle"), ("O4", 1, "dihedral")])
+def test_charmm36_refuses_groups_it_has_no_parameters_for(
+    charmm36, registry, site, number, missing
+):
+    """The phosphate patches exist at O6 and O4, but terms they need are not in the files."""
+    chain = build_chain([RES] * 4, LINK, registry)
+    step = Step("phosphate", Target(sites=((0, number, site),)))
     system, _ = functionalize(chain, [step], seed=1, registry=registry)
     with pytest.raises(IncompleteTopologyError) as caught:
         assign(system, charmm36, registry=registry)
     text = str(caught.value)
-    assert f"modification sulfate at site {site} has no parameters in force field charmm36" in text
-    assert "sites with parameters: O2, O3, O6" in text
-    assert f"no atom type for S{site[1]}" in text
+    assert (
+        f"modification phosphate at site {site} has no parameters in force field charmm36" in text
+    )
+    assert "sites with parameters: O1, O2, O3" in text
+    assert f"no atom type for P{site[1]}" in text
+    # with the patch named, the report lists exactly the terms that are missing
+    raw = yaml.safe_load(
+        (REPO / "src/polysacc/data/modifications/phosphate.yaml").read_text(encoding="utf-8")
+    )
+    raw["id"] = "trial"
+    raw["forcefields"]["charmm36"][site] = {
+        "patch": f"{site[1]}{'T' if site == 'O6' else 'B'}PH1",
+        "atoms": {f"HP{site[1]}2": "H63" if site == "O6" else "H42"},
+    }
+    trial = Registry.default()
+    trial.add(ModificationDef.model_validate(raw))
+    step = Step("trial", Target(sites=((0, number, site),)))
+    system, _ = functionalize(chain, [step], seed=1, registry=trial)
+    with pytest.raises(IncompleteTopologyError) as caught:
+        assign(system, charmm36, registry=trial)
+    assert f"no {missing} parameters for" in str(caught.value) and "-OC30P-PC" in str(caught.value)
 
 
 # ------------------------------------------------- AMBER family, synthetic

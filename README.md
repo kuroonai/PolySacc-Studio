@@ -19,8 +19,9 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
   the uronates of glucose, galactose, mannose and gulose (chitin, hyaluronan,
   pectin and alginate chains), and (1->2), (1->3),
   (1->4) and (1->6) linkages (see `docs/BUILDER.md`)
-- functionalization: sulfate half-ester, carboxylate (oxidized C6), acetyl and
-  methyl groups, placed by hydroxyl position (O2, O3, O6), crystal face,
+- functionalization: sulfate half-ester, carboxylate (oxidized C6), phosphate
+  (three protonation states), amine (C6), acetyl and methyl groups, placed by
+  hydroxyl position (O2, O3, O6; O1 and O4 on the chain ends), crystal face,
   surface or bulk, chain end, or an exact site list; to a target degree of
   substitution; random, uniform or blockwise; with counterions and a report
 

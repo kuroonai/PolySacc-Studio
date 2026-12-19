@@ -1,0 +1,31 @@
+# Primary amine, R-NH2, in place of a primary hydroxyl group (6-amino-6-deoxy).
+# Replaces the hydroxyl oxygen and its hydrogen.
+# The force field has the neutral amine only; there is no patch for the protonated
+# form R-NH3(+), which is the main form of an alkyl amine in water at neutral pH.
+kind: modification
+id: amine
+name: primary amine (amino-deoxy), neutral
+source:
+  citation: "primary amine in place of a carbohydrate hydroxyl group, R-NH2"
+net_charge: 0
+removes: [hydrogen, oxygen]
+requires_carbon_hydrogens: 2
+geometry_source:
+  url: "https://mackerell.umaryland.edu/charmm_ff.shtml"
+  citation: "CHARMM36 force field, toppar_c36_feb26, stream/carb/toppar_all36_carb_imlab.str,
+    patch 6TAM (-NH2 at C6), internal-coordinate table"
+  note: "C-N 1.4454 A, C-C-N 114.77 deg, N-H 0.9987/0.9981 A, C-N-H 117.70/118.07 deg, as
+    listed in the table. Used for initial placement only; the torsion about the C-C bond is
+    scanned."
+atoms:
+  - {name: "N{p}", element: N, refs: [carbon, anchor, anchor2], distance: 1.4454, angle: 114.77,
+     torsion: {rotor: 0}}
+  - {name: "HN{p}1", element: H, refs: ["N{p}", carbon, anchor], distance: 0.9987, angle: 117.70,
+     torsion: {offset: -104.89}}
+  - {name: "HN{p}2", element: H, refs: ["N{p}", carbon, "HN{p}1"], distance: 0.9981,
+     angle: 118.07, torsion: {offset: 154.96}}
+# Force-field patches, by site. A site that is not listed has no parameters
+# in that force field, and a structure modified there cannot be exported.
+# GLYCAM06j-1 has no residue for a 6-amino-6-deoxy sugar in its files.
+forcefields:
+  charmm36: {O6: {patch: 6TAM, atoms: {N6: NT, HN61: HT1, HN62: HT2}}}

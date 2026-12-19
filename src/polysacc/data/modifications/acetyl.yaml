@@ -32,7 +32,8 @@ atoms:
 # Force-field patches, by site. A site that is not listed has no parameters
 # in that force field, and a structure modified there cannot be exported.
 forcefields:
-  charmm36: {O2: {patch: 2BAC}, O3: {patch: 3BAC}, O6: {patch: 6TAC}}
+  # O4 is free only on the non-reducing end residue of a chain.
+  charmm36: {O2: {patch: 2BAC}, O3: {patch: 3BAC}, O4: {patch: 4BAC}, O6: {patch: 6TAC}}
   # GLYCAM06: the group is the residue ACX. The charge adjustment is the one given in
   # 'Adding chemical derivatives to GLYCAM residues' (glycam.org, table of derivatives);
   # the prep file names the atom ('+0.008 must be added to sugar-ring carbon at the linkage').

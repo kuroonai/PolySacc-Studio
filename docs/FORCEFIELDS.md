@@ -116,12 +116,17 @@ parameters within one force-field family.
 | Methyl ether at O2, O3, O6 (`2BOME`, `3BOME`, `6TOME`) | yes |
 | Acetyl ester at O2, O3, O6 (`2BAC`, `3BAC`, `6TAC`) | yes |
 | Carboxylate at C6 (`6TCOO`) | yes |
+| Phosphate monoester at O2, O3 with charge −1, −2 or 0 (`2BPH1`, `3BPH1`; `2BPH`, `3BPH`; `2BPH0`, `3BPH0`) | yes; CHARMM36 only |
+| Phosphate monoester at O6 or O4 | refused: the patches exist, but terms they need are not in the files read (see `reference/PARAMETER_COVERAGE.md`) |
+| Amine in place of the C6 hydroxyl (`6TAM`, neutral) | yes; CHARMM36 only |
 | Na⁺, K⁺, Ca²⁺, Cl⁻ (`SOD`, `POT`, `CAL`, `CLA`) | yes |
 | Water: TIP3P (`TIP3`, the standard), SPC, SPC/E, TIP3P-PME B and F | yes; see `docs/EXPORT.md`, "Choosing the water model" |
 | Water with four or five sites (TIP4P and TIP5P families) | refused: massless sites are not written yet |
-| Any of the groups at O1 or O4 (chain ends) | no patch; refused |
+| Chain ends: sulfate, methyl, phosphate at O1 of the reducing end (`1BSUF`, `1BOME`, `1BPH1`, `1BPH`, `1BPH0`); sulfate, methyl, acetyl at O4 of the non-reducing end (`4BSUF`, `4BOME`, `4BAC`) | yes; CHARMM36 only |
 
-The same structures are covered by GLYCAM06. Its ions (Na⁺, K⁺, Ca²⁺, Cl⁻) and TIP3P water
+GLYCAM06 covers the cellulose crystals and the sulfate, methyl, acetyl and carboxylate groups at
+O2, O3 and O6 (C6 for the carboxylate); it has no phosphate or amine group in its files, and the
+chain-end sites are not assigned for it. Its ions (Na⁺, K⁺, Ca²⁺, Cl⁻) and TIP3P water
 need the AmberTools files (section 6).
 
 The residues at the two ends of a finite chain each carry a small charge

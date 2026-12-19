@@ -50,14 +50,22 @@ Files searched:
 | Group | Typical site | CHARMM36 | GLYCAM06j-1 | GROMOS 56A6@CARBO |
 |---|---|---|---|---|
 | Carboxylate (TEMPO oxidation) | C6 | `BGLCA` residue (−1) or patch `6TCOO` (−1) | `4ZB`, `0ZB` (GlcA, −1) | `GB4U` |
-| Carboxylic acid (protonated) | C6 | `BGLCA0` (0) | not found | not found |
+| Carboxylic acid (protonated) | C6 | not found. `BGLCA0` (0) is not the acid: the file calls it a state "with alchemical 0 partial charges on COO group", and it has no acid hydrogen | not found | not found |
 | Sulfate half-ester | O6 | `6TSUF` (−1) | `SO3` + charge adjustment on the linking oxygen | not found |
 | Sulfate half-ester | O2, O3 | `2BSUF`, `3BSUF` (−1) | `SO3` (same rule) | not found |
-| O-acetyl | O2, O3, O6 | `2BAC`, `3BAC`, `6TAC` | `ACX` (+0.008 on the ring carbon, per the prep comment) | not found |
+| Sulfate half-ester (chain ends) | O1, O4 | `1BSUF`, `4BSUF` (−1) (assigned) | not assigned | not found |
+| O-acetyl | O2, O3, O6; O4 on the non-reducing end | `2BAC`, `3BAC`, `6TAC`; `4BAC` (assigned) | `ACX` (+0.008 on the ring carbon, per the prep comment) | not found |
 | O-methyl | O2, O3, O6 | `2BOME`, `3BOME`, `6TOME` | `MEX` (charge adjustment on the nearest carbon) | not found |
-| O-methyl glycoside (reducing end) | O1 | `OMEB`, `1BOME` | `OME` | `GLBM` and `GL4M` in the CARBO_R port |
-| Phosphate | O2, O3, O6 | `2BPH1`, `3BPH1`, `6TPH1` (−1); `6TPH` (−2) | not found | not found |
-| Amine (deoxy-amino) | C2, C3, C6 | `2BAM`, `3BAM`, `6TAM` (neutral) | not found | not found |
+| O-methyl (chain ends) | O1, O4 | `1BOME`, `4BOME` (assigned); `OMEB` is the older form of `1BOME` | `OME` for O1 (not assigned yet) | `GLBM` and `GL4M` in the CARBO_R port |
+| Phosphate monoester, three protonation states | O2, O3; O1 on the reducing end | `2BPH1`, `3BPH1`, `1BPH1` (−1); `2BPH`, `3BPH`, `1BPH` (−2); `2BPH0`, `3BPH0`, `1BPH0` (0) (all assigned) | not found | not found |
+| Phosphate monoester | O6 | patches `6TPH1`, `6TPH`, `6TPH0` exist, but the angle `CC321-OC30P-PC` and the torsions `CC321-OC30P-PC-OC2DP`, `CC321-OC30P-PC-OC312`, `HCA2-CC321-OC30P-PC` are commented out in `toppar_all36_carb_imlab.str`, which refers to `stream/na/toppar_all36_na_rna_modified.str` for them (a file for modified RNA that is not read): **refused** | not found | not found |
+| Phosphate monoester | O4 on the non-reducing end | patches `4BPH1`, `4BPH`, `4BPH0` exist, but the torsion `CC3163-CC3161-OC30P-PC` is in none of the files read: **refused** | not found | not found |
+| Amine (deoxy-amino) | C6 | `6TAM` (neutral, assigned). There is no patch for the protonated form R-NH3(+) | not found | not found |
+| Amine (deoxy-amino) | C2, C3 | `2BAM`, `3BAM` (neutral); not assigned: the builder cannot yet put a group in the place of a ring hydroxyl oxygen | not found | not found |
+| Amide of the C6 acid | C6 | `6TAN` (−CONH2), `6TNG` (glycine amide, −1); not assigned yet | not found | not found |
+| Methyl ester of the C6 acid | C6 | `6COOME`; not assigned yet | not found | not found |
+| Alkyl ether (octyl, decyl, dodecyl) | O2, O3, O6 | `3BC8`, `6TC8`, `2BC10`, `3BC10`, `6TC10`, `2BC12`, `3BC12`, `6TC12`; they use lipid atom types (`CTL2`, `HAL2`), so they need `par_all36_lipid.prm`, which is not read; not assigned | not found | not found |
+| Carboxyethyl (lactyl ether) | O3 | `3BRLAC`, `3BSLAC` (−1); not assigned yet | not found | not found |
 | N-acetyl | C2 | `2BNAC` or `BGLCNA` | `4YB` | not found |
 | Deoxy | C2, C3, C6 | `2DEO`, `3DEO`, `6DEO` | check | not found |
 | Thiol | C2, C3 | `2BSH`, `3BSH` | not found | not found |
@@ -65,7 +73,7 @@ Files searched:
 | Hydroxyethyl, hydroxypropyl (HEC, HPC) | O2, O3, O6 | not found in the carbohydrate files | not found | not found |
 | Quaternary ammonium (cationic CNC) | O6 | not found | not found | not found |
 | 2,3-dialdehyde (periodate oxidation) | C2, C3 | not found | not found | not found |
-| Long alkyl or polymer graft | any O | not found | not found | not found |
+| Polymer graft | any O | not found | not found | not found |
 | Reducing-end open-chain aldehyde | C1 | not found as a patch for a linked residue | not found | not found |
 
 Carboxymethyl, hydroxyethyl, and hydroxypropyl fragments appear in the CGenFF
