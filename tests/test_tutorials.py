@@ -14,7 +14,7 @@ RECIPES = sorted((Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
 
 def test_there_is_a_recipe_for_every_tutorial():
     pages = sorted(p.name[:2] for p in RECIPES[0].parents[1].glob("0*.md"))
-    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 8
+    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 9
 
 
 @pytest.mark.parametrize("path", RECIPES, ids=lambda p: p.stem)

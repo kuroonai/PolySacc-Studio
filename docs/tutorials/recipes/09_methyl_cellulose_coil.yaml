@@ -1,0 +1,20 @@
+# Tutorial 9: a methyl cellulose chain of 40 residues as a random coil, in water.
+kind: recipe
+name: mc_coil
+seed: 9                      # decides the coil and the methylated sites
+structure_files: [gro]       # with the water there are more atoms than a PDB file holds
+structure:
+  type: chain
+  sequence: "{DGlcpb1-4}39DGlcpb1-OH"
+  coil:
+    spread: 40.0             # each torsion phi, psi: definition value +/- at most 40 degrees
+functionalize:
+  steps:
+  - modification: methyl
+    ds: 1.8                  # methyl groups per residue
+    positions: [O2, O3, O6]
+solvate: {padding: 12.0}
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+output: out/09_methyl_cellulose_coil

@@ -28,7 +28,8 @@ in Phase 5.
 On 2026-12-19 the user asked to start the later phases while Phase 6 stays
 open (other polysaccharides are parked; the work is on cellulose): from
 Phase 10 the tutorials (`docs/tutorials/`, eight worked examples with
-recipes), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
+recipes; a ninth, a coiled chain, was added on 2026-12-19 with the random-coil
+option for chains, `structure.coil`), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
 `tools/profile_builds.py`), and later that day the license review
 (`docs/LICENSE_REVIEW.md`, with open points for the owner), `CITATION.cff`,
 `CHANGELOG.md`, the developer guide (`docs/DEVELOPER.md`) and the manual

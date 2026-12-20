@@ -21,6 +21,7 @@ import numpy as np
 
 from polysacc import __version__
 from polysacc.build import (
+    Coil,
     Face,
     Faces,
     Supercell,
@@ -273,7 +274,13 @@ def check(recipe: Recipe, registry: Registry) -> list[str]:
 def _build(recipe: Recipe, registry: Registry) -> System:
     structure = recipe.structure
     if isinstance(structure, ChainSpec):
-        return build_glycan(structure.sequence, registry, allow_overlap=structure.allow_overlap)
+        coil = structure.coil
+        return build_glycan(
+            structure.sequence,
+            registry,
+            allow_overlap=structure.allow_overlap,
+            coil=None if coil is None else Coil(coil.spread, recipe.seed, coil.clearance),
+        )
     cross_section: Supercell | Faces
     if structure.supercell is not None:
         cell = structure.supercell
@@ -499,6 +506,18 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
             f"structure: {system.n_atoms} atoms, {system.n_residues} residues, "
             f"{system.n_chains} chains",
         ]
+        coiled = system.provenance.get("coil")
+        if coiled:
+            log += [
+                f"coil: the torsions of each linkage are those of its definition, each changed "
+                f"by a random angle of at most {coiled['spread']:g} degrees; residues that are "
+                f"not linked are at least {coiled['clearance']:g} A apart (heavy atoms); "
+                f"{coiled['tries']} placements tried",
+                f"  radius of gyration {coiled['radius_of_gyration']:.2f} A, first to last "
+                f"residue {coiled['end_to_end']:.2f} A",
+                "  note: a coil is a starting shape drawn at random, not an equilibrium "
+                "conformation; minimize and equilibrate it before use",
+            ]
         turned = system.provenance.get("orientation")
         if turned:
             h, k, l = turned["up"]  # noqa: E741

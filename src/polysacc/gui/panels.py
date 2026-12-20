@@ -275,6 +275,27 @@ class StructurePanel(QGroupBox):
         chain_form.setContentsMargins(0, 0, 0, 0)
         chain_form.addRow("Sequence", self.sequence)
         chain_form.addRow("", self.allow_overlap)
+        self.coil = QCheckBox("random coil")
+        self.coil.setToolTip(
+            "Each linkage torsion (phi, psi) is that of the linkage definition changed by a "
+            "random angle of at most the spread; the chain avoids itself. The seed of the "
+            "project decides the coil."
+        )
+        self.coil_spread = _real(0.1, 180.0, 30.0)
+        self.coil_spread.setSuffix(" degrees")
+        self.coil_clearance = _real(0.1, 20.0, 3.5)
+        self.coil_clearance.setSuffix(" A")
+        self.coil_note = QLabel(
+            "A coil is a starting shape drawn at random, not an equilibrium conformation: "
+            "minimize and equilibrate it. A larger spread gives a more compact coil."
+        )
+        self.coil_note.setWordWrap(True)
+        chain_form.addRow("Shape", self.coil)
+        chain_form.addRow("Spread of the torsions", self.coil_spread)
+        chain_form.addRow("Clearance", self.coil_clearance)
+        chain_form.addRow(self.coil_note)
+        self.coil.toggled.connect(self._coil_changed)
+        self._coil_changed()
 
         self.pages = QStackedWidget()
         self.pages.addWidget(crystal_page)
@@ -313,8 +334,17 @@ class StructurePanel(QGroupBox):
             self.padding.valueChanged,
             self.sequence.textChanged,
             self.allow_overlap.toggled,
+            self.coil.toggled,
+            self.coil_spread.valueChanged,
+            self.coil_clearance.valueChanged,
         ):
             signal.connect(self.changed)
+
+    def _coil_changed(self) -> None:
+        on = self.coil.isChecked()
+        self.coil_spread.setEnabled(on)
+        self.coil_clearance.setEnabled(on)
+        self.coil_note.setVisible(on)
 
     def known_faces(self) -> list[dict[str, Any]]:
         """The faces the definition of the chosen crystal describes."""
@@ -391,11 +421,17 @@ class StructurePanel(QGroupBox):
 
     def data(self) -> dict[str, Any]:
         if self.kind.currentData() == "chain":
-            return {
+            chain: dict[str, Any] = {
                 "type": "chain",
                 "sequence": self.sequence.text().strip(),
                 "allow_overlap": self.allow_overlap.isChecked(),
             }
+            if self.coil.isChecked():
+                chain["coil"] = {
+                    "spread": self.coil_spread.value(),
+                    "clearance": self.coil_clearance.value(),
+                }
+            return chain
         structure: dict[str, Any] = {
             **self._extra,
             "type": "crystal",
@@ -431,6 +467,11 @@ class StructurePanel(QGroupBox):
         _select(self.kind, structure["type"])
         self.sequence.setText(structure.get("sequence", ""))
         self.allow_overlap.setChecked(bool(structure.get("allow_overlap")))
+        coil = structure.get("coil")
+        self.coil.setChecked(coil is not None)
+        if coil is not None:
+            self.coil_spread.setValue(coil["spread"])
+            self.coil_clearance.setValue(coil.get("clearance", 3.5))
         if structure["type"] == "chain":
             return
         if structure.get("center") not in (None, [0.0, 0.0]):

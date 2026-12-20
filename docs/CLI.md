@@ -108,6 +108,17 @@ box vector").
 a sequence in condensed notation, for example `"{DGlcpb1-4}9DGlcpb1-OH"`
 (see `BUILDER.md`).
 
+| Option | Meaning |
+| --- | --- |
+| `--coil DEGREES` | build a random coil instead of a straight chain: each linkage torsion (phi, psi) is that of the linkage definition changed by a random angle of at most DEGREES (above 0, at most 180); the chain avoids itself; `--seed` decides the coil |
+| `--coil-clearance A` | smallest distance between heavy atoms of residues of a coil that are not linked (default 3.5 A) |
+| `--allow-overlap` | build even if atoms come too close |
+
+A larger spread gives a more compact coil; the log gives its radius of
+gyration and the distance from the first to the last residue. A coil is a
+starting shape drawn at random, not an equilibrium conformation: minimize and
+equilibrate it (see `BUILDER.md`, "Random coils").
+
 Both take `--name` (name of the files, default `system`), `--seed`
 (default 0) and `--format pdb gro cif xyz` (structure files, default `pdb`).
 `build` refuses to overwrite the recipe of an existing project.
@@ -414,7 +425,9 @@ your own definition files), `structure.padding`, `structure.center`; per step
 `forcefield.water`, `water_directory`, `extra_files` (your own parameter
 files, marked as user-supplied in the log); per export `allow_incomplete`
 and `allow_periodic_bonds`. A single molecule is
-`structure: {type: chain, sequence: "DGlcpb1-4DGlcpb1-OH"}`.
+`structure: {type: chain, sequence: "DGlcpb1-4DGlcpb1-OH"}`; add
+`coil: {spread: 40}` (and `clearance`, default 3.5) for a random coil, decided
+by the `seed` of the recipe.
 
 Relative paths in a recipe are taken from the directory of the recipe file. A
 key that is not known is an error, with its place in the file.

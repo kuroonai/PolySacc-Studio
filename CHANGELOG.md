@@ -29,6 +29,10 @@ Nothing has been released yet. This is what the development version holds.
   residues of those faces only; the log, the step dialog and the help say so,
   and the report gives the value over the whole surface and on the named faces.
   (Earlier development versions counted over the whole surface.)
+- Random coils for molecules built from a sequence (`structure.coil`,
+  `polysacc build chain --coil`, "random coil" in the window): the torsions
+  of every linkage are drawn within a spread about those of its definition,
+  the chain avoids itself, and the seed decides the coil.
 - Counterions, a report of every modified site, and the surface charge
   density per accessible area, per outer area, or per area of the faces that
   carry the groups.
@@ -53,6 +57,6 @@ Nothing has been released yet. This is what the development version holds.
   (recipes and batch sweeps), `minimize`, `list`, `config`.
 - Window: `polysacc studio`, with the 3D view, live summary, settings and
   the starter minimization.
-- Manual (`docs/manual/`) and eight tutorials (`docs/tutorials/`).
+- Manual (`docs/manual/`) and nine tutorials (`docs/tutorials/`).
 - Installer build (`packaging/`): Windows installer, macOS disk image, Linux
   AppImage; attached to releases by a workflow.

@@ -140,6 +140,22 @@ def _parser() -> argparse.ArgumentParser:
     chain.add_argument(
         "--allow-overlap", action="store_true", help="build even if atoms come too close"
     )
+    chain.add_argument(
+        "--coil",
+        type=float,
+        metavar="DEGREES",
+        help="build a random coil: each linkage torsion (phi, psi) is that of the linkage "
+        "definition changed by a random angle of at most DEGREES (above 0, at most 180); "
+        "the chain avoids itself. The same --seed gives the same coil. A starting shape, "
+        "not an equilibrium conformation",
+    )
+    chain.add_argument(
+        "--coil-clearance",
+        type=float,
+        metavar="A",
+        help="smallest distance between heavy atoms of residues of a coil that are not "
+        "linked, angstrom (default: 3.5)",
+    )
     for sub in (crystal, chain):
         sub.add_argument("--name", help="name of the files written (default: system)")
         sub.add_argument("--seed", type=int, help="random seed of the project (default: 0)")
@@ -416,6 +432,11 @@ def _build(args: argparse.Namespace) -> Recipe:
             "sequence": args.sequence,
             "allow_overlap": args.allow_overlap,
         }
+        if args.coil is not None:
+            structure["coil"] = {"spread": args.coil}
+            _set(structure["coil"], "clearance", args.coil_clearance)
+        elif args.coil_clearance is not None:
+            raise ValueError("--coil-clearance needs --coil")
     data: dict[str, Any] = {"structure": structure}
     _set(data, "name", args.name)
     _set(data, "seed", args.seed)

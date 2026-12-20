@@ -9,8 +9,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 
-from polysacc.build import Unit, build_chain, build_glycan, find_linkage, parse_sequence
+from polysacc.build import (
+    Coil,
+    CoilError,
+    Unit,
+    build_chain,
+    build_glycan,
+    find_linkage,
+    parse_sequence,
+)
 from polysacc.build.glycan import (
     CloseContactWarning,
     OverlapError,
@@ -371,3 +380,74 @@ def test_amino_sugars_and_uronates_get_a_complete_topology(registry, forcefield_
     else:  # GLYCAM06j-1 has no mannuronate or guluronate: refused, not approximated
         with pytest.raises(IncompleteTopologyError, match="no entry for force field glycam06"):
             assign(alginate, forcefield, registry=registry)
+
+
+COIL_SEQUENCE = "{DGlcpb1-4}59DGlcpb1-OH"
+
+
+def _torsions(chain, registry):
+    """phi and psi of every linkage of a linear chain, as built."""
+    link = registry.linkage("l14_eq_eq")
+    found = []
+    for r in range(chain.n_residues - 1):  # residue r gives its C1 to O4 of residue r + 1
+        donor = {chain.names[i]: chain.xyz[i] for i in np.nonzero(chain.resindex == r)[0]}
+        acceptor = {chain.names[i]: chain.xyz[i] for i in np.nonzero(chain.resindex == r + 1)[0]}
+        geo = link.geometry
+        found.append(
+            (
+                dihedral(donor[geo.phi_ref], donor["C1"], acceptor["O4"], acceptor["C4"]),
+                dihedral(donor["C1"], acceptor["O4"], acceptor["C4"], acceptor[geo.psi_ref]),
+            )
+        )
+    return np.array(found)
+
+
+def test_coil_is_reproducible_and_within_its_spread(registry):
+    straight = build_glycan(COIL_SEQUENCE, registry)
+    coil = build_glycan(COIL_SEQUENCE, registry, coil=Coil(spread=40.0, seed=3))
+    again = build_glycan(COIL_SEQUENCE, registry, coil=Coil(spread=40.0, seed=3))
+    other = build_glycan(COIL_SEQUENCE, registry, coil=Coil(spread=40.0, seed=4))
+    assert np.array_equal(coil.xyz, again.xyz)
+    assert not np.allclose(coil.xyz, other.xyz)
+    # the same molecule: atoms and bonds as in the straight chain
+    assert coil.names.tolist() == straight.names.tolist()
+    assert np.array_equal(coil.bonds, straight.bonds)
+    # every torsion within the spread of the value the straight chain has
+    difference = _torsions(coil, registry) - _torsions(straight, registry)
+    difference = (difference + 180.0) % 360.0 - 180.0
+    assert np.abs(difference).max() <= 40.0 + 1e-3
+    assert np.abs(difference).max() > 20.0
+    record = coil.provenance["coil"]
+    assert record["spread"] == 40.0 and record["seed"] == 3 and record["clearance"] == 3.5
+    # a coil is more compact than the straight chain
+    centre = straight.xyz.mean(axis=0)
+    straight_rg = float(np.sqrt(((straight.xyz - centre) ** 2).sum(axis=1).mean()))
+    assert record["radius_of_gyration"] < 0.9 * straight_rg
+
+
+def test_coil_avoids_itself(registry):
+    """With free torsions the walk crosses itself unless it is checked."""
+    coil = build_glycan(COIL_SEQUENCE, registry, coil=Coil(spread=180.0, seed=1))
+    heavy = coil.elements != "H"
+    xyz, residue = coil.xyz[heavy], coil.resindex[heavy]
+    pairs = cKDTree(xyz).query_pairs(3.5, output_type="ndarray")
+    apart = np.abs(residue[pairs[:, 0]] - residue[pairs[:, 1]]) > 1  # not linked
+    assert not apart.any()
+    # no atom on top of another, the hydrogen atoms included
+    assert len(cKDTree(coil.xyz).query_pairs(0.9)) == 0
+    assert coil.provenance["closest_contact"] >= 2.0
+
+
+def test_coil_of_a_branched_molecule_and_its_limits(registry):
+    branched = "DGlcpb1-4[DGlcpb1-6]DGlcpb1-4DGlcpb1-4[DGlcpb1-6]DGlcpb1-4DGlcpb1-OH"
+    plain = build_glycan(branched, registry, allow_overlap=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        coil = build_glycan(branched, registry, coil=Coil(spread=60.0, seed=2))
+    assert coil.n_atoms == plain.n_atoms and np.array_equal(coil.bonds, plain.bonds)
+    with pytest.raises(ValueError, match="spread"):
+        Coil(spread=0.0)
+    with pytest.raises(ValueError, match="spread"):
+        Coil(spread=200.0)
+    with pytest.raises(CoilError, match="no coil without contacts"):
+        build_glycan(COIL_SEQUENCE, registry, coil=Coil(spread=1.0, clearance=40.0))

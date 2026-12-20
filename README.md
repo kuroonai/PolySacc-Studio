@@ -53,7 +53,7 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 - the graphical interface, `polysacc studio`: a form, live counts and a 3D view
   with atom picking (`docs/GUI.md`)
 
-Start with the tutorials in `docs/tutorials/`: eight worked examples with
+Start with the tutorials in `docs/tutorials/`: nine worked examples with
 recipes, command lines and the steps in the window, among them a sulfated
 (110) surface under water.
 

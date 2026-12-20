@@ -31,6 +31,17 @@ CLOSE_CONTACT = 2.0
 # Closer than this the atoms are on top of each other and no minimizer can be
 # trusted to separate them the right way: the build is refused.
 OVERLAP = 1.0
+# In a coil, heavy atoms of two linked residues stay this far apart (the atoms
+# of the glycosidic bond and those bonded to one of them left out, where the
+# pair is one or two bonds apart): the shortest distance of a hydrogen bond
+# between two oxygen atoms.
+COIL_NEIGHBOUR = 2.5
+# In a coil, a hydrogen atom bonded to carbon stays this far from the atoms of
+# other residues (the hydroxyl hydrogens are placed afterwards, away from
+# everything): the default smallest distance of the functionalization.
+COIL_HYDROGEN = 1.5
+# Tries for one residue of a coil before earlier residues are taken back.
+COIL_TRIES = 40
 
 
 class SequenceError(ValueError):
@@ -43,6 +54,32 @@ class CloseContactWarning(UserWarning):
 
 class OverlapError(ValueError):
     """Residues of the built structure are on top of each other."""
+
+
+class CoilError(ValueError):
+    """No coil without contacts was found for the sequence."""
+
+
+@dataclass(frozen=True)
+class Coil:
+    """A random coil: every linkage gets its torsions phi and psi from the
+    linkage definition, each changed by a random angle between ``-spread`` and
+    ``+spread`` degrees (uniform). A residue is placed again, with other
+    angles, while one of its heavy atoms is closer than ``clearance`` angstrom
+    to a heavy atom of a residue it is not linked to. The default clearance
+    is about the contact distance of two carbon atoms (3.4 A). The same seed
+    gives the same coil.
+    """
+
+    spread: float
+    seed: int = 0
+    clearance: float = 3.5
+
+    def __post_init__(self) -> None:
+        if not 0.0 < self.spread <= 180.0:
+            raise ValueError("the spread of a coil is above 0 and at most 180 degrees")
+        if self.clearance <= 0.0:
+            raise ValueError("the clearance of a coil is positive")
 
 
 @dataclass(frozen=True)
@@ -199,8 +236,12 @@ def _place_donor(
     acceptor: ResidueDef,
     acceptor_xyz: dict[str, Array],
     linkage: LinkageDef,
+    turn: tuple[float, float] = (0.0, 0.0),
 ) -> dict[str, Array]:
-    """Coordinates of the donor residue, placed on a hydroxyl of the acceptor."""
+    """Coordinates of the donor residue, placed on a hydroxyl of the acceptor.
+
+    ``turn`` is added to the torsions phi and psi of the linkage definition.
+    """
     geo = linkage.geometry
     site = acceptor.sites[linkage.acceptor.site]
     leaving = donor.sites[linkage.donor.leaving_site]
@@ -214,7 +255,7 @@ def _place_donor(
         oxygen,
         float(np.linalg.norm(c_ref - o_ref)),
         geo.angle,
-        geo.psi * _ring_sense(acceptor),  # psi turns about a bond of the acceptor
+        (geo.psi + turn[1]) * _ring_sense(acceptor),  # psi turns about a bond of the acceptor
     )
     third = place_atom(
         acceptor_xyz[site.carbon],
@@ -222,7 +263,7 @@ def _place_donor(
         carbon,
         float(np.linalg.norm(phi_ref - c_ref)),
         angle(o_ref, c_ref, phi_ref),
-        geo.phi * _ring_sense(donor),  # phi turns about a bond of the donor
+        (geo.phi + turn[0]) * _ring_sense(donor),  # phi turns about a bond of the donor
     )
     rot, trans = kabsch(np.array([o_ref, c_ref, phi_ref]), np.array([oxygen, carbon, third]))
     return {name: rot @ xyz + trans for name, xyz in ref.items()}
@@ -234,6 +275,7 @@ def build_glycan(
     chain_id: str = "A",
     *,
     allow_overlap: bool = False,
+    coil: Coil | None = None,
 ) -> System:
     """Build one molecule from a sequence text (``parse_sequence``) or a list
     of ``Unit``.
@@ -245,6 +287,9 @@ def build_glycan(
     with an ``OverlapError``, unless ``allow_overlap`` is set: the starting
     torsions of the linkages do not suit this sequence, and a linkage
     definition with other torsions is needed.
+
+    With ``coil`` the torsions of every linkage are drawn at random about
+    those of its definition, and the molecule avoids itself (see ``Coil``).
     """
     registry = registry or Registry.default()
     text = sequence if isinstance(sequence, str) else None
@@ -286,19 +331,6 @@ def build_glycan(
                 f"residue {k + 1} links from {link.donor.leaving_site} and carries a residue there"
             )
 
-    coords: dict[int, dict[str, Array]] = {roots[0]: _template(residues[roots[0]])}
-    queue = [roots[0]]
-    while queue:
-        above = queue.pop()
-        for child in children[above]:
-            link = links[child]
-            assert link is not None
-            coords[child] = _place_donor(residues[child], residues[above], coords[above], link)
-            queue.append(child)
-    if len(coords) != n:
-        raise SequenceError("the sequence is not connected: a residue is attached in a loop")
-    placed = [coords[k] for k in range(n)]
-
     removed: list[set[str]] = [set() for _ in units]
     joined: list[tuple[int, int, LinkageDef, tuple[int, int, int]]] = []
     for k, (unit, link) in enumerate(zip(units, links)):
@@ -308,6 +340,27 @@ def build_glycan(
         removed[k].update((leaving.oxygen, leaving.hydrogen))
         removed[unit.parent].add(residues[unit.parent].sites[link.acceptor.site].hydrogen)
         joined.append((k, unit.parent, link, (0, 0, 0)))
+
+    # the order of placing: every residue after the one that carries it
+    order: list[int] = []
+    queue = [roots[0]]
+    while queue:
+        above = queue.pop()
+        for child in children[above]:
+            order.append(child)
+            queue.append(child)
+    if len(order) != n - 1:
+        raise SequenceError("the sequence is not connected: a residue is attached in a loop")
+    coords: dict[int, dict[str, Array]] = {roots[0]: _template(residues[roots[0]])}
+    tries = 0
+    if coil is None:
+        for child in order:
+            link, parent = links[child], units[child].parent
+            assert link is not None and parent is not None
+            coords[child] = _place_donor(residues[child], residues[parent], coords[parent], link)
+    else:
+        tries = _place_coil(coil, order, roots[0], units, residues, links, removed, coords)
+    placed = [coords[k] for k in range(n)]
 
     contact = _closest_contact(residues, placed, removed, joined)
     if contact < OVERLAP and not allow_overlap:
@@ -343,9 +396,155 @@ def build_glycan(
             "sites": [u.site for u in units],
             "linkages": [link.id if link is not None else None for link in links],
             "closest_contact": None if np.isinf(contact) else round(contact, 3),
+            **({"coil": _coil_record(coil, tries, residues, placed, removed)} if coil else {}),
             "sources": _sources(residues, [link for link in links if link is not None]),
         },
     )
+
+
+def _heavy(residue: ResidueDef, gone: set[str]) -> list[str]:
+    elements = dict(residue.atoms)
+    return [
+        name for name in residue.template.coordinates if name not in gone and elements[name] != "H"
+    ]
+
+
+def _place_coil(
+    coil: Coil,
+    order: Sequence[int],
+    root: int,
+    units: Sequence[Unit],
+    residues: Sequence[ResidueDef],
+    links: Sequence[LinkageDef | None],
+    removed: Sequence[set[str]],
+    coords: dict[int, dict[str, Array]],
+) -> int:
+    """Place the residues of ``order`` as a coil that avoids itself; fills
+    ``coords`` and returns the number of placements tried.
+
+    A residue that finds no place in ``COIL_TRIES`` tries takes back the
+    residues placed before it, more of them each time, and the walk goes on
+    from there with other angles.
+    """
+    rng = np.random.default_rng(coil.seed)
+    heavy = [
+        [name for name in residue.template.coordinates if name not in gone]
+        for residue, gone in zip(residues, removed)
+    ]  # here with the hydrogen atoms of the templates
+    light = [
+        np.array([dict(residue.atoms)[name] == "H" for name in names])
+        for residue, names in zip(residues, heavy)
+    ]
+    count = len(order) + 1
+    centres = np.zeros((count, 3))
+    radii = np.zeros(count)
+    points: list[Array] = [np.zeros((0, 3))] * count
+    where = {root: 0, **{k: i + 1 for i, k in enumerate(order)}}
+
+    def register(k: int) -> None:
+        xyz = np.array([coords[k][name] for name in heavy[k]])
+        centre = xyz.mean(axis=0)
+        slot = where[k]
+        centres[slot], points[slot] = centre, xyz
+        radii[slot] = float(np.linalg.norm(xyz - centre, axis=1).max())
+
+    def fits(k: int, trial: dict[str, Array], filled: int) -> bool:
+        link, above = links[k], units[k].parent
+        assert link is not None and above is not None
+        xyz = np.array([trial[name] for name in heavy[k]])
+        centre = xyz.mean(axis=0)
+        reach = float(np.linalg.norm(xyz - centre, axis=1).max())
+        near = np.linalg.norm(centres[:filled] - centre, axis=1) < (
+            radii[:filled] + reach + coil.clearance
+        )
+        for slot in np.nonzero(near)[0]:
+            other = points[int(slot)]
+            gaps = np.linalg.norm(xyz[:, None, :] - other[None, :, :], axis=2)
+            limit = coil.clearance
+            partner = order[int(slot) - 1] if slot else root
+            hydrogen = light[k][:, None] | light[partner][None, :]
+            if int(slot) == where[above]:
+                # pairs one or two bonds apart over the linkage do not count
+                limit = COIL_NEIGHBOUR
+                site = residues[above].sites[link.acceptor.site]
+                anomeric = link.donor.atom
+                bonded = {
+                    a if b == anomeric else b for a, b in residues[k].bonds if anomeric in (a, b)
+                }
+                for row, mine in enumerate(heavy[k]):
+                    for column, theirs in enumerate(heavy[above]):
+                        if (theirs == site.oxygen and (mine == anomeric or mine in bonded)) or (
+                            mine == anomeric and theirs == site.carbon
+                        ):
+                            gaps[row, column] = np.inf
+            if bool((gaps < np.where(hydrogen, COIL_HYDROGEN, limit)).any()):
+                return False
+        return True
+
+    register(root)
+    budget = 200 * count + 20000
+    tries = failures = 0
+    i = 0
+    while i < len(order):
+        k = order[i]
+        link, above = links[k], units[k].parent
+        assert link is not None and above is not None
+        for _ in range(COIL_TRIES):
+            tries += 1
+            turn = rng.uniform(-coil.spread, coil.spread, size=2)
+            trial = _place_donor(
+                residues[k], residues[above], coords[above], link, (float(turn[0]), float(turn[1]))
+            )
+            if fits(k, trial, i + 1):
+                coords[k] = trial
+                register(k)
+                i += 1
+                break
+        else:
+            if tries > budget:
+                raise CoilError(
+                    f"no coil without contacts was found in {tries} tries (spread "
+                    f"{coil.spread:g} degrees, clearance {coil.clearance:g} A). Use a larger "
+                    "spread, a smaller clearance or another seed"
+                )
+            failures += 1
+            back = min(i, 2 ** min(failures, 6))
+            for gone in order[i - back : i]:
+                del coords[gone]
+            i -= back
+    return tries
+
+
+def _coil_record(
+    coil: Coil,
+    tries: int,
+    residues: Sequence[ResidueDef],
+    coords: Sequence[dict[str, Array]],
+    removed: Sequence[set[str]],
+) -> dict[str, object]:
+    """What the log says about a coil: its settings and its size."""
+    centres = np.array(
+        [
+            np.mean([xyz[name] for name in _heavy(residue, gone)], axis=0)
+            for residue, xyz, gone in zip(residues, coords, removed)
+        ]
+    )
+    atoms = np.array(
+        [
+            xyz[name]
+            for residue, xyz, gone in zip(residues, coords, removed)
+            for name in _heavy(residue, gone)
+        ]
+    )
+    gyration = float(np.sqrt(((atoms - atoms.mean(axis=0)) ** 2).sum(axis=1).mean()))
+    return {
+        "spread": coil.spread,
+        "clearance": coil.clearance,
+        "seed": coil.seed,
+        "tries": tries,
+        "radius_of_gyration": round(gyration, 2),
+        "end_to_end": round(float(np.linalg.norm(centres[0] - centres[-1])), 2),
+    }
 
 
 def _closest_contact(

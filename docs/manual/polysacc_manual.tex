@@ -1214,6 +1214,49 @@ polysacc build chain "{DGlcpNAcb1-4}5DGlcpNAcb1-OH" -p chitin
 polysacc build chain "{DGalpAa1-4}5DGalpAa1-OH" -p pectin
 \end{lstlisting}
 
+\subsubsection*{A random coil instead of a straight chain}\label{sec:coil}
+
+As built, a chain has the same two torsions at every linkage and is a straight rod.
+For a polymer chain in solution a coil is the better place to start from. Add
+\code{--coil} with a spread in degrees:
+
+\begin{lstlisting}
+polysacc build chain "{DGlcpb1-4}39DGlcpb1-OH" --coil 40 --seed 9 -p coil
+\end{lstlisting}
+
+In a recipe this is \code{coil: \{spread: 40\}} under \code{structure}; in the
+window, tick \menu{random coil} on the Structure page and set \menu{Spread of the
+torsions}.
+
+\begin{itemize}
+\item \textbf{What is random.} Each linkage has two torsions, phi and psi, that set
+  how one residue is turned against the next. In a coil each of them is the value of
+  the linkage definition changed by a random angle between minus and plus the spread.
+  Bond lengths, angles and the rings stay as they are.
+\item \textbf{The chain avoids itself.} A residue is placed again with other angles
+  while it comes closer than the clearance (3.5\A{} between heavy atoms unless you
+  set \code{--coil-clearance} or \code{clearance}) to a residue it is not linked to.
+  If the chain runs into a dead end, the last residues are taken back and built
+  again.
+\item \textbf{The seed decides the coil.} The same seed gives the same coil on every
+  computer; another seed gives another coil. It is the seed of the project
+  (\code{--seed}, \code{seed} in a recipe, \menu{Random seed} in the window), the
+  same that decides the sites of a random functionalization.
+\item \textbf{A larger spread gives a more compact coil.} One chain of 200 glucose
+  residues, seed 1: radius of gyration 306\A{} straight, 279\A{} with a spread of
+  15 degrees, 165\A{} with 30 and 155\A{} with 60. The log gives the radius of
+  gyration and the distance from the first to the last residue of the coil that was
+  built.
+\item \textbf{A coil is a starting shape, not an equilibrium conformation.} The
+  angles are drawn evenly within the spread, not from the energy of the linkage. The
+  log and the window say so. Minimize and equilibrate before measuring anything.
+\item Functionalization, force fields, water and export work on a coil as on any
+  chain, and branched molecules can be coiled too. Tutorial 9 is a methyl cellulose
+  coil in water.
+\item If the program reports that no coil without contacts was found, use a larger
+  spread, a smaller clearance or another seed.
+\end{itemize}
+
 These are single chains with starting torsions, not crystal packings. A uronate
 residue carries a charge of $-1$ as built, and counterions are placed for it as for an
 added group. Mannuronate and guluronate (alginate) have parameters in CHARMM36 only.
@@ -1878,6 +1921,10 @@ Option & Meaning \\
   along $+z$ (Section~\ref{sec:slab}) \\
 \code{--up H K L} & turn the crystal so that this face looks along $+z$ \\
 \code{--padding X} & empty space on each open side of the box in \AA \\
+\code{--coil DEGREES} & for \code{build chain}: a random coil; each linkage torsion is
+  changed by a random angle of at most DEGREES (Section~\ref{sec:coil}) \\
+\code{--coil-clearance X} & smallest distance in \AA{} between heavy atoms of residues
+  of a coil that are not linked (default 3.5) \\
 \code{--dp N} & residues per chain (finite chains) \\
 \code{--repeats N}, \code{--periodic-chain} & unit cells along the chain axis;
   infinite chains \\
@@ -2011,6 +2058,11 @@ Key & Meaning and default \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{structure}, with \code{type: chain}} \\
 \code{sequence} & the molecule in condensed notation \\
+\code{coil} & a random coil (Section~\ref{sec:coil}): \code{spread}, the largest
+  change of a linkage torsion in degrees (above 0, at most 180), and \code{clearance},
+  the smallest distance between heavy atoms of residues that are not linked
+  (default 3.5\A) \\
+\code{allow\_overlap} & build even if atoms come too close (default no) \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{functionalize}} \\
 \code{steps} & the list of steps; each has \code{modification}, one amount
@@ -2127,13 +2179,13 @@ antiparallel chains displaced along the chain axis. Rebuild any such structure.
 
 \section{Where to read more}
 
-\textbf{Tutorials.} The directory \code{docs/tutorials} has eight worked examples,
+\textbf{Tutorials.} The directory \code{docs/tutorials} has nine worked examples,
 each with a recipe that runs as it is, the same build step by step on the command
 line, and the same build in the window: a dry nanocrystal; a fibril of infinite
 chains in water; a sulfated nanocrystal with counterions; a sulfated (110) surface
 under water with GLYCAM06 (with the files it writes); a slab oxidized on both faces
-with water films placed by Packmol; a bulk crystal; a batch of runs; and a single
-chain in water for AMBER.
+with water films placed by Packmol; a bulk crystal; a batch of runs; a single
+chain in water for AMBER; and a methyl cellulose chain as a random coil in water.
 
 The \code{docs} directory of the source holds the detailed documents:
 \code{GUI.md} (the window), \code{CLI.md} (commands and recipes), \code{BUILDER.md}

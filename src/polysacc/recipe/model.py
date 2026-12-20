@@ -88,12 +88,23 @@ class CrystalSpec(_Model):
         return self
 
 
+class CoilSpec(_Model):
+    """A random coil: the torsions of every linkage are those of its
+    definition, each changed by a random angle of at most ``spread`` degrees;
+    residues that are not linked stay ``clearance`` angstrom apart. The seed
+    is that of the recipe."""
+
+    spread: float = Field(gt=0.0, le=180.0)
+    clearance: float = Field(default=3.5, gt=0.0)
+
+
 class ChainSpec(_Model):
     """A single molecule from a sequence in condensed notation."""
 
     type: Literal["chain"]
     sequence: str
     allow_overlap: bool = False
+    coil: CoilSpec | None = None
 
 
 class StepSpec(_Model):

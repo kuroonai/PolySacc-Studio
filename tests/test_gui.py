@@ -943,8 +943,21 @@ def test_the_window_keeps_every_tutorial_recipe_as_it_is(window):
     """A tutorial recipe opened in the window and saved again is the same recipe."""
     folder = Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
     recipes = sorted(folder.glob("*.yaml"))
-    assert len(recipes) == 8
+    assert len(recipes) == 9
     for path in recipes:
         recipe = load_recipe(path)
         window.set_recipe(recipe)
         assert window.recipe() == recipe, path.name
+
+
+def test_coil_in_the_form(window):
+    chain = {"type": "chain", "sequence": "{DGlcpb1-4}9DGlcpb1-OH"}
+    coiled = parse_recipe({"structure": {**chain, "coil": {"spread": 45.0, "clearance": 4.0}}})
+    window.set_recipe(coiled)
+    panel = window.structure
+    assert panel.coil.isChecked() and panel.coil_spread.value() == 45.0
+    assert not panel.coil_note.isHidden()
+    assert window.recipe() == coiled
+    panel.coil.setChecked(False)
+    assert window.recipe().structure.coil is None
+    assert panel.coil_note.isHidden() and not panel.coil_spread.isEnabled()

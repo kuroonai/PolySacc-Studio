@@ -1,6 +1,6 @@
 # Tutorials
 
-Eight worked examples for cellulose, from a dry nanocrystal to a charged
+Nine worked examples for cellulose, from a dry nanocrystal to a charged
 surface under water. Each has a recipe file in [recipes/](recipes/) that runs
 as it is, the same build step by step on the command line, and the same build
 in the window.
@@ -15,6 +15,7 @@ in the window.
 | 6 | [A bulk crystal, periodic in all directions](06_bulk_crystal.md) | CHARMM36 | `06_bulk_crystal.yaml` |
 | 7 | [A batch of runs](07_sweep.md) | none | `07_sweep.yaml` |
 | 8 | [One chain in water, for AMBER](08_chain_in_water.md) | GLYCAM06j-1 | `08_chain_in_water.yaml` |
+| 9 | [A methyl cellulose chain as a random coil, in water](09_methyl_cellulose_coil.md) | CHARMM36 | `09_methyl_cellulose_coil.yaml` |
 
 Tutorial 4 is the most detailed. Read it first if you want a surface for
 adsorption studies.
@@ -90,6 +91,7 @@ descent reached the force limit of the starter input, 1000 kJ/mol/nm.
 | 6 | 5,376 | 0 | GROMACS: converged in 8 steps; LAMMPS: without an error |
 | 7 | 6 structures | 0 | structures only, no force field |
 | 8 | 6,966 | 0 | GROMACS: converged in 199 steps; sander: without an error |
+| 9 | 127,656 | 0 | GROMACS: converged in 1812 steps |
 
 No build gave a warning. These are minimizations, not equilibrations: they
 show that the files load and that the starting structures have no bad

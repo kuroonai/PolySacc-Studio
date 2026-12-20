@@ -163,7 +163,40 @@ polysaccharide is needed; none is included yet.
 - A linkage takes part in the automatic choice when its `donor.orientation`
   and `acceptor.orientation` are set.
 
+## Random coils
+
+`build_glycan(sequence, coil=Coil(spread, seed, clearance))` builds the
+molecule as a coil instead of with the same torsions at every linkage. In a
+recipe: `structure.coil: {spread: 40}`; on the command line: `--coil 40`.
+
+- Each residue is placed with the torsions phi and psi of its linkage
+  definition, each changed by a random angle drawn evenly between `-spread`
+  and `+spread` degrees. Bond lengths, angles and rings are not changed.
+- The placement is tried again with other angles while a heavy atom of the
+  new residue is closer than `clearance` (default 3.5 A, about the contact
+  distance of two carbon atoms) to a heavy atom of a residue it is not linked
+  to. To the residue it is linked to, heavy atoms stay 2.5 A apart (pairs one
+  or two bonds apart over the linkage left out), and hydrogen atoms bonded to
+  carbon stay 1.5 A from the atoms of other residues.
+- A residue that finds no place in 40 tries takes back the residues placed
+  before it (2, 4, 8, ... up to 64) and the walk goes on from there. When the
+  number of tries passes 200 per residue plus 20,000, the build ends with an
+  error that says so (`CoilError`).
+- The same seed gives the same coil. `system.provenance["coil"]` has the
+  settings, the number of placements tried, the radius of gyration (heavy
+  atoms) and the distance from the first to the last residue.
+
+What it is not: the angles are not drawn from the energy map of the linkage,
+so the coil is a starting shape and not a sample of the conformations in
+solution, and the spread is a setting, not a measured flexibility. One
+beta-(1->4)-glucan of 200 residues, seed 1: radius of gyration 306 A
+straight, 279 A with a spread of 15 degrees, 165 A with 30, 155 A with 60
+(other seeds give other values).
+
 ## Not yet done
+
+- Coils with torsions drawn from published energy maps of the linkages; a
+  coil with a set radius of gyration or inside a given box.
 
 - Residues other than those above (glucosamine, N-acetylgalactosamine,
   iduronate, fucose, rhamnose, arabinose, furanoses).

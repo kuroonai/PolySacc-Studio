@@ -233,6 +233,19 @@ def test_chain_recipe_and_catalog(tmp_path):
     assert result.system is not None and result.system.n_residues == 2
     with pytest.raises(RecipeError, match=r"structure\.sequence"):
         run(parse_recipe({"structure": {"type": "chain", "sequence": "DGlcpb1-4"}}), tmp_path)
+    # a random coil: decided by the seed of the recipe, said in the log
+    coiled = {"type": "chain", "sequence": "{DGlcpb1-4}19DGlcpb1-OH", "coil": {"spread": 50.0}}
+    first = run(parse_recipe({"structure": coiled, "seed": 5, "name": "a"}), tmp_path / "c1")
+    same = run(parse_recipe({"structure": coiled, "seed": 5, "name": "a"}), tmp_path / "c2")
+    other = run(parse_recipe({"structure": coiled, "seed": 6, "name": "a"}), tmp_path / "c3")
+    assert (tmp_path / "c1/a.pdb").read_bytes() == (tmp_path / "c2/a.pdb").read_bytes()
+    assert (tmp_path / "c1/a.pdb").read_bytes() != (tmp_path / "c3/a.pdb").read_bytes()
+    assert first.system is not None and same.system is not None and other.system is not None
+    log = (tmp_path / "c1/a.log").read_text()
+    assert "random angle of at most 50 degrees" in log and "radius of gyration" in log
+    assert "not an equilibrium conformation" in log
+    with pytest.raises(RecipeError, match=r"structure\.chain\.coil\.spread|coil\.spread"):
+        parse_recipe({"structure": {**coiled, "coil": {"spread": 0}}})
     listing = catalog()
     assert "cellulose_Ibeta: cellulose I-beta" in listing["crystals"]
     assert any(entry.startswith("sulfate:") for entry in listing["modifications"])
@@ -467,6 +480,13 @@ def test_command_line_errors(tmp_path, capsys):
     assert _cli("build", "chain", "DGlcpb1-4DGlcpb1-OH", "-p", tmp_path) == 0
     assert _cli("build", "chain", "DGlcpb1-4DGlcpb1-OH", "-p", tmp_path) == 2
     assert "exists already" in capsys.readouterr().err
+    coil = tmp_path.parent / (tmp_path.name + "_coil")
+    assert _cli("build", "chain", "{DGlcpb1-4}9DGlcpb1-OH", "--coil-clearance", 4, "-p", coil) == 2
+    assert "--coil-clearance needs --coil" in capsys.readouterr().err
+    assert _cli("build", "chain", "{DGlcpb1-4}9DGlcpb1-OH", "--coil", 45, "--coil-clearance", 4,
+                "--seed", 2, "-p", coil) == 0  # fmt: skip
+    capsys.readouterr()
+    assert "random angle of at most 45 degrees" in (coil / "system.log").read_text()
     assert _cli("export", "gromacs", "-p", tmp_path) == 2
     assert "--forcefield" in capsys.readouterr().err
     assert _cli("run", tmp_path / "none.yaml") == 2
