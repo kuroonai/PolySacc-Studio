@@ -84,7 +84,7 @@ descent reached the force limit of the starter input, 1000 kJ/mol/nm.
 | - | --- | --- | --- |
 | 1 | 15,228 | 0 | GROMACS: converged in 10 steps |
 | 2 | 31,212 | 0 | GROMACS: converged in 61 steps; NAMD: 1000 steps without an error |
-| 3 | 80,570 | 0 | GROMACS: converged in 1883 steps |
+| 3 | 80,570 | 0 | GROMACS: converged in 1883 steps; LAMMPS: stopped at its energy tolerance after 1944 iterations, without an error |
 | 4 | 13,723 | 0 | GROMACS: converged in 256 steps; LAMMPS: 2000 iterations without an error |
 | 5 | 11,335 | 0 | GROMACS: converged in 699 steps (water placed by Packmol 100.4.0) |
 | 6 | 5,376 | 0 | GROMACS: converged in 8 steps; LAMMPS: without an error |
