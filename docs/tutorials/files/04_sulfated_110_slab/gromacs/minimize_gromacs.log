@@ -1,0 +1,86 @@
+$ wsl gmx grompp -f em.mdp -c slab110.gro -p slab110.top -o em.tpr
+              :-) GROMACS - gmx grompp, 2025.4-Ubuntu_2025.4_1 (-:
+
+Executable:   /usr/bin/gmx
+Data prefix:  /usr
+Command line:
+  gmx grompp -f em.mdp -c slab110.gro -p slab110.top -o em.tpr
+
+Generating 1-4 interactions: fudge = 1
+Number of degrees of freedom in T-Coupling group rest is 32883.00
+The integrator does not provide a ensemble temperature, there is no system ensemble temperature
+
+GROMACS reminds you: "You Try to Run the Universe" (Tricky)
+
+Setting the LD random seed to -1344864321
+
+Generated 66 of the 66 non-bonded parameter combinations
+
+Generated 66 of the 66 1-4 parameter combinations
+
+Excluding 3 bonded neighbours molecule type 'M1'
+
+Excluding 3 bonded neighbours molecule type 'M2'
+
+Excluding 3 bonded neighbours molecule type 'M3'
+
+Excluding 3 bonded neighbours molecule type 'M1'
+
+Excluding 3 bonded neighbours molecule type 'M4'
+
+Excluding 3 bonded neighbours molecule type 'M5'
+
+Excluding 3 bonded neighbours molecule type 'M1'
+
+Excluding 3 bonded neighbours molecule type 'M5'
+
+Excluding 3 bonded neighbours molecule type 'M6'
+
+Excluding 3 bonded neighbours molecule type 'M1'
+
+Excluding 3 bonded neighbours molecule type 'M7'
+
+Excluding 3 bonded neighbours molecule type 'M8'
+
+Excluding 3 bonded neighbours molecule type 'M9'
+
+Excluding 3 bonded neighbours molecule type 'SOL'
+Analysing residue names:
+There are:   288      Other residues
+There are:  2761      Water residues
+Analysing residues not classified as Protein/DNA/RNA/Water and splitting into groups...
+
+The largest distance between excluded atoms is 0.390 nm between atom 5170 and 5177
+Calculating fourier grid dimensions for X Y Z
+Using a fourier grid of 36x40x56, spacing 0.115 0.119 0.116
+
+Estimate for the relative computational load of the PME mesh part: 0.13
+
+This run will generate roughly 1 Mb of data
+$ wsl gmx mdrun -deffnm em
+              :-) GROMACS - gmx mdrun, 2025.4-Ubuntu_2025.4_1 (-:
+
+Executable:   /usr/bin/gmx
+Data prefix:  /usr
+Command line:
+  gmx mdrun -deffnm em
+
+Compiled SIMD is SSE4.1, but AVX_512 might be faster (see log).
+Reading file em.tpr, VERSION 2025.4-Ubuntu_2025.4_1 (single precision)
+Using 48 MPI threads
+Using 1 OpenMP thread per tMPI thread
+
+
+Steepest Descents:
+   Tolerance (Fmax)   =  1.00000e+03
+   Number of steps    =         5000
+
+writing lowest energy coordinates.
+
+Steepest Descents converged to Fmax < 1000 in 256 steps
+Potential Energy  = -2.3976580e+04
+Maximum force     =  9.9442896e+02 on atom 1287
+Norm of force     =  6.7568122e+01
+
+GROMACS reminds you: "Calling a system 'non-linear' is like calling all wild animals 'non-elephants'." (Stan Ulam)
+

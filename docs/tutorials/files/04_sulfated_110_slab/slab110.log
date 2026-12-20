@@ -1,0 +1,101 @@
+PolySacc Studio 0.1.0.dev0
+date: 2026-12-19T20:08:38-05:00
+python 3.12.10, numpy 2.5.5, Windows
+random seed: 2026
+
+recipe:
+  kind: recipe
+  name: slab110
+  seed: 2026
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    slab:
+      hkl: [1, 1, 0]
+      width: 4
+      layers: 4
+    repeats: 4
+    periodic_chain: true
+  functionalize:
+    steps:
+    - modification: sulfate
+      fraction: 0.5
+      positions: [O6]
+      faces:
+      - [1, 1, 0]
+    counterions: {ion: sodium}
+    charge_area: outer
+  cell: {z: 65.0, position: bottom}
+  solvate: {region: above}
+  forcefield: {id: glycam06}
+  export:
+  - {engine: gromacs}
+  - {engine: lammps}
+  structure_files: [pdb, gro]
+  output: out/04_sulfated_110_slab
+
+structure: 5376 atoms, 256 residues, 32 chains
+orientation: crystal face (1 1 0) looks along +z, the chains run along x; extent along z 21.78 A
+
+functionalization:
+  seed 2026, residues 256, minimum allowed distance 1.50 A
+  step 1: sulfate (random) requested {'fraction': 0.5}: target 16, sites in scope 32, placed 16, skipped for clashes 0, shortfall 0, DS 0.0625
+  substituents 16, degree of substitution 0.0625
+    by position: O6 0.0625
+    by modification: sulfate 0.0625
+  surface residues 128, surface degree of substitution 0.1250 (substituents on surface residues per surface residue)
+    surface DS by modification: sulfate 0.125
+    free exposed sites before the run: O2 64, O3 64, O6 64
+    group content: sulfate 374.1 mmol/kg
+    elements added: S 1.199 wt%
+  accessible surface area before the run 51.23 nm2, surface charge density -0.3123 e/nm2 (charge before counterions per that area)
+    per area of the faces (1 1 0) that the groups were put on, of the smooth outer shape (19.82 nm2): -0.8073 e/nm2
+  charge before counterions -16, counterions {'sodium': 16}, net charge +0
+  surface charge density chosen in the recipe: per area of the smooth outer shape
+
+cell: the structure is at the bottom of the box along z, from 0.00 to 27.92 A of 65.00 A
+
+solvent: 2761 molecules of water
+  the solvent is above the structure, at z from 11.63 to 65.00 A; that space is 105.780 nm3 and the volumes below are those in it
+  box volume 128.826 nm3, volume of the structure 22.929 nm3 (solvent-excluded), free volume 82.851 nm3
+  density in the free volume: requested 0.9970 g/cm3, reached 0.9969 g/cm3
+
+final structure: 13723 atoms, 3033 residues
+box: 41.5200 47.7344 65.0000 A, 90.000 90.000 90.000 degrees
+
+topology:
+  force field: glycam06
+  files: GLYCAM_06j.dat (SHA-1 8665d5351912), GLYCAM_06j-1.prep (SHA-1 8228829f81f3), leaprc.GLYCAM_06j-1 (SHA-1 a0adbe9752de), atomic_ions.lib (SHA-1 da6ad4181005), solvents.lib (SHA-1 8adb14924401), frcmod.tip3p (SHA-1 61cca0c73043), frcmod.ions1lm_126_tip3p (SHA-1 7b985500c098), frcmod.ionsjc_tip3p (SHA-1 7283bb6b4b5b), frcmod.ions234lm_126_tip3p (SHA-1 7077b2c66d6f)
+  atoms 13723, bonds 11202, angles 13353, dihedrals 16944, impropers 0
+  atom types used: 11
+  net charge +0.0000 (formal charge +0), molecules 2809
+  complete: every atom has a type and every term has parameters
+minimum image: every periodic width of the box is at least twice the cut-off of 10.0 A (gromacs, lammps)
+
+citations:
+  crystal cellulose_Ibeta: Nishiyama, Langan, Chanzy, J. Am. Chem. Soc. 2002, 124, 9074-9082; doi:10.1021/ja0257319; https://www.crystallography.net/cod/4114994.html
+  structure data: 10.1021/ja0257319
+  modification sulfate: sulfate half-ester of a carbohydrate hydroxyl group, R-O-SO3(-)
+  modification sulfate, geometry: GLYCAM06 sulfate group prep file (glycam.org, 'sulfate'); Kirschner et al., J. Comput. Chem. 2008, 29, 622-655; doi:10.1002/jcc.20820; https://glycam.org/docs/forcefield/all-parameters/
+  ion sodium: monatomic ion with formal charge 1; atomic weight from IUPAC (doi:10.1515/pac-2019-0603)
+  solvent water: Jorgensen, Chandrasekhar, Madura, Impey, Klein, Comparison of simple potential functions for simulating liquid water, J. Chem. Phys. 1983, 79, 926-935; doi:10.1063/1.445869
+  force field GLYCAM06j-1 (06j-1 (2014-03-14)): GLYCAM_06j-1, leaprc_GLYCAM_06j-1_2014-03-14.zip (SHA-1 70fe87100800c09dcc43bab7e08f32008a6bc60e), Woods group, CCRC; https://glycam.org/docs/forcefield/all-parameters/
+  force field GLYCAM06j-1: Kirschner, Yongye, Tschampel, Gonzalez-Outeirino, Daniels, Foley, Woods, GLYCAM06: a generalizable biomolecular force field. Carbohydrates, J. Comput. Chem. 2008, 29, 622-655; doi:10.1002/jcc.20820
+  water model TIP3P: leaprc.GLYCAM_06j-1 (GLYCAM release 06j-1) and cmd/leaprc.water.tip3p (SHA-1 0496027549041474b485a9cd73199dd42dd0a0a4) of AmberTools 26, ambertools26.tar.bz2 (MD5 370620f5ddb646e552a182ce8625b78e). Water: Jorgensen et al., J. Chem. Phys. 1983, 79, 926-935. Monovalent ions: Joung, Cheatham, J. Phys. Chem. B 2008, 112, 9020-9041. Divalent ions: Li, Roberts, Chakravorty, Merz, J. Chem. Theory Comput. 2013, 9, 2733-2748. The AmberTools LICENSE file places the parameter files in dat/leap in the public domain.; doi:10.1063/1.445869
+
+warnings:
+  none
+
+files:
+  slab110.pdb
+  slab110.gro
+  slab110_functionalization.json
+  gromacs/slab110.top
+  gromacs/slab110.gro
+  gromacs/em.mdp
+  gromacs/nvt.mdp
+  gromacs/npt.mdp
+  lammps/slab110.data
+  lammps/slab110.settings
+  lammps/in.min
+  slab110.log

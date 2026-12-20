@@ -1,0 +1,13 @@
+; em starter settings written by PolySacc Studio 0.1.0.dev0.
+; Review them for your system before production use.
+integrator               = steep
+emtol                    = 1000.0
+nsteps                   = 5000
+cutoff-scheme            = Verlet
+coulombtype              = PME
+rcoulomb                 = 1.0
+vdwtype                  = cutoff
+rvdw                     = 1.0
+DispCorr                 = EnerPres
+pbc                      = xyz
+periodic-molecules       = yes   ; chains are bonded across the box

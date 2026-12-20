@@ -901,3 +901,44 @@ def test_the_area_of_the_surface_charge_density_in_the_form(window, application)
     assert "of outer shape (" in shown and shown.endswith("of accessible area)")
     window.set_recipe(recipe)
     assert window.recipe() == recipe and window.modifications.charge_area.currentIndex() == 1
+
+
+def test_cell_solvent_region_and_packer_in_the_form(window, application):
+    recipe = parse_recipe({
+        "structure": {"type": "crystal", "crystal": "cellulose_Ibeta",
+                      "slab": {"hkl": [1, 1, 0], "width": 3, "layers": 3},
+                      "repeats": 3, "periodic_chain": True},
+        "cell": {"z": 60.0, "position": "bottom", "gap": 1.0},
+        "solvate": {"region": "above", "thickness": 15.0, "packer": "packmol"},
+    })  # fmt: skip
+    window.set_recipe(recipe)
+    panel = window.export
+    assert panel.region.currentData() == "above" and panel.packer.currentData() == "packmol"
+    assert panel.limit_layer.isChecked() and panel.thickness.value() == 15.0
+    assert panel.cell_checks["z"].isChecked() and not panel.cell_checks["x"].isChecked()
+    assert panel.cell_lengths["z"].value() == 60.0 and panel.gap.value() == 1.0
+    assert panel.position.currentData() == "bottom" and panel.gap.isEnabled()
+    assert window.recipe() == recipe
+    panel.limit_layer.setChecked(False)
+    panel.cell_lengths["z"].setValue(72.0)
+    panel.position.setCurrentIndex(0)
+    changed = window.recipe()
+    assert changed.solvate.thickness is None and changed.cell.z == 72.0
+    assert changed.cell.position == "center" and not panel.gap.isEnabled()
+    _settle(window, application)
+    assert "atoms" in window.status.values["size"].text()
+    panel.cell_checks["z"].setChecked(False)
+    assert window.recipe().cell is None
+    panel.solvate.setChecked(False)
+    assert not panel.region.isEnabled() and not panel.thickness.isEnabled()
+
+
+def test_the_window_keeps_every_tutorial_recipe_as_it_is(window):
+    """A tutorial recipe opened in the window and saved again is the same recipe."""
+    folder = Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
+    recipes = sorted(folder.glob("*.yaml"))
+    assert len(recipes) == 8
+    for path in recipes:
+        recipe = load_recipe(path)
+        window.set_recipe(recipe)
+        assert window.recipe() == recipe, path.name

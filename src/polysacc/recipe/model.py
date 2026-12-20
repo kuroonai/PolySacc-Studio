@@ -150,16 +150,37 @@ class FunctionalizeSpec(_Model):
     charge_area: Literal["accessible", "outer"] = "accessible"
 
 
+class CellSpec(_Model):
+    """The simulation cell and where the structure is in it. ``x``, ``y``
+    and ``z`` are lengths of the box in angstrom, for the directions in which
+    the structure is not periodic; one left out is set by the structure and
+    its padding. ``position`` puts the structure in the middle of the box
+    along z, or ``gap`` angstrom from its bottom or its top."""
+
+    x: float | None = Field(default=None, gt=0.0)
+    y: float | None = Field(default=None, gt=0.0)
+    z: float | None = Field(default=None, gt=0.0)
+    position: Literal["center", "bottom", "top"] = "center"
+    gap: float = Field(default=0.0, ge=0.0)
+
+
 class SolvateSpec(_Model):
     """Solvent around the structure. Without ``solvent``, the one that fits
     the water model of the force field is used. ``density`` (g/cm^3) is that
     of the solvent in the free volume of the box and fixes the number of
-    molecules."""
+    molecules. ``region`` limits the solvent to the space above or below the
+    structure along z, and ``thickness`` (angstrom) to a layer of that depth
+    next to the structure, the rest of the box staying empty. ``packer``
+    names the method that places the molecules: the built-in lattice, or the
+    program Packmol."""
 
     solvent: str | None = None
     padding: float = Field(default=12.0, gt=0.0)
     density: float = Field(default=0.997, gt=0.0, le=2.0)
     clearance: float = Field(default=2.4, gt=0.0)
+    region: Literal["all", "above", "below"] = "all"
+    thickness: float | None = Field(default=None, gt=0.0)
+    packer: Literal["lattice", "packmol"] = "lattice"
 
 
 class ForceFieldSpec(_Model):
@@ -205,6 +226,7 @@ class Recipe(_Model):
     definitions: tuple[str, ...] = ()
     structure: CrystalSpec | ChainSpec = Field(discriminator="type")
     functionalize: FunctionalizeSpec | None = None
+    cell: CellSpec | None = None
     solvate: SolvateSpec | None = None
     forcefield: ForceFieldSpec | None = None
     export: tuple[ExportSpec, ...] = ()

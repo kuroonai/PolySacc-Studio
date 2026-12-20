@@ -18,7 +18,9 @@ liquid: minimize, then equilibrate before production runs.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -47,6 +49,70 @@ MAX_COMPRESSION = 1.35
 # liquid water (1.8 to 1.9 A), the closest contact of atoms of two molecules.
 MIN_CLEARANCE = 1.8
 
+Region = Literal["all", "above", "below"]
+Zone = tuple[float, float]
+
+
+@dataclass(frozen=True)
+class Packing:
+    """What a packing program is asked for: ``wanted`` molecules of the
+    solvent in the free space of the box, or of the ``zones`` (ranges of z,
+    in angstrom) when the solvent is limited to a part of the box."""
+
+    system: System  # the structure in its box, which stays where it is
+    names: tuple[str, ...]
+    elements: tuple[str, ...]
+    template: NDArray[np.float64]  # one molecule, centre of mass at the origin
+    resname: str
+    wanted: int
+    zones: tuple[Zone, ...] | None
+    per_zone: tuple[int, ...]  # the molecules of each zone; of the box without zones
+    clearance: float
+    seed: int
+
+
+# Returns the coordinates of the molecules: (molecules, atoms of one, 3).
+Packer = Callable[[Packing], NDArray[np.float64]]
+
+
+def solvent_zones(system: System, region: Region, thickness: float | None) -> tuple[Zone, ...]:
+    """The ranges of z that take solvent: above the structure, below it, or
+    both. Each begins at the height of the centre of mass of the structure,
+    so that the solvent reaches in between groups and ions on its surface
+    (inside the structure there is no room for it), and ends ``thickness``
+    beyond the highest (or lowest) atom, or where the box ends."""
+    if system.box is None or not system.n_atoms:
+        raise ValueError("solvent above or below a structure needs a structure in a box")
+    top = float(system.box.matrix[2, 2])
+    z = np.asarray(system.xyz, dtype=float)[:, 2]
+    low, high = float(np.min(z)), float(np.max(z))
+    weights = np.array([atomic_weight(str(e)) for e in system.elements])
+    middle = float(weights @ z / weights.sum())
+    above = (middle, top if thickness is None else min(top, high + thickness))
+    below = (0.0 if thickness is None else max(0.0, low - thickness), middle)
+    if high - above[1] > -1e-6:
+        above = (middle, middle)  # no room above the highest atom
+    if below[0] - low > -1e-6:
+        below = (middle, middle)
+    chosen = {"all": (below, above), "above": (above,), "below": (below,)}[region]
+    zones = tuple(zone for zone in chosen if zone[1] - zone[0] > 1e-6)
+    if not zones:
+        side = {"all": "around", "above": "above", "below": "below"}[region]
+        raise ValueError(
+            f"there is no space {side} the structure in its box for the solvent; make the "
+            "box longer along z (cell) or move the structure in it"
+        )
+    return zones
+
+
+def _in_zones(z: NDArray[np.float64], zones: Sequence[Zone] | None) -> NDArray[np.bool_]:
+    if zones is None:
+        return np.ones(len(z), dtype=bool)
+    inside = np.zeros(len(z), dtype=bool)
+    for low, high in zones:
+        inside |= (z >= low) & (z <= high)
+    return inside
+
 
 def excluded_volume(
     xyz: NDArray[np.float64],
@@ -55,8 +121,10 @@ def excluded_volume(
     *,
     probe: float = PROBE_RADIUS,
     spacing: float = GRID_SPACING,
+    zones: Sequence[Zone] | None = None,
 ) -> float:
-    """Solvent-excluded volume, in cubic angstrom, of atoms in a periodic box.
+    """Solvent-excluded volume, in cubic angstrom, of atoms in a periodic box;
+    with ``zones``, the part of it that lies in those ranges of z.
 
     A grid point belongs to the structure when it lies inside the van der
     Waals sphere of an atom, or when no probe sphere that stays clear of all
@@ -81,6 +149,7 @@ def excluded_volume(
     kind = inverse[cloud.owner]
     inside = np.zeros(len(points), dtype=bool)
     blocked = np.zeros(len(points), dtype=bool)  # a probe centred here touches an atom
+    counted = _in_zones(points[:, 2], zones)
     for index, radius in enumerate(radii.tolist()):
         tree = cKDTree(cloud.points[kind == index])
         distance, _ = tree.query(points, distance_upper_bound=radius + probe)
@@ -88,13 +157,13 @@ def excluded_volume(
         blocked |= distance < radius + probe
     between = blocked & ~inside
     if blocked.all():
-        return volume
+        return volume * float(counted.mean())
     if between.any():
         centres = Cloud(points[~blocked], matrix, everywhere, margin=probe + spacing)
         distance, _ = centres.tree.query(points[between], distance_upper_bound=probe)
         covered = np.isfinite(distance)
         inside[np.nonzero(between)[0][~covered]] = True
-    return volume * float(inside.mean())
+    return volume * float((inside & counted).mean())
 
 
 def solvate(
@@ -104,6 +173,9 @@ def solvate(
     padding: float = 12.0,
     density: float = WATER_DENSITY,
     clearance: float = 2.4,
+    region: Region = "all",
+    thickness: float | None = None,
+    packer: Packer | None = None,
     seed: int = 0,
     chain_id: str = "W",
     registry: Registry | None = None,
@@ -126,6 +198,17 @@ def solvate(
         A solvent molecule is left out if any of its atoms is closer than
         this, in angstrom, to an atom of the structure. It only shapes the
         starting configuration and is not a force-field parameter.
+    region
+        Where the solvent goes: everywhere in the box, or only above or only
+        below the structure along z. The box is periodic, so solvent that
+        reaches the top of the box is next to what is at its bottom.
+    thickness
+        Depth, in angstrom, of the layer of solvent, measured from the
+        highest (or lowest) atom of the structure. The rest of the box stays
+        empty. Without it the solvent goes as far as the box does.
+    packer
+        A function that places the molecules in place of the lattice
+        described above, for example by running a packing program.
     seed
         Seed of the random orientations; the same seed gives the same result.
 
@@ -160,8 +243,13 @@ def solvate(
     matrix = np.asarray(box.matrix, dtype=float)
 
     per_volume = density * 1e-24 * AVOGADRO / float(weights.sum())  # molecules per A^3
-    solute_volume = excluded_volume(system.xyz, system.elements, matrix)
-    free_volume = box.volume - solute_volume
+    zones = None
+    space = box.volume
+    if region != "all" or thickness is not None:
+        zones = solvent_zones(system, region, thickness)
+        space = box.volume / float(matrix[2, 2]) * sum(high - low for low, high in zones)
+    solute_volume = excluded_volume(system.xyz, system.elements, matrix, zones=zones)
+    free_volume = space - solute_volume
     wanted = round(per_volume * free_volume)
 
     cloud = None
@@ -178,6 +266,7 @@ def solvate(
             np.meshgrid(*[(np.arange(n) + 0.5) / n for n in counts], indexing="ij"), axis=-1
         ).reshape(-1, 3)
         centres = fractions @ matrix
+        centres = centres[_in_zones(centres[:, 2], zones)]
         turns = Rotation.random(len(centres), random_state=np.random.default_rng(seed))
         placed: NDArray[np.float64] = centres[:, None, :] + np.einsum(
             "mij,aj->mai", turns.as_matrix(), template
@@ -194,11 +283,28 @@ def solvate(
     # lattice, molecules nearer to the structure
     used = clearance
     compression = 1.0
-    molecules = lattice(compression, used)
-    while len(molecules) < wanted and compression < MAX_COMPRESSION:
+    if packer is not None:
+        per_zone = [wanted]
+        if zones is not None and len(zones) > 1:
+            area = box.volume / float(matrix[2, 2])
+            free = [
+                area * (high - low)
+                - excluded_volume(system.xyz, system.elements, matrix, zones=[(low, high)])
+                for low, high in zones
+            ]
+            first = round(wanted * free[0] / sum(free))
+            per_zone = [first, wanted - first]
+        request = Packing(
+            system, tuple(names), tuple(elements), template, definition.resname,
+            wanted, zones, tuple(per_zone), clearance, seed,
+        )  # fmt: skip
+        molecules = np.asarray(packer(request), dtype=float).reshape(-1, len(names), 3)
+    else:
+        molecules = lattice(compression, used)
+    while packer is None and len(molecules) < wanted and compression < MAX_COMPRESSION:
         compression = min(compression * 1.02, MAX_COMPRESSION)
         molecules = lattice(compression, used)
-    while len(molecules) < wanted and used > MIN_CLEARANCE:
+    while packer is None and len(molecules) < wanted and used > MIN_CLEARANCE:
         used = round(max(used - 0.1, MIN_CLEARANCE), 6)
         molecules = lattice(compression, used)
     if len(molecules) > wanted:
@@ -219,6 +325,10 @@ def solvate(
         "density": density,
         "achieved_density": mass / (free_volume * 1e-24 * AVOGADRO) if free_volume > 0 else 0.0,
         "box_volume": box.volume,
+        "region": region,
+        "zones": None if zones is None else [list(zone) for zone in zones],
+        "space": space,
+        "packer": "lattice" if packer is None else "program",
         "solute_volume": solute_volume,
         "free_volume": free_volume,
         "compression": compression,

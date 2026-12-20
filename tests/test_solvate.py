@@ -6,7 +6,14 @@ import numpy as np
 import pytest
 from scipy.spatial import cKDTree
 
-from polysacc.build import Supercell, build_chain, build_crystal, solvate
+from polysacc.build import (
+    Supercell,
+    build_chain,
+    build_crystal,
+    place_in_cell,
+    slab,
+    solvate,
+)
 from polysacc.build.solvate import (
     MAX_COMPRESSION,
     MIN_CLEARANCE,
@@ -170,3 +177,115 @@ def test_a_thin_layer_is_filled_by_letting_the_water_nearer(registry):
         padding=15.0, registry=registry,
     )  # fmt: skip
     assert solvate(wide, registry=registry).provenance["solvent"]["clearance"] == 2.4
+
+
+# ------------------------------------------------ the cell and where the solvent goes
+
+
+def _sheet(registry, padding=6.0):
+    return build_crystal(
+        "cellulose_Ibeta", slab((1, 1, 0), 3, 3), repeats=3, periodic_chain=True,
+        padding=padding, up=(1, 1, 0), registry=registry,
+    )  # fmt: skip
+
+
+def test_a_structure_is_placed_in_a_cell_of_chosen_height(registry):
+    sheet = _sheet(registry)
+    thickness = float(np.ptp(sheet.xyz[:, 2]))
+    low = place_in_cell(sheet, lengths=(None, None, 60.0), position="bottom")
+    assert low.box.matrix[2, 2] == 60.0 and low.box.periodic == sheet.box.periodic
+    assert np.allclose(low.box.matrix[:2], sheet.box.matrix[:2])
+    assert low.xyz[:, 2].min() == pytest.approx(0.0)
+    assert low.xyz[:, 2].max() == pytest.approx(thickness)
+    # only moved: nothing inside the structure has changed
+    assert np.allclose(low.xyz - low.xyz[0], sheet.xyz - sheet.xyz[0])
+    assert low.provenance["cell"]["position"] == "bottom"
+    high = place_in_cell(sheet, lengths=(None, None, 60.0), position="top", gap=5.0)
+    assert high.xyz[:, 2].max() == pytest.approx(55.0)
+    middle = place_in_cell(sheet, lengths=(None, None, 60.0))
+    assert middle.xyz[:, 2].min() == pytest.approx(0.5 * (60.0 - thickness))
+    kept = place_in_cell(sheet, position="bottom", gap=2.0)  # the height it has
+    assert kept.box.matrix[2, 2] == sheet.box.matrix[2, 2]
+    assert kept.xyz[:, 2].min() == pytest.approx(2.0)
+
+    with pytest.raises(ValueError, match="too short"):
+        place_in_cell(sheet, lengths=(None, None, thickness - 1.0))
+    with pytest.raises(ValueError, match="periodic along x"):
+        place_in_cell(sheet, lengths=(50.0, None, None))
+    with pytest.raises(ValueError, match="negative"):
+        place_in_cell(sheet, gap=-1.0)
+    # without an orientation the box of a triclinic crystal is not upright
+    tilted = build_crystal(
+        "cellulose_Ialpha", Supercell(2, 2), repeats=2, periodic_chain=True, registry=registry
+    )
+    with pytest.raises(ValueError, match="not upright along x"):
+        place_in_cell(tilted, lengths=(40.0, None, None))
+
+    chain = build_chain([RES] * 3, LINK, registry)
+    boxed = place_in_cell(chain, lengths=(30.0, None, 40.0), padding=5.0)
+    extent = np.ptp(chain.xyz, axis=0)
+    assert np.allclose(np.diag(boxed.box.matrix), [30.0, extent[1] + 10.0, 40.0])
+    assert boxed.box.periodic == (False, False, False)
+    centre = 0.5 * (boxed.xyz.min(axis=0) + boxed.xyz.max(axis=0))
+    assert np.allclose(centre, [15.0, 0.5 * (extent[1] + 10.0), 20.0])
+
+
+@pytest.mark.parametrize("region", ["above", "below"])
+def test_solvent_on_one_side_of_a_slab(registry, region):
+    sheet = place_in_cell(_sheet(registry), lengths=(None, None, 55.0))
+    low, high = sheet.xyz[:, 2].min(), sheet.xyz[:, 2].max()
+    wet = solvate(sheet, region=region, seed=3, registry=registry)
+    record = wet.provenance["solvent"]
+    water_z = wet.xyz[sheet.n_atoms :, 2]
+    assert record["region"] == region and len(record["zones"]) == 1
+    assert record["shortfall"] == 0
+    assert record["achieved_density"] == pytest.approx(WATER_DENSITY, rel=2e-3)
+    # all of the water is on that side, and next to the surface
+    if region == "above":
+        assert water_z.min() > high - 3.0 and water_z.min() < high + 3.0
+        assert water_z.max() > 50.0
+    else:
+        assert water_z.max() < low + 3.0 and water_z.min() < 5.0
+    # the free volume is that of the zone, not of the box
+    area = sheet.box.volume / 55.0
+    (start, end), = record["zones"]  # fmt: skip
+    assert record["space"] == pytest.approx(area * (end - start))
+    assert record["free_volume"] < record["space"] < record["box_volume"]
+    whole = solvate(sheet, seed=3, registry=registry).provenance["solvent"]
+    assert whole["zones"] is None and whole["molecules"] > 1.5 * record["molecules"]
+
+
+def test_a_layer_of_solvent_of_set_thickness_leaves_the_rest_empty(registry):
+    sheet = place_in_cell(_sheet(registry), lengths=(None, None, 80.0), position="bottom")
+    high = sheet.xyz[:, 2].max()
+    wet = solvate(sheet, region="above", thickness=20.0, seed=3, registry=registry)
+    water_z = wet.xyz[sheet.n_atoms :, 2]
+    assert water_z.max() < high + 21.0 and water_z.max() > high + 17.0
+    assert wet.provenance["solvent"]["zones"][0][1] == pytest.approx(high + 20.0)
+    both = solvate(sheet, thickness=10.0, seed=3, registry=registry).provenance["solvent"]
+    assert len(both["zones"]) == 1  # the slab is at the bottom: no room below it
+    with pytest.raises(ValueError, match="no space below"):
+        solvate(sheet, region="below", registry=registry)
+    with pytest.raises(ValueError, match="needs a structure in a box"):
+        solvate(build_chain([RES] * 2, LINK, registry).select(np.zeros(45, bool)), region="above")
+
+
+def test_another_program_can_place_the_solvent(registry):
+    """The packer is told how many molecules and where; what it returns is used."""
+    sheet = place_in_cell(_sheet(registry), lengths=(None, None, 55.0), position="bottom")
+    asked = []
+
+    def packer(request):
+        asked.append(request)
+        centres = np.array([[5.0, 5.0, 40.0 + i] for i in range(request.wanted)])
+        return centres[:, None, :] + request.template[None, :, :]
+
+    wet = solvate(sheet, region="above", packer=packer, seed=3, registry=registry)
+    (request,) = asked
+    assert request.names == ("O", "H1", "H2") and request.per_zone == (request.wanted,)
+    assert request.zones == tuple(map(tuple, wet.provenance["solvent"]["zones"]))
+    assert wet.provenance["solvent"]["packer"] == "program"
+    assert wet.n_atoms == sheet.n_atoms + 3 * request.wanted
+    assert np.allclose(wet.xyz[sheet.n_atoms], [5.0, 5.0, 40.0] + request.template[0])
+    usual = solvate(sheet, region="above", seed=3, registry=registry)
+    assert usual.provenance["solvent"]["wanted"] == request.wanted

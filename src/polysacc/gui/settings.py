@@ -169,6 +169,18 @@ class SettingsDialog(QDialog):
         self.find_all = QPushButton("Find all on the search path")
         self.find_all.clicked.connect(self._find_all)
         form.addRow(self.find_all)
+        tools_note = QLabel(
+            "Other programs, which are optional. Packmol can place the water molecules "
+            "in place of the built-in lattice."
+        )
+        tools_note.setWordWrap(True)
+        form.addRow(tools_note)
+        self.tools: dict[str, QLineEdit] = {}
+        for key in report.get("tools", {}):
+            edit = QLineEdit(settings.tools.get(key, ""))
+            edit.setPlaceholderText(f"{key}, a full path, or 'wsl {key}'")
+            self.tools[key] = edit
+            form.addRow(key.capitalize(), edit)
 
         # ---- installation
         self.report = QPlainTextEdit()
@@ -215,4 +227,7 @@ class SettingsDialog(QDialog):
             if location.directory or location.water_directory:
                 forcefields[key] = location
         engines = {key: text for key, field in self.programs.items() if (text := field.text())}
-        return self._settings.model_copy(update={"forcefields": forcefields, "engines": engines})
+        tools = {key: text for key, edit in self.tools.items() if (text := edit.text().strip())}
+        return self._settings.model_copy(
+            update={"forcefields": forcefields, "engines": engines, "tools": tools}
+        )

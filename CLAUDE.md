@@ -24,6 +24,11 @@ for the primary papers) were added afterwards. Phase 4 (force-field
 assignment: CHARMM36 and GLYCAM06j-1) was approved on 2026-12-17; GLYCAM ions
 and TIP3P water are read from AmberTools 26 files (`water_directory`), added
 in Phase 5.
+On 2026-12-19 the user asked to start the later phases while Phase 6 stays
+open (other polysaccharides are parked; the work is on cellulose): from
+Phase 10 the tutorials (`docs/tutorials/`, eight worked examples with
+recipes), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
+`tools/profile_builds.py`). Neither phase is complete or approved.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development
@@ -96,8 +101,9 @@ src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, vali
                 recipe (recipe files and `run`), cli (argument parsing only),
                 gui (widgets only; optional install)
 tests/          pytest suite; run with .venv, see README.md
-tools/          development scripts (regenerate data files; engine comparison)
-docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, CLI.md, GUI.md
+tools/          development scripts (regenerate data files; engine comparison; profiling)
+docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, CLI.md, GUI.md,
+                PERFORMANCE.md, manual/, tutorials/ (pages, recipes/, files/)
 pyproject.toml, requirements*.txt, .github/workflows/ci.yml
 ```
 

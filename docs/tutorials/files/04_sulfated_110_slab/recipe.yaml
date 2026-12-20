@@ -1,0 +1,31 @@
+# Tutorial 4: a (110) surface of cellulose I-beta with sulfate groups, under water.
+# GLYCAM06j-1, TIP3P water, sodium counterions; infinite chains.
+kind: recipe
+name: slab110
+seed: 2026
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  slab: {hkl: [1, 1, 0], width: 4, layers: 4}   # (110) looks along +z
+  repeats: 4                     # unit cells along the chains, which run along x
+  periodic_chain: true
+functionalize:
+  steps:
+  - modification: sulfate
+    fraction: 0.5                # half of the O6 sites of that face
+    positions: [O6]
+    faces: [[1, 1, 0]]           # the upper face only
+  counterions: {ion: sodium}
+  charge_area: outer             # charge per area of the face that carries the groups
+cell:
+  z: 65.0                        # height of the box, angstrom
+  position: bottom               # the crystal sits at the bottom of the box
+solvate:
+  region: above                  # water only above the crystal
+  density: 0.997
+forcefield: {id: glycam06}
+export:
+- {engine: gromacs}
+- {engine: lammps}
+structure_files: [pdb, gro]
+output: out/04_sulfated_110_slab

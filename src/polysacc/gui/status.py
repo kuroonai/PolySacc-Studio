@@ -144,7 +144,10 @@ def _charge_density(summary: dict[str, Any]) -> str:
     """The surface charge density for the area chosen, the other one after it."""
     values = {
         "accessible": (summary["surface_charge_e_per_nm2"], "accessible area"),
-        "outer": (summary["envelope_charge_e_per_nm2"], "outer shape"),
+        "outer": (
+            summary["envelope_charge_e_per_nm2"],
+            "the faces with groups" if summary.get("charge_faces") else "outer shape",
+        ),
     }
     chosen = summary["charge_area"]
     other = "outer" if chosen == "accessible" else "accessible"

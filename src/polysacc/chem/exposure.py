@@ -125,3 +125,63 @@ def envelope_area(system: System, atoms: NDArray[np.int64]) -> float:
     except QhullError:
         return 0.0
     return 0.0
+
+
+# A part of the outer shape belongs to a face when its outward normal is
+# within this angle of the normal of the face. The hull of atom centres on a
+# flat crystal face is uneven by the height of its atoms, which turns the
+# normals of its parts by a few degrees; faces of a crystal are tens of
+# degrees apart.
+FACE_ANGLE = 20.0  # degrees
+
+
+def face_area(system: System, atoms: NDArray[np.int64], normal: Array) -> float:
+    """Area, in square angstrom, of the part of the smooth outer shape of the
+    given atoms that looks along ``normal`` (a unit vector).
+
+    The outer shape is that of :func:`envelope_area`. Of a slab, a face that
+    is one of its two flat faces has the area of the box in the periodic
+    directions; of a rod of infinite chains and of a finite particle, the
+    parts of the convex hull within ``FACE_ANGLE`` of the normal are added.
+    It is zero where the structure has no such face.
+    """
+    xyz = system.xyz[atoms]
+    limit = float(np.cos(np.radians(FACE_ANGLE)))
+    periodic = [] if system.box is None else [i for i in range(3) if system.box.periodic[i]]
+    try:
+        if not periodic:
+            if len(atoms) < 4:
+                return 0.0
+            hull = ConvexHull(xyz)
+            corners = xyz[hull.simplices]
+            areas = 0.5 * np.linalg.norm(
+                np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1
+            )
+            return float(areas[hull.equations[:, :3] @ normal >= limit].sum())
+        assert system.box is not None
+        matrix = np.asarray(system.box.matrix, dtype=float)
+        if len(periodic) == 1:
+            if len(atoms) < 3:
+                return 0.0
+            along = matrix[periodic[0]]
+            length = float(np.linalg.norm(along))
+            axis = along / length
+            first = np.cross(axis, np.eye(3)[int(np.argmin(np.abs(axis)))])
+            first /= np.linalg.norm(first)
+            second = np.cross(axis, first)
+            section = np.stack([xyz @ first, xyz @ second], axis=1)
+            hull = ConvexHull(section)
+            ends = section[hull.simplices]
+            lengths = np.linalg.norm(ends[:, 1] - ends[:, 0], axis=1)
+            flat = np.array([normal @ first, normal @ second])
+            size = float(np.linalg.norm(flat))
+            if size < limit:  # the face is not parallel to the periodic direction
+                return 0.0
+            return float(lengths[hull.equations[:, :2] @ (flat / size) >= limit].sum()) * length
+        if len(periodic) == 2:
+            face = np.cross(matrix[periodic[0]], matrix[periodic[1]])
+            size = float(np.linalg.norm(face))
+            return size if abs(float(face @ normal)) / size >= limit else 0.0
+    except QhullError:
+        return 0.0
+    return 0.0

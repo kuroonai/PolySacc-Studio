@@ -16,7 +16,13 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import NDArray
 
-from polysacc.chem.exposure import accessible_area, envelope_area, exposure, sphere_points
+from polysacc.chem.exposure import (
+    accessible_area,
+    envelope_area,
+    exposure,
+    face_area,
+    sphere_points,
+)
 from polysacc.core.cell import cell_matrix, reciprocal
 from polysacc.core.elements import atomic_weight
 from polysacc.core.geometry import place_atoms, unit
@@ -220,10 +226,13 @@ class Report:
     # the polymer after it (without counterions) per that area.
     surface_area_nm2: float = 0.0
     surface_charge_e_per_nm2: float = 0.0
-    # The same with the area of the convex hull of the atom centres, the smooth
-    # outer shape; zero for a structure that is periodic in any direction.
+    # The same with the area of the smooth outer shape (see envelope_area);
+    # zero for a structure that is periodic in all directions. Where every
+    # step names crystal faces, it is the area of those faces only, which are
+    # then listed in ``envelope_faces``.
     envelope_area_nm2: float = 0.0
     envelope_charge_e_per_nm2: float = 0.0
+    envelope_faces: list[list[int]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -272,8 +281,15 @@ class Report:
             "(charge before counterions per that area)"
         )
         if self.envelope_area_nm2:
+            faces = " ".join("({} {} {})".format(*hkl) for hkl in self.envelope_faces)
             lines.append(
-                f"  per area of the smooth outer shape ({self.envelope_area_nm2:.2f} nm2): "
+                (
+                    f"  per area of the faces {faces} that the groups were put on, of the "
+                    "smooth outer shape"
+                    if faces
+                    else "  per area of the smooth outer shape"
+                )
+                + f" ({self.envelope_area_nm2:.2f} nm2): "
                 f"{self.envelope_charge_e_per_nm2:+.4f} e/nm2"
             )
         lines.append(
@@ -792,6 +808,18 @@ def functionalize(
     reports: list[StepReport] = []
     surface, surface_sites, area = _surface(system, registry)
     area_nm2, envelope_nm2 = area[0] / 100.0, area[1] / 100.0
+    # where every step names crystal faces, the outer area is that of those faces
+    named: list[Hkl] = []
+    if steps and all(step.scope.faces for step in steps):
+        named = sorted({hkl for step in steps for hkl in step.scope.faces or ()}, reverse=True)
+        polymer_atoms = np.nonzero(polymer_residues(system, registry)[system.resindex])[0]
+        of_faces = [
+            face_area(system, polymer_atoms, face_normal(system, hkl, registry)) for hkl in named
+        ]
+        if all(of_faces):
+            envelope_nm2 = sum(of_faces) / 100.0
+        else:  # a face that the outer shape does not have: the whole shape is kept
+            named = []
     n_surface = int(surface.sum())
     elements_before = set(np.unique(system.elements).tolist())
     for step in steps:
@@ -850,6 +878,7 @@ def functionalize(
         surface_charge_e_per_nm2=before / area_nm2 if area_nm2 else 0.0,
         envelope_area_nm2=envelope_nm2,
         envelope_charge_e_per_nm2=before / envelope_nm2 if envelope_nm2 else 0.0,
+        envelope_faces=[list(hkl) for hkl in named],
     )
     history = list(system.provenance.get("functionalization", []))
     history.append({"seed": seed, "steps": [asdict(s) for s in steps]})

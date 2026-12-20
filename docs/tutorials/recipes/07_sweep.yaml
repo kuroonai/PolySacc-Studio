@@ -1,0 +1,18 @@
+# Tutorial 7: a batch of runs: three degrees of substitution, two random seeds each.
+kind: recipe
+name: cnc
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  faces:
+  - {hkl: [1, 1, 0], layers: 6}
+  - {hkl: [1, -1, 0], layers: 6}
+  dp: 20
+functionalize:
+  steps:
+  - {modification: sulfate, surface_ds: 0.1, positions: [O6]}
+  counterions: {ion: sodium}
+sweep:
+- {vary: functionalize.steps.0.surface_ds, values: [0.1, 0.2, 0.3]}
+- {vary: seed, values: [1, 2]}
+output: out/07_sweep

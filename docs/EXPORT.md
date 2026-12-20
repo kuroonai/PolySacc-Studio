@@ -83,8 +83,35 @@ the pressure along z; let only z change during equilibration (semi-isotropic
 or anisotropic pressure coupling), or check the density of the water far from
 the surface after a run at constant volume.
 
-Packmol is not used: it would be one more program to install, and the method
-above needs none. Its files could be read in later as an alternative.
+### Water on one side, a layer of water, and Packmol
+
+`solvate(..., region="above")` (or `"below"`) limits the water to one side of
+the structure along z; `thickness=` limits it to a layer of that depth beyond
+the outermost atoms. The free volume is then that of the zone, and the log
+gives its range of z. The zone starts at the height of the centre of mass of
+the structure, so that water goes in between groups and ions on the surface;
+inside the structure there is no room for it. `polysacc.build.place_in_cell`
+sets the lengths of the box and puts the structure at its bottom, middle or
+top before the water is added.
+
+Packmol (Martinez et al. 2009, doi:10.1002/jcc.21224; MIT license) can place
+the molecules in place of the lattice: `solvate.packer: packmol` in a recipe.
+It is optional, a separate program that you install. It is given the
+structure as a fixed molecule, the periodic box (`pbc`), a tolerance of 2.0 A
+(the usual value of its documentation), and the number of molecules worked
+out as above. Checked with Packmol 100.4.0: a sulfated (110) slab with 4634
+water molecules above it was packed in under a second and minimized in
+GROMACS and LAMMPS without an error. It is used for boxes with right angles
+only.
+
+### The minimum-image convention
+
+An atom must not be within the cut-off of two images of another atom, so
+every periodic width of the box has to be at least twice the cut-off (Allen
+and Tildesley, Computer Simulation of Liquids, 2nd ed., 2017, section 1.6.3).
+A run of a recipe checks this for the cut-off of each engine and warns with
+the direction that is too narrow. The builders themselves always look at the
+nearest image when they measure distances.
 
 In the written files water is rigid, the way each engine expects it:
 `[ settles ]` in GROMACS (with the flexible form under `#ifdef FLEXIBLE`), the

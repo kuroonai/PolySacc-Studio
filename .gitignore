@@ -20,3 +20,6 @@ __pycache__/
 .vscode/
 .idea/
 !docs/manual/polysacc_manual.pdf
+
+# Output of the tutorial recipes
+docs/tutorials/recipes/out/

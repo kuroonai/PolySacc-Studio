@@ -38,6 +38,8 @@ PROGRAMS: dict[str, tuple[str, ...]] = {
     "charmm": ("charmm",),
     "namd": ("namd3", "namd2"),
 }
+# Other programs that a recipe can ask for, with their usual names.
+TOOLS: dict[str, tuple[str, ...]] = {"packmol": ("packmol",)}
 # What the package needs, and what the window needs in addition.
 REQUIRED = ("numpy", "scipy", "PyYAML", "pydantic")
 OPTIONAL = ("PySide6", "vtk", "pyvista", "pyvistaqt")
@@ -58,6 +60,8 @@ class Settings(_Model):
     forcefields: dict[str, ForceFieldLocation] = Field(default_factory=dict)
     # engine -> the command that starts it, for example "gmx" or "wsl gmx"
     engines: dict[str, str] = Field(default_factory=dict)
+    # other programs, such as "packmol" -> the command that starts it
+    tools: dict[str, str] = Field(default_factory=dict)
     recent: list[str] = Field(default_factory=list)
 
     def directory(self, forcefield_id: str) -> Path | None:
@@ -106,6 +110,14 @@ def save_settings(settings: Settings, path: Path | str | None = None) -> Path:
 def find_program(engine: str) -> str | None:
     """The first usual program of an engine that is on the search path."""
     for name in PROGRAMS.get(engine, ()):
+        if shutil.which(name):
+            return name
+    return None
+
+
+def find_tool(tool: str) -> str | None:
+    """The first usual name of another program that is on the search path."""
+    for name in TOOLS.get(tool, ()):
         if shutil.which(name):
             return name
     return None
@@ -175,11 +187,22 @@ def installation(settings: Settings | None = None) -> dict[str, Any]:
             else ("settings" if key in settings.engines else "search path"),
             "found": None if command is None else locate(command),
         }
+    tools: dict[str, dict[str, Any]] = {}
+    for key in sorted(TOOLS):
+        command = settings.tools.get(key) or find_tool(key)
+        tools[key] = {
+            "command": command,
+            "from": None
+            if command is None
+            else ("settings" if key in settings.tools else "search path"),
+            "found": None if command is None else locate(command),
+        }
     return {
         "settings_file": str(settings_path()),
         "packages": packages,
         "forcefields": forcefields,
         "engines": engines,
+        "tools": tools,
     }
 
 
@@ -209,6 +232,15 @@ def format_installation(report: dict[str, Any]) -> str:
     for key, entry in report["engines"].items():
         if entry["command"] is None:
             text = "not set, and none of " + ", ".join(PROGRAMS.get(key, ())) + " is on the path"
+        elif entry["found"] is None:
+            text = f"{entry['command']} (from the {entry['from']}) - not found"
+        else:
+            text = f"{entry['command']} (from the {entry['from']}), found at {entry['found']}"
+        lines.append(f"  {key}: {text}")
+    lines.append("other programs (optional):")
+    for key, entry in report.get("tools", {}).items():
+        if entry["command"] is None:
+            text = "not set, and none of " + ", ".join(TOOLS.get(key, ())) + " is on the path"
         elif entry["found"] is None:
             text = f"{entry['command']} (from the {entry['from']}) - not found"
         else:

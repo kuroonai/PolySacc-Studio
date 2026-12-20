@@ -1,0 +1,142 @@
+{
+ "seed": 2026,
+ "min_distance": 1.5,
+ "residues": 256,
+ "steps": [
+  {
+   "modification": "sulfate",
+   "pattern": "random",
+   "requested": {
+    "fraction": 0.5
+   },
+   "target_count": 16,
+   "candidates": 32,
+   "placed": 16,
+   "skipped_for_clashes": 0,
+   "shortfall": 0,
+   "achieved_ds": 0.0625,
+   "sites": [
+    [
+     6,
+     7,
+     "O6"
+    ],
+    [
+     22,
+     1,
+     "O6"
+    ],
+    [
+     31,
+     1,
+     "O6"
+    ],
+    [
+     23,
+     5,
+     "O6"
+    ],
+    [
+     23,
+     7,
+     "O6"
+    ],
+    [
+     30,
+     3,
+     "O6"
+    ],
+    [
+     14,
+     3,
+     "O6"
+    ],
+    [
+     15,
+     1,
+     "O6"
+    ],
+    [
+     30,
+     5,
+     "O6"
+    ],
+    [
+     23,
+     1,
+     "O6"
+    ],
+    [
+     23,
+     3,
+     "O6"
+    ],
+    [
+     31,
+     5,
+     "O6"
+    ],
+    [
+     30,
+     7,
+     "O6"
+    ],
+    [
+     7,
+     5,
+     "O6"
+    ],
+    [
+     6,
+     3,
+     "O6"
+    ],
+    [
+     14,
+     7,
+     "O6"
+    ]
+   ]
+  }
+ ],
+ "substituents": 16,
+ "degree_of_substitution": 0.0625,
+ "ds_by_position": {
+  "O6": 0.0625
+ },
+ "ds_by_modification": {
+  "sulfate": 0.0625
+ },
+ "charge_before_counterions": -16,
+ "counterions": {
+  "sodium": 16
+ },
+ "net_charge": 0,
+ "surface_residues": 128,
+ "surface_ds": 0.125,
+ "surface_ds_by_modification": {
+  "sulfate": 0.125
+ },
+ "surface_sites": {
+  "O2": 64,
+  "O3": 64,
+  "O6": 64
+ },
+ "content_mmol_per_kg": {
+  "sulfate": 374.06880247483923
+ },
+ "element_wt_percent": {
+  "S": 1.1992645807343345
+ },
+ "surface_area_nm2": 51.22630715461057,
+ "surface_charge_e_per_nm2": -0.3123395163291589,
+ "envelope_area_nm2": 19.81931975649247,
+ "envelope_charge_e_per_nm2": -0.807293095655247,
+ "envelope_faces": [
+  [
+   1,
+   1,
+   0
+  ]
+ ]
+}

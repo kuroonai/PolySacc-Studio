@@ -569,8 +569,13 @@ about 1.4, so the first value is always the lower one. Three points to keep in m
 
 \begin{itemize}
 \item The outer shape includes the two ends of a finite crystal.
-\item The outer shape of a slab is both of its faces, also when only one of them
-  carries groups. A crystal that fills the box in all three directions has no outer
+\item When every step names crystal faces, the area of the outer shape is that of
+  those faces alone, and the log names them. A slab with groups on its upper face is
+  counted with that one face; with both faces named, with both. For a slab the area of
+  a face is exact. For a rod or a finite crystal it is the part of the outer shape
+  that looks along the normal of the face, an estimate good to 10 to 20\,\% for
+  small crystals, whose rounded corners belong to no face.
+\item A crystal that fills the box in all three directions has no outer
   shape; only the value per accessible area is then given.
 \item All the charge of the polymer is counted, also that of groups placed in the
   interior and of residues that are charged as built.
@@ -664,6 +669,48 @@ equilibrated liquid: minimize, then equilibrate. The box of a slab should not ch
 in $x$ and $y$, which would strain the crystal; let only $z$ change during
 equilibration (semi-isotropic pressure coupling), or check the density of the water
 far from the surface after a run at constant volume.
+
+\subsection{The simulation cell and where the water goes}\label{sec:cell}
+
+By default the box is the structure with its padding, the structure is in the middle
+and water fills all the free space. On page 4 of the window, and with the keys
+\code{cell} and \code{solvate} of a recipe, you can set:
+
+\begin{itemize}
+\item \textbf{Box lengths} (\code{cell.x}, \code{y}, \code{z}; \code{--cell}): the
+  length of the box in a direction in which the structure is not periodic.
+\item \textbf{Structure along $z$} (\code{cell.position}, \code{cell.gap}): in the
+  middle of the box, or at its bottom or top.
+\item \textbf{Water goes} (\code{solvate.region}): everywhere, or only above or only
+  below the structure. The water starts inside the surface layer, so it reaches in
+  between groups and counterions.
+\item \textbf{Limit the layer of water} (\code{solvate.thickness}): water to that
+  depth beyond the outermost atoms; the rest of the box stays empty.
+\end{itemize}
+
+A slab at the bottom of a box 65\A\ high with water only above it:
+\begin{lstlisting}
+cell: {z: 65.0, position: bottom}
+solvate: {region: above}
+\end{lstlisting}
+The simulation repeats the box in all directions, so water that reaches the top of
+the box is next to the bottom of the structure in the box above. Limit the layer of
+water to leave empty space if that is not wanted.
+
+\textbf{Packmol.} The water molecules are placed on a lattice by default. The
+program Packmol (Mart\'{\i}nez et al., J.\ Comput.\ Chem.\ 2009, 30, 2157,
+doi:10.1002/jcc.21224) can place them instead: \menu{Water placed by} on page 4,
+\code{solvate.packer: packmol}, \code{--packer packmol}. It is optional and is
+installed separately; its command is set in \menu{Tools > Settings} or with
+\code{polysacc config --tool packmol packmol}. The number of molecules is the same
+with both methods. Packmol's input and output are kept in the directory
+\code{packmol} of the output, and it is used for boxes with right angles only.
+
+\textbf{The minimum-image convention.} Every periodic width of the box must be at
+least twice the cut-off, or an atom would interact with two images of another. The
+log checks this for each engine and warns with the direction that is too narrow:
+make the structure larger there or lower the cut-off. With the default cut-offs the
+box must be 24\A\ wide for CHARMM36, and 20\A\ for GLYCAM06 in GROMACS and LAMMPS.
 
 \subsection{The cut-off}
 
@@ -780,7 +827,8 @@ computer and not to a recipe:
 \item \textbf{Simulation programs}: the command that starts GROMACS, LAMMPS, AMBER,
   CHARMM and NAMD: a name on the search path, a full path, or a command such as
   \code{wsl gmx} for a program inside the Windows Subsystem for Linux. \menu{Find}
-  looks for the usual names.
+  looks for the usual names. The page also has the command of Packmol, which is
+  optional.
 \item \textbf{Installation}: the packages with their versions and everything above
   as one report.
 \end{itemize}
@@ -923,7 +971,9 @@ functionalize:
     surface_ds: 0.15       # or ds, fraction, count, sites
     positions: [O6]
   counterions: {ion: sodium}
+cell: {z: 80.0, position: bottom}   # optional: box lengths, place along z
 solvate: {padding: 12.0, density: 0.997}
+                           # region: above, thickness: 20.0, packer: packmol
 forcefield:
   id: charmm36             # directory: only if not in the settings
 export:
@@ -988,6 +1038,14 @@ Finite cellulose II crystals built with versions before 17 December 2026 had the
 antiparallel chains displaced along the chain axis. Rebuild any such structure.
 
 \section{Where to read more}
+
+\textbf{Tutorials.} The directory \code{docs/tutorials} has eight worked examples,
+each with a recipe that runs as it is, the same build step by step on the command
+line, and the same build in the window: a dry nanocrystal; a fibril of infinite
+chains in water; a sulfated nanocrystal with counterions; a sulfated (110) surface
+under water with GLYCAM06 (with the files it writes); a slab oxidized on both faces
+with water films placed by Packmol; a bulk crystal; a batch of runs; and a single
+chain in water for AMBER.
 
 The \code{docs} directory of the source holds the detailed documents:
 \code{GUI.md} (the window), \code{CLI.md} (commands and recipes), \code{BUILDER.md}

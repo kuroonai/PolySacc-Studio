@@ -1,0 +1,15 @@
+# Tutorial 1: a finite cellulose I-beta nanocrystal, dry.
+kind: recipe
+name: nanocrystal
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  faces:                         # the cross-section: two pairs of faces
+  - {hkl: [1, 1, 0], layers: 6}
+  - {hkl: [1, -1, 0], layers: 6}
+  dp: 20                         # residues per chain
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+structure_files: [pdb, gro]
+output: out/01_nanocrystal

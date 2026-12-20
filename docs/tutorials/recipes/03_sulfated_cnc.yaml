@@ -1,0 +1,24 @@
+# Tutorial 3: a sulfated nanocrystal with sodium counterions, in water.
+kind: recipe
+name: sulfated_cnc
+seed: 2026
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  faces:
+  - {hkl: [1, 1, 0], layers: 6}
+  - {hkl: [1, -1, 0], layers: 6}
+  dp: 20
+functionalize:
+  steps:
+  - modification: sulfate
+    surface_ds: 0.2              # sulfate groups per surface residue
+    positions: [O6]
+  counterions: {ion: sodium}
+  charge_area: outer             # surface charge density per area of the outer shape
+solvate: {padding: 12.0}
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+- {engine: lammps}
+output: out/03_sulfated_cnc

@@ -1,0 +1,13 @@
+# Tutorial 8: one cellulose chain of eight residues in water, for the AMBER programs.
+kind: recipe
+name: chain
+seed: 8
+structure:
+  type: chain
+  sequence: "DGlcpb1-4DGlcpb1-4DGlcpb1-4DGlcpb1-4DGlcpb1-4DGlcpb1-4DGlcpb1-4DGlcpb1-OH"
+solvate: {padding: 12.0}
+forcefield: {id: glycam06}
+export:
+- {engine: gromacs}
+- {engine: amber}
+output: out/08_chain_in_water

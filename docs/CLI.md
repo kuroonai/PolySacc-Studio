@@ -176,11 +176,24 @@ different questions:
 
 The accessible area is about 1.4 times the area of the outer shape for a
 cellulose I-beta crystal of 36 chains, so the first density is lower by that
-factor. The outer shape includes the two ends of a finite crystal, and both
-faces of a slab, also when only one of them carries groups. It is not defined
-for a crystal that fills the box in all three directions; the value is then 0.
-All the charge of the polymer is counted, also that of groups placed in the
-interior.
+factor. The outer shape includes the two ends of a finite crystal. It is not
+defined for a crystal that fills the box in all three directions; the value is
+then 0. All the charge of the polymer is counted, also that of groups placed
+in the interior.
+
+**Only the faces that carry the groups.** When every step names crystal faces
+(`--face`, `faces:` in a recipe), the area of the outer shape is that of those
+faces alone, and the log names them:
+
+    per area of the faces (1 1 0) that the groups were put on, of the smooth outer shape (19.82 nm2): -0.8073 e/nm2
+
+A slab sulfated on its upper face is counted with one face; with both faces
+named, with both. For a slab the area of a face is exact, the area of the box
+along the surface. For a rod or a finite crystal it is the part of the convex
+hull that looks along the normal of the face (within 20 degrees); the rounded
+corners of a small crystal belong to no face, so this is an estimate, good to
+about 10 to 20 % for crystals of a few nanometres. If a step names no face,
+the whole outer shape is used.
 
 Both values are always in the log and in the results. Which of them is *the*
 surface charge density of a run, the one in the summary of the window and in
@@ -206,6 +219,11 @@ files. Engines: `gromacs`, `charmm`, `namd`, `amber`, `lammps` (`charmm` and
 | `--cutoff A` | non-bonded cut-off of the starter input files, in angstrom (see below) |
 | `--solvate [PADDING]` | fill a box with water, PADDING angstrom around the structure (default 12); `--no-solvate` removes it |
 | `--solvent-density G_PER_CM3` | density of the water in the free volume of the box (default 0.997, liquid water at 25 C); see `EXPORT.md`, "Adding water" |
+| `--solvent-region all\|above\|below` | water everywhere in the box (default), or only above or only below the structure along z |
+| `--solvent-thickness A` | limit the water to a layer this deep next to the structure; the rest of the box stays empty |
+| `--packer lattice\|packmol` | what places the water molecules: the built-in lattice (default) or the program Packmol |
+| `--cell X Y Z` | lengths of the box in angstrom; 0 for a length that the structure sets, as it always does in its periodic directions |
+| `--position center\|bottom\|top`, `--gap A` | where the structure is in the box along z, and how far from that end |
 | `--allow-incomplete` | write files even when parameters are missing; such files are not fit for simulation |
 | `--allow-periodic-bonds` | AMBER only: write a topology with bonds across the box |
 
@@ -249,6 +267,7 @@ and stores where things are, so that recipes need not name a directory.
 | `--water-dir FORCEFIELD DIR` | directory of its water and ion files, where they are separate |
 | `--engine ENGINE COMMAND` | the command that starts a simulation program, for example `gromacs gmx` or `gromacs "wsl gmx"` |
 | `--find-engines` | store the programs found on the search path |
+| `--tool PROGRAM COMMAND` | the command that starts another, optional program: `packmol packmol` |
 
 ```bash
 polysacc config --ff-dir charmm36 ~/toppar_c36 --find-engines
@@ -261,6 +280,48 @@ file (Tools > Settings). A directory given in the recipe or with `--ff-dir` of
 `polysacc export` comes first, then the environment variable
 `POLYSACC_FF_<ID>`, then the settings. The commands of the programs are
 used by `polysacc minimize` and by the Build menu of the window.
+
+### The simulation cell and where the water goes
+
+By default the box is the structure plus its padding, the structure is in the
+middle, and water fills all the free space. Three settings change that:
+
+- `cell` (`--cell`, `--position`, `--gap`): the length of the box in any
+  direction in which the structure is not periodic, and the place of the
+  structure along z: in the middle, or at the bottom or the top of the box.
+- `solvate.region` (`--solvent-region`): water only above or only below the
+  structure. The water starts inside the surface layer, so it reaches in
+  between groups and counterions.
+- `solvate.thickness` (`--solvent-thickness`): a layer of water of that depth
+  beyond the outermost atoms; the rest of the box stays empty.
+
+A crystal at the bottom of its box with water on top of it:
+
+    polysacc export gromacs --forcefield glycam06 --cell 0 0 65 --position bottom \
+        --solvate --solvent-region above
+
+The box is periodic in the simulation, so water that reaches the top of the
+box is next to the bottom of the structure in the box above. Use `thickness`
+to leave empty space if that is not wanted. `docs/tutorials/` has complete
+examples.
+
+### Packmol
+
+`--packer packmol` (`solvate.packer: packmol`) lets the program Packmol place
+the water molecules. It is optional and not part of this package; install it
+(`conda install -c conda-forge packmol`, or `pip install packmol`) and name
+its command once with `polysacc config --tool packmol packmol`. The structure
+is given to it as a fixed molecule in a periodic box, with the number of
+molecules worked out here from the density. The input file and Packmol's
+output are kept in `packmol/` of the output directory. It is used for boxes
+with right angles only. Cite Martinez et al., J. Comput. Chem. 2009, 30, 2157
+(doi:10.1002/jcc.21224) when you use it.
+
+### The minimum-image convention
+
+The log checks every periodic width of the box against the cut-off of each
+engine: a width below twice the cut-off is a warning that names the
+direction. Make the structure larger there, or lower the cut-off.
 
 ### The cut-off
 
@@ -317,7 +378,9 @@ functionalize:
     ds: 0.08
     pattern: uniform       # random (default), uniform, blockwise
   counterions: {ion: sodium}
+cell: {z: 80.0, position: bottom}          # optional: box lengths x, y, z; where the structure is along z
 solvate: {padding: 12.0, density: 0.997}   # density in g/cm3; 0.997 if left out
+                                           # region: above | below, thickness: 20.0, packer: packmol
 forcefield:
   id: charmm36
   directory: /path/to/toppar      # or the environment variable POLYSACC_FF_CHARMM36
@@ -333,6 +396,7 @@ your own definition files), `structure.padding`, `structure.center`; per step
 `chains`, `residue_numbers`, `end`, `block_length`, `min_exposure`,
 `face_depth`, `face_inset`; `functionalize.min_distance`;
 `counterions.distance` and `clearance`; `solvate.solvent` and `clearance`;
+`cell.gap`;
 `forcefield.water`, `water_directory`, `extra_files` (your own parameter
 files, marked as user-supplied in the log); per export `allow_incomplete`
 and `allow_periodic_bonds`. A single molecule is

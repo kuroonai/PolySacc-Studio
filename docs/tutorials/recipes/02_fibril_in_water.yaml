@@ -1,0 +1,19 @@
+# Tutorial 2: a fibril of infinite chains in water.
+kind: recipe
+name: fibril
+seed: 1
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  faces:
+  - {hkl: [1, 1, 0], layers: 6}
+  - {hkl: [1, -1, 0], layers: 6}
+  repeats: 6                     # unit cells along the chains (two residues each)
+  periodic_chain: true           # each chain is bonded to its own image
+  padding: 12.0                  # space between the fibril and the sides of the box
+solvate: {density: 0.997}
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+- {engine: namd}
+output: out/02_fibril_in_water

@@ -816,6 +816,51 @@ class ExportPanel(QGroupBox):
             "Density of the water in the free volume of the box: the box less the volume "
             "of the structure. It fixes the number of water molecules."
         )
+        self.region = QComboBox()
+        for key, label in (
+            ("all", "Everywhere in the box"),
+            ("above", "Only above the structure (along z)"),
+            ("below", "Only below the structure (along z)"),
+        ):
+            self.region.addItem(label, key)
+        self.region.setToolTip(
+            "Where the water goes. The box is periodic: water that reaches the top of "
+            "the box is next to what is at its bottom."
+        )
+        self.limit_layer = QCheckBox("Limit the layer of water to")
+        self.thickness = _real(1.0, 1000.0, 30.0)
+        self.thickness.setSuffix(" A")
+        self.thickness.setToolTip(
+            "Depth of the water next to the structure; the rest of the box stays empty."
+        )
+        self.packer = QComboBox()
+        self.packer.addItem("The built-in lattice", "lattice")
+        self.packer.addItem("Packmol (a separate program; see Tools > Settings)", "packmol")
+        self.cell_lengths = {}
+        self.cell_checks = {}
+        for axis in "xyz":
+            self.cell_checks[axis] = QCheckBox(axis)
+            self.cell_lengths[axis] = _real(1.0, 10000.0, 80.0)
+            self.cell_lengths[axis].setSuffix(" A")
+            self.cell_lengths[axis].setEnabled(False)
+            self.cell_checks[axis].toggled.connect(self.cell_lengths[axis].setEnabled)
+            self.cell_checks[axis].setToolTip(
+                f"Set the length of the box along {axis}. Only for a direction in which "
+                "the structure is not periodic."
+            )
+        self.position = QComboBox()
+        for key, label in (
+            ("center", "In the middle of the box"),
+            ("bottom", "At the bottom of the box"),
+            ("top", "At the top of the box"),
+        ):
+            self.position.addItem(label, key)
+        self.gap = _real(0.0, 1000.0, 0.0)
+        self.gap.setSuffix(" A from that end")
+        self.gap.setEnabled(False)
+        self.position.currentIndexChanged.connect(
+            lambda: self.gap.setEnabled(self.position.currentData() != "center")
+        )
         self.forcefield = _combo(
             {key: entry["name"] for key, entry in options["forcefields"].items()},
             none="None (structure files only)",
@@ -838,6 +883,14 @@ class ExportPanel(QGroupBox):
         form = QFormLayout(self)
         form.addRow(_row(self.solvate, self.solvent_padding))
         form.addRow("Water density", self.solvent_density)
+        form.addRow("Water goes", self.region)
+        form.addRow(_row(self.limit_layer, self.thickness))
+        form.addRow("Water placed by", self.packer)
+        form.addRow(
+            "Box lengths",
+            _row(*(w for axis in "xyz" for w in (self.cell_checks[axis], self.cell_lengths[axis]))),
+        )
+        form.addRow("Structure along z", _row(self.position, self.gap))
         form.addRow("Force field", self.forcefield)
         form.addRow("Force-field files", self.directory)
         form.addRow("Water model", self.water)
@@ -858,11 +911,27 @@ class ExportPanel(QGroupBox):
         self.cutoff.setEnabled(False)
         self.solvent_padding.setEnabled(False)
         self.solvent_density.setEnabled(False)
+        self.thickness.setEnabled(False)
+        for widget in (self.region, self.limit_layer, self.packer):
+            widget.setEnabled(False)
+            self.solvate.toggled.connect(widget.setEnabled)
+        self.solvate.toggled.connect(
+            lambda on: self.thickness.setEnabled(on and self.limit_layer.isChecked())
+        )
+        self.limit_layer.toggled.connect(self.thickness.setEnabled)
         self._forcefield_changed()
         for signal in (
             self.solvate.toggled,
             self.solvent_padding.valueChanged,
             self.solvent_density.valueChanged,
+            self.region.currentIndexChanged,
+            self.limit_layer.toggled,
+            self.thickness.valueChanged,
+            self.packer.currentIndexChanged,
+            *(box.toggled for box in self.cell_checks.values()),
+            *(box.valueChanged for box in self.cell_lengths.values()),
+            self.position.currentIndexChanged,
+            self.gap.valueChanged,
             self.forcefield.currentIndexChanged,
             self.directory.changed,
             self.water.currentIndexChanged,
@@ -937,14 +1006,28 @@ class ExportPanel(QGroupBox):
         self.location_note.setVisible(bool(note))
 
     def data(self) -> dict[str, Any]:
-        """The ``solvate``, ``forcefield``, ``export`` and ``structure_files`` keys."""
+        """The ``cell``, ``solvate``, ``forcefield``, ``export`` and
+        ``structure_files`` keys."""
         solvate = None
         if self.solvate.isChecked():
             solvate = {
                 **self._extra.get("solvate", {}),
                 "padding": self.solvent_padding.value(),
                 "density": self.solvent_density.value(),
+                "region": self.region.currentData(),
+                "thickness": self.thickness.value() if self.limit_layer.isChecked() else None,
+                "packer": self.packer.currentData(),
             }
+        cell: dict[str, Any] | None = {
+            axis: self.cell_lengths[axis].value()
+            for axis in "xyz"
+            if self.cell_checks[axis].isChecked()
+        }
+        assert cell is not None
+        if self.position.currentData() != "center":
+            cell["position"] = self.position.currentData()
+            cell["gap"] = self.gap.value()
+        cell = cell or None
         forcefield = None
         export: list[dict[str, Any]] = []
         if self.forcefield.currentData() is not None:
@@ -963,6 +1046,7 @@ class ExportPanel(QGroupBox):
                     kept = self._entries.get(key, {"engine": key})
                     export.append({**kept, "cutoff": cutoff})
         return {
+            "cell": cell,
             "solvate": solvate,
             "forcefield": forcefield,
             "export": export,
@@ -978,13 +1062,28 @@ class ExportPanel(QGroupBox):
         forcefield = recipe.get("forcefield")
         self._extra = {
             "solvate": {
-                k: v for k, v in (solvate or {}).items() if k not in ("padding", "density")
+                k: v
+                for k, v in (solvate or {}).items()
+                if k not in ("padding", "density", "region", "thickness", "packer")
             },
             "forcefield": {k: v for k, v in (forcefield or {}).items() if k in ("extra_files",)},
         }
         self.solvate.setChecked(solvate is not None)
         self.solvent_padding.setValue((solvate or {}).get("padding", 12.0))
         self.solvent_density.setValue((solvate or {}).get("density", 0.997))
+        _select(self.region, (solvate or {}).get("region", "all"))
+        thickness = (solvate or {}).get("thickness")
+        self.limit_layer.setChecked(thickness is not None)
+        if thickness is not None:
+            self.thickness.setValue(thickness)
+        _select(self.packer, (solvate or {}).get("packer", "lattice"))
+        cell = recipe.get("cell") or {}
+        for axis in "xyz":
+            self.cell_checks[axis].setChecked(cell.get(axis) is not None)
+            if cell.get(axis) is not None:
+                self.cell_lengths[axis].setValue(cell[axis])
+        _select(self.position, cell.get("position", "center"))
+        self.gap.setValue(cell.get("gap", 0.0))
         _select(self.forcefield, forcefield["id"] if forcefield else None)
         self.directory.set_text((forcefield or {}).get("directory"))
         _select(self.water, (forcefield or {}).get("water"))

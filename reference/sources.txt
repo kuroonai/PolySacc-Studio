@@ -4,3 +4,4 @@ https://github.com/jgrll/Nanocraft/
 https://github.com/andre-aracaetano/cellulose-modeler/blob/main/CITATION.cff
 https://github.com/jordancaraballo/functionalizedCellulose
 https://code.google.com/archive/p/cellulose-builder/
+https://m3g.github.io/packmol/

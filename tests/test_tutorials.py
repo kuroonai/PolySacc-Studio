@@ -1,0 +1,44 @@
+"""The recipes of the tutorials in docs/tutorials are valid and build."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from polysacc.recipe import check, expand, load_recipe, preview
+from polysacc.recipe.run import _registry
+
+RECIPES = sorted((Path(__file__).resolve().parents[1] / "docs/tutorials/recipes").glob("*.yaml"))
+
+
+def test_there_is_a_recipe_for_every_tutorial():
+    pages = sorted(p.name[:2] for p in RECIPES[0].parents[1].glob("0*.md"))
+    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 8
+
+
+@pytest.mark.parametrize("path", RECIPES, ids=lambda p: p.stem)
+def test_tutorial_recipe_is_valid(path):
+    recipe = load_recipe(path)
+    assert check(recipe, _registry(recipe, path.parent)) == []
+    assert recipe.output.startswith("out/")  # nothing is written next to the recipes
+
+
+def test_the_slab_tutorial_builds_what_its_page_says():
+    """Without the force field (its files are not part of the package)."""
+    recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("04")))
+    result = preview(recipe.model_copy(update={"forcefield": None, "export": ()}))
+    system, report = result.system, result.report
+    assert (system.n_atoms, system.n_residues) == (13723, 3033)
+    assert [round(float(v), 2) for v in system.box.parameters[:3]] == [41.52, 47.73, 65.0]
+    assert system.box.periodic == (True, True, True)
+    assert report.substituents == 16 and report.counterions == {"sodium": 16}
+    assert report.envelope_faces == [[1, 1, 0]]
+    assert result.charge_density == pytest.approx(-0.8073, abs=1e-4)
+    assert system.provenance["solvent"]["molecules"] == 2761
+    assert result.formal_charge == 0 and result.warnings == []
+
+
+def test_the_sweep_tutorial_stands_for_six_runs():
+    recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("07")))
+    assert len(expand(recipe)) == 6

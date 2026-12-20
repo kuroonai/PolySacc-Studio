@@ -17,6 +17,7 @@ or transcribed data. **NONE** = no license granted, ideas only.
 | Cellulose Modeler | code (Python) | https://github.com/andre-aracaetano/cellulose-modeler | v0.8.0, commit `f9a15997b95e13e0b4073bb9d5a4b79927621a18` (2026-10-19) | MIT | `code/cellulose-modeler/` | downloaded (git clone) |
 | Nanocraft | code (Python, Jupyter) | https://github.com/jgrll/Nanocraft/ | v1.0.0, commit `84e57715692c27c93cb1026f8e8245739bb35717` (2026-12-15) | MIT | `code/Nanocraft/` | downloaded (git clone) |
 | functionalizedCellulose | code (Python 2 scripts) | https://github.com/jordancaraballo/functionalizedCellulose | commit `1bbd48be275706b8030f8f92e93dcdf20f080d22` (2019-09-04) | **NONE** (no license file or statement anywhere in the tree) | `code/functionalizedCellulose/` | downloaded (git clone) |
+| Packmol | program (optional packer for the solvent; run as installed, no code of it is used or included) | https://m3g.github.io/packmol/ ; https://github.com/m3g/packmol ; paper https://doi.org/10.1002/jcc.21224 | checked with 100.4.0 (conda-forge), 2026-12-19 | MIT | none (installed by the user; in WSL here: conda environment `packmol`) | not collected: external program only |
 
 Notes
 

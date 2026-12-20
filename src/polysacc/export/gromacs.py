@@ -200,14 +200,18 @@ def _molecule(
     """
     charmm = topology.family == "charmm"
     out = ["[ atoms ]", ";  nr  type  resnr  residue  atom  cgnr  charge  mass"]
-    types, charges, masses = topology.types.tolist(), topology.charges, topology.masses
-    residue, names = topology.atom_residue_names.tolist(), system.names.tolist()
-    first_serial = int(serial[start])
-    for a in range(start, stop):
-        n = a - start + 1
+    # only the atoms of this molecule are turned into lists: with the whole
+    # arrays here, a system of many molecules took time with their square
+    types = topology.types[start:stop].tolist()
+    residue = topology.atom_residue_names[start:stop].tolist()
+    names = system.names[start:stop].tolist()
+    charges, masses = topology.charges[start:stop].tolist(), topology.masses[start:stop].tolist()
+    numbers = (serial[start:stop] - int(serial[start]) + 1).tolist()
+    for k in range(stop - start):
+        n = k + 1
         out.append(
-            f"{n:7d} {types[a]:<6s} {int(serial[a]) - first_serial + 1:6d} {residue[a]:<5s} "
-            f"{names[a]:<5s} {n:7d} {charges[a]:12.6f} {masses[a]:10.4f}"
+            f"{n:7d} {types[k]:<6s} {numbers[k]:6d} {residue[k]:<5s} "
+            f"{names[k]:<5s} {n:7d} {charges[k]:12.6f} {masses[k]:10.4f}"
         )
     off = start - 1  # atom numbers in a molecule type start at 1
     if water is not None:

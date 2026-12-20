@@ -41,10 +41,21 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
   density times the box volume less the solvent-excluded volume of the
   structure (`docs/EXPORT.md`, "Adding water") (CHARMM36: TIP3P by default; SPC, SPC/E and TIP3P-PME
   with a warning. GLYCAM06: TIP3P, with the water and ion files of AmberTools)
+- a simulation cell you lay out: box lengths, the structure at the bottom,
+  middle or top of the box, water everywhere or only above or below the
+  structure, or as a layer of set depth; optionally placed by Packmol
+  (`docs/CLI.md`, "The simulation cell and where the water goes")
+- surface charge density per solvent-accessible area or per area of the outer
+  shape, and for the crystal faces that carry the groups alone
+- a check of the box against the minimum-image convention for each engine
 
 - the `polysacc` command line, recipe files and batch runs (`docs/CLI.md`)
 - the graphical interface, `polysacc studio`: a form, live counts and a 3D view
   with atom picking (`docs/GUI.md`)
+
+Start with the tutorials in `docs/tutorials/`: eight worked examples with
+recipes, command lines and the steps in the window, among them a sulfated
+(110) surface under water.
 
 See the roadmap in `CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
 

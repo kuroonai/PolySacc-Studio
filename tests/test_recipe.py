@@ -875,3 +875,187 @@ def test_the_area_of_the_surface_charge_density_is_chosen(tmp_path, capsys):
                 "-p", project) == 0  # fmt: skip
     assert load_recipe(project / "recipe.yaml").functionalize.charge_area == "outer"
     capsys.readouterr()
+
+
+# ----------------------------------------- the cell, the solvent region, Packmol
+WET_SLAB = {
+    "name": "wet",
+    "seed": 3,
+    "structure": {**SLAB, "slab": {"hkl": [1, 1, 0], "width": 3, "layers": 3}, "repeats": 3},
+    "functionalize": {
+        "charge_area": "outer",
+        "steps": [
+            {"modification": "sulfate", "fraction": 0.5, "positions": ["O6"],
+             "faces": [[1, 1, 0]]}
+        ],
+        "counterions": {"ion": "sodium"},
+    },
+    "cell": {"z": 60.0, "position": "bottom"},
+    "solvate": {"region": "above"},
+}  # fmt: skip
+
+FAKE_PACKMOL = """
+import sys
+from pathlib import Path
+lines = sys.stdin.read().splitlines()
+assert lines[1] == "tolerance 2.0" and any(line.startswith("pbc 0. 0. 0. ") for line in lines)
+number = [int(line.split()[1]) for line in lines if line.strip().startswith("number")]
+box = [line.split() for line in lines if line.strip().startswith("inside box")]
+assert number[0] == 1 and len(number) == 2 and len(box) == 1
+low, high = float(box[0][4]), float(box[0][7])
+fixed = Path("structure.xyz").read_text().splitlines()[2:]
+water = [row.split() for row in Path("solvent.xyz").read_text().splitlines()[2:]]
+out = [str(len(fixed) + 3 * number[1]), "packed"]
+for n in range(number[1]):  # the solvent first: the reader must find the structure
+    z = low + (high - low) * (n + 0.5) / number[1]
+    out += [f"{e} {float(x) + 3.0} {float(y) + 3.0} {float(c) + z}" for e, x, y, c in water]
+Path("packed.xyz").write_text("\\n".join(out + fixed) + "\\n")
+print("Success!")
+"""
+
+
+def test_a_slab_at_the_bottom_of_its_cell_with_water_above(tmp_path):
+    result = preview(parse_recipe(WET_SLAB))
+    system = result.system
+    in_water = (system.res_defs == "water")[system.resindex]
+    polymer = system.xyz[~in_water]
+    assert system.box.matrix[2, 2] == 60.0 and system.box.periodic == (True, True, True)
+    assert system.xyz[:, 2].min() == pytest.approx(0.0, abs=1e-6)
+    wet = system.provenance["solvent"]
+    assert wet["region"] == "above" and wet["shortfall"] == 0
+    oxygen = system.xyz[in_water][:, 2]
+    assert len(oxygen) == 3 * wet["molecules"] and oxygen.min() > np.median(polymer[:, 2])
+    assert "at the bottom of the box along z" in result.log
+    assert "the solvent is above the structure" in result.log
+    # the charge density is that of the one face that carries the groups
+    area = system.box.matrix[0, 0] * system.box.matrix[1, 1] / 100.0
+    assert result.report.envelope_faces == [[1, 1, 0]]
+    assert result.charge_density == pytest.approx(result.report.charge_before_counterions / area)
+    assert result.summary()["charge_faces"] == [[1, 1, 0]]
+
+    for cell, message in (
+        ({"x": 50.0}, "periodic along x"),
+        ({"z": 10.0}, "too short"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            preview(parse_recipe({**WET_SLAB, "cell": cell}))
+    with pytest.raises(RecipeError, match=r"cell\.gap"):
+        parse_recipe({**WET_SLAB, "cell": {"gap": -1.0}})
+    with pytest.raises(RecipeError, match=r"solvate\.region"):
+        parse_recipe({**WET_SLAB, "solvate": {"region": "sideways"}})
+
+
+def test_packmol_places_the_solvent_when_asked(tmp_path, monkeypatch):
+    """A stand-in program checks the input it is given and writes an output."""
+    import sys
+
+    from polysacc.recipe import packmol
+
+    fake = tmp_path / "fake packmol.py"
+    fake.write_text(FAKE_PACKMOL, encoding="utf-8")
+    settings = tmp_path / "settings.yaml"
+    monkeypatch.setenv("POLYSACC_SETTINGS", str(settings))
+    recipe = parse_recipe({**WET_SLAB, "solvate": {"region": "above", "packer": "packmol"}})
+    with pytest.raises(RecipeError, match="polysacc config --tool packmol"):
+        monkeypatch.setattr(packmol, "find_tool", lambda tool: None)
+        run(recipe, output=tmp_path / "none")
+    assert main(["config", "--tool", "packmol", f'"{sys.executable}" "{fake}"']) == 0
+    with pytest.raises(RecipeError, match="no program 'vmd'"):
+        main_ = __import__("polysacc.cli.main", fromlist=["_config"])
+        main_._config(main_._parser().parse_args(["config", "--tool", "vmd", "vmd"]))
+    result = run(recipe, output=tmp_path / "out")
+    wet = result.system.provenance["solvent"]
+    assert wet["packer"] == "program" and wet["molecules"] == wet["wanted"] > 100
+    assert "placed by Packmol (doi:10.1002/jcc.21224)" in result.log
+    folder = tmp_path / "out" / "packmol"
+    assert {p.name for p in folder.iterdir()} == {
+        "packmol.inp", "packmol.log", "structure.xyz", "solvent.xyz", "packed.xyz"
+    }  # fmt: skip
+    assert "Success!" in (folder / "packmol.log").read_text()
+    text = (folder / "packmol.inp").read_text()
+    assert "fixed 0. 0. 0. 0. 0. 0." in text and f"number {wet['wanted']}" in text
+    # the molecules are where the program put them, the structure where it was
+    dry = preview(recipe.model_copy(update={"solvate": None}))
+    assert np.allclose(result.system.xyz[: dry.system.n_atoms], dry.system.xyz)
+    first = result.system.xyz[dry.system.n_atoms :][:3].mean(axis=0)
+    assert first[2] > wet["zones"][0][0]
+    # the display does not start the program
+    shown = preview(recipe)
+    assert shown.system.provenance["solvent"]["packer"] == "lattice"
+    assert any("Packmol is run when the files are written" in note for note in shown.warnings)
+    assert "packmol/" in run(recipe, output=tmp_path / "dry", dry_run=True).log
+
+    # a program that fails, and a box that is not rectangular
+    fake.write_text("import sys; print('no'); sys.exit(173)", encoding="utf-8")
+    with pytest.raises(RecipeError, match="status 173"):
+        run(recipe, output=tmp_path / "bad")
+    alpha = {**WET_SLAB["structure"], "crystal": "cellulose_Ialpha",
+             "slab": {"hkl": [1, 0, 0], "width": 3, "layers": 3}}  # fmt: skip
+    oblique = parse_recipe({
+        "structure": alpha, "cell": {"z": 60.0}, "solvate": {"packer": "packmol"},
+    })  # fmt: skip
+    if not np.allclose(np.diag(np.diag(preview(oblique).system.box.matrix)),
+                       preview(oblique).system.box.matrix):  # fmt: skip
+        with pytest.raises(RecipeError, match="boxes with right angles only"):
+            run(oblique, output=tmp_path / "oblique")
+
+
+def test_the_box_is_checked_against_the_minimum_image_convention(tmp_path):
+    from polysacc.export.common import box_widths, minimum_image_problem, usual_cutoff
+
+    system = preview(parse_recipe(WET_SLAB)).system
+    widths = box_widths(system)
+    assert widths == pytest.approx(tuple(np.diag(system.box.matrix)))
+    assert minimum_image_problem(system, 0.5 * min(widths)) is None
+    problem = minimum_image_problem(system, 0.5 * min(widths) + 0.1)
+    assert "narrower than twice the cut-off" in problem and "minimum-image" in problem
+    assert usual_cutoff("charmm", "gromacs") == 12.0 and usual_cutoff("amber", "amber") == 8.0
+    assert usual_cutoff("amber", "gromacs") == 10.0
+    if not CHARMM36.is_dir():
+        pytest.skip("CHARMM36 files are not available")
+    forcefield = {"id": "charmm36", "directory": str(CHARMM36)}
+    narrow = parse_recipe({
+        **WET_SLAB, "structure": {**WET_SLAB["structure"], "repeats": 2},
+        "forcefield": forcefield, "export": [{"engine": "gromacs"}],
+    })  # fmt: skip
+    result = run(narrow, output=tmp_path / "narrow")
+    assert result.system.box.matrix[0, 0] < 24.0  # two repeats along the chains
+    assert any("gromacs: the box is narrower than twice the cut-off of 12.0 A" in note
+               for note in result.warnings)  # fmt: skip
+    short = narrow.model_copy(update={"export": (narrow.export[0].model_copy(
+        update={"cutoff": 6.0}),)})  # fmt: skip
+    result = run(short, output=tmp_path / "short")
+    assert not any("minimum-image" in note for note in result.warnings)
+    assert "minimum image: every periodic width of the box is at least twice" in result.log
+
+
+def test_command_line_cell_and_solvent_region(tmp_path, capsys):
+    project = tmp_path / "slab"
+    assert _cli("build", "crystal", "cellulose_Ibeta", "--slab", 1, 1, 0, 3, 3, "--repeats", 3,
+                "--periodic-chain", "-p", project) == 0  # fmt: skip
+    if not CHARMM36.is_dir():
+        pytest.skip("CHARMM36 files are not available")
+    assert _cli("export", "gromacs", "--forcefield", "charmm36", "--ff-dir", CHARMM36,
+                "--cutoff", 6, "--solvate", "--solvent-region", "above",
+                "--solvent-thickness", 20, "--cell", 0, 0, 70, "--position", "bottom",
+                "--gap", 1.5, "-p", project) == 0  # fmt: skip
+    recipe = load_recipe(project / "recipe.yaml")
+    assert (recipe.cell.x, recipe.cell.y, recipe.cell.z) == (None, None, 70.0)
+    assert (recipe.cell.position, recipe.cell.gap) == ("bottom", 1.5)
+    assert (recipe.solvate.region, recipe.solvate.thickness) == ("above", 20.0)
+    assert recipe.solvate.packer == "lattice"
+    assert "the solvent is above the structure" in capsys.readouterr().out
+
+
+def test_output_the_console_cannot_show_is_not_an_error(tmp_path, monkeypatch):
+    """A simulation program may print any character; the command line passes
+    it on with a replacement where the console has no such character."""
+    import io
+    import sys
+
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", stream)
+    assert main(["list", "engines"]) == 0
+    print("date: 2026\u5e74", file=sys.stdout)  # would raise without the replacement
+    stream.flush()
+    assert b"date: 2026?" in stream.buffer.getvalue()

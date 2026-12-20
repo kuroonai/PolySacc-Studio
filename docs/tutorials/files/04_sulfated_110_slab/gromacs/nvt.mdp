@@ -1,0 +1,22 @@
+; nvt starter settings written by PolySacc Studio 0.1.0.dev0.
+; Review them for your system before production use.
+integrator               = md
+dt                       = 0.002
+nsteps                   = 50000   ; 100 ps
+constraints              = h-bonds
+tcoupl                   = v-rescale
+tc-grps                  = System
+tau-t                    = 0.1
+ref-t                    = 300
+nstxout-compressed       = 5000
+nstenergy                = 500
+gen-vel                  = yes
+gen-temp                 = 300
+cutoff-scheme            = Verlet
+coulombtype              = PME
+rcoulomb                 = 1.0
+vdwtype                  = cutoff
+rvdw                     = 1.0
+DispCorr                 = EnerPres
+pbc                      = xyz
+periodic-molecules       = yes   ; chains are bonded across the box

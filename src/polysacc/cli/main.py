@@ -247,6 +247,44 @@ def _parser() -> argparse.ArgumentParser:
         "it fixes the number of molecules",
     )
     export.add_argument(
+        "--solvent-region",
+        choices=("all", "above", "below"),
+        help="where the solvent goes: everywhere in the box, or only above or below the "
+        "structure along z",
+    )
+    export.add_argument(
+        "--solvent-thickness",
+        type=float,
+        metavar="ANGSTROM",
+        help="depth of the layer of solvent next to the structure; the rest of the box stays empty",
+    )
+    export.add_argument(
+        "--packer",
+        choices=("lattice", "packmol"),
+        help="what places the solvent molecules: the built-in lattice (default) or the "
+        "program Packmol (see 'polysacc config --tool')",
+    )
+    export.add_argument(
+        "--cell",
+        type=float,
+        nargs=3,
+        metavar=("X", "Y", "Z"),
+        help="lengths of the box in angstrom; 0 for a length that the structure sets "
+        "(always so in its periodic directions)",
+    )
+    export.add_argument(
+        "--position",
+        choices=("center", "bottom", "top"),
+        help="where the structure is in the box along z (default center)",
+    )
+    export.add_argument(
+        "--gap",
+        type=float,
+        metavar="ANGSTROM",
+        help="with --position bottom or top: distance of the structure from that end "
+        "of the box (default 0)",
+    )
+    export.add_argument(
         "--allow-incomplete",
         action="store_true",
         help="write files even when parameters are missing (not for simulation)",
@@ -325,6 +363,10 @@ def _parser() -> argparse.ArgumentParser:
     config.add_argument(
         "--engine", nargs=2, action="append", default=[], metavar=("ENGINE", "COMMAND"),
         help="the command that starts a simulation program, for example: gromacs gmx",
+    )  # fmt: skip
+    config.add_argument(
+        "--tool", nargs=2, action="append", default=[], metavar=("PROGRAM", "COMMAND"),
+        help="the command that starts another program, for example: packmol packmol",
     )  # fmt: skip
     config.add_argument(
         "--find-engines", action="store_true",
@@ -450,8 +492,27 @@ def _export(args: argparse.Namespace) -> Recipe:
         data["solvate"] = {**(data.get("solvate") or {}), "padding": args.solvate}
     if args.solvent_density is not None:
         data["solvate"] = {**(data.get("solvate") or {}), "density": args.solvent_density}
+    for key, value in (
+        ("region", args.solvent_region),
+        ("thickness", args.solvent_thickness),
+        ("packer", args.packer),
+    ):
+        if value is not None:
+            data["solvate"] = {**(data.get("solvate") or {}), key: value}
     if args.no_solvate:
         data["solvate"] = None
+    cell = dict(data.get("cell") or {})
+    for key, length in zip("xyz", args.cell or ()):
+        if length < 0:
+            raise RecipeError("--cell: a length cannot be negative")
+        if length:
+            cell[key] = length
+        else:
+            cell.pop(key, None)
+    _set(cell, "position", args.position)
+    _set(cell, "gap", args.gap)
+    if cell:
+        data["cell"] = cell
     return parse_recipe(data, "polysacc export")
 
 
@@ -532,6 +593,11 @@ def _config(args: argparse.Namespace) -> str:
             raise RecipeError(f"there is no engine {key!r}; known: {', '.join(report['engines'])}")
         settings.engines[key] = command
         changed = True
+    for key, command in args.tool:
+        if key not in report["tools"]:
+            raise RecipeError(f"there is no program {key!r}; known: {', '.join(report['tools'])}")
+        settings.tools[key] = command
+        changed = True
     if args.find_engines:
         for key in report["engines"]:
             found = find_program(key)
@@ -547,6 +613,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line; returns the exit status."""
     args = _parser().parse_args(argv)
     out, err = sys.stdout, sys.stderr
+    for stream in (out, err):
+        # a program may print a character that the console cannot show (seen:
+        # the date of NAMD on Windows); it is replaced, not an error
+        try:
+            stream.reconfigure(errors="replace")  # type: ignore[union-attr]
+        except (AttributeError, ValueError):
+            pass
     try:
         if args.command == "studio":
             from polysacc.gui import launch

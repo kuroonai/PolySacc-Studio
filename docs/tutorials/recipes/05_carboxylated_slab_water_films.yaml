@@ -1,0 +1,26 @@
+# Tutorial 5: a (1-10) slab oxidized on both faces, with a film of water on each
+# face and empty space between the films; the water is placed by Packmol.
+kind: recipe
+name: slab_films
+seed: 5
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  slab: {hkl: [1, -1, 0], width: 4, layers: 4}
+  repeats: 4
+  periodic_chain: true
+functionalize:
+  steps:
+  - modification: carboxylate
+    fraction: 0.5
+    faces: [[1, -1, 0], [-1, 1, 0]]   # both faces of the slab
+  counterions: {ion: sodium}
+  charge_area: outer
+cell: {z: 100.0}                 # the slab stays in the middle of the box
+solvate:
+  thickness: 15.0                # 15 A of water on each face; the rest stays empty
+  packer: packmol                # needs the program Packmol; remove for the built-in lattice
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+output: out/05_carboxylated_slab_water_films

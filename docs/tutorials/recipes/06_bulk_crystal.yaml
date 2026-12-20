@@ -1,0 +1,15 @@
+# Tutorial 6: a crystal that fills the box, periodic in all three directions.
+kind: recipe
+name: bulk
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  supercell: {na: 4, nb: 4, periodic: [true, true]}
+  repeats: 4
+  periodic_chain: true
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+- {engine: lammps}
+structure_files: [pdb, cif]
+output: out/06_bulk_crystal

@@ -864,3 +864,53 @@ def test_outer_shape_of_periodic_structures(registry):
         registry=registry,
     )  # fmt: skip
     assert envelope_area(bulk, np.arange(bulk.n_atoms)) == 0.0
+
+
+def test_charge_density_per_the_faces_that_carry_the_groups(registry):
+    """Where every step names crystal faces, the outer area is that of those
+    faces: one face of a slab, both when both are named, the sides of a rod."""
+    from polysacc.chem.exposure import face_area
+
+    sheet = build_crystal(
+        "cellulose_Ibeta", slab((1, 1, 0), 3, 3), repeats=3, periodic_chain=True,
+        up=(1, 1, 0), registry=registry,
+    )  # fmt: skip
+    one_face = sheet.box.matrix[0, 0] * sheet.box.matrix[1, 1] / 100.0
+
+    def report(faces, system=sheet):
+        scope = Scope(positions=("O6",), faces=faces, location="surface" if not faces else "any")
+        return functionalize(
+            system, [Step("sulfate", Target(fraction=0.5), scope)], seed=1, registry=registry
+        )[1]
+
+    top, both, anywhere = report(((1, 1, 0),)), report(((1, 1, 0), (-1, -1, 0))), report(None)
+    assert top.envelope_faces == [[1, 1, 0]]
+    assert top.envelope_area_nm2 == pytest.approx(one_face)
+    assert top.envelope_charge_e_per_nm2 == pytest.approx(top.charge_before_counterions / one_face)
+    assert both.envelope_faces == [[1, 1, 0], [-1, -1, 0]]
+    assert both.envelope_area_nm2 == pytest.approx(2 * one_face)
+    assert both.charge_before_counterions == 2 * top.charge_before_counterions
+    assert both.envelope_charge_e_per_nm2 == pytest.approx(top.envelope_charge_e_per_nm2)
+    assert anywhere.envelope_faces == [] and anywhere.envelope_area_nm2 == pytest.approx(
+        2 * one_face
+    )
+    assert "per area of the faces (1 1 0) that the groups were put on" in top.summary()
+    # a face the slab does not have: nothing is placed and the whole shape is kept
+    side = report(((1, -1, 0),))
+    assert side.substituents == 0 and side.envelope_faces == []
+
+    faces = Faces((Face((1, 1, 0), 5), Face((1, -1, 0), 5)))
+    for rod in (
+        build_crystal("cellulose_Ibeta", faces, repeats=3, periodic_chain=True, registry=registry),
+        build_crystal("cellulose_Ibeta", faces, dp=6, registry=registry),
+    ):
+        atoms = np.arange(rod.n_atoms)
+        whole = report(None, rod).envelope_area_nm2
+        four = [(1, 1, 0), (-1, -1, 0), (1, -1, 0), (-1, 1, 0)]
+        areas = [face_area(rod, atoms, face_normal(rod, hkl, registry)) / 100.0 for hkl in four]
+        # an estimate for a small crystal, whose corners are rounded: opposite
+        # faces are alike, and the four sides are most of the shape
+        assert areas[0] == pytest.approx(areas[1], rel=0.3)
+        assert areas[2] == pytest.approx(areas[3], rel=0.3)
+        assert 0.5 * whole < sum(areas) < whole
+        assert report(((1, 1, 0),), rod).envelope_area_nm2 == pytest.approx(areas[0])

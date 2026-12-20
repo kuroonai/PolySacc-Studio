@@ -13,6 +13,7 @@ import platform
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from polysacc.build import (
     build_crystal,
     build_glycan,
     parse_sequence,
+    place_in_cell,
     slab,
     solvate,
 )
@@ -42,7 +44,14 @@ from polysacc.core.system import System
 from polysacc.core.topology import Topology
 from polysacc.defs import Registry
 from polysacc.defs.models import ForceFieldDef, Source, WaterModel
-from polysacc.export import write_amber, write_charmm, write_gromacs, write_lammps
+from polysacc.export import (
+    minimum_image_problem,
+    usual_cutoff,
+    write_amber,
+    write_charmm,
+    write_gromacs,
+    write_lammps,
+)
 from polysacc.ff import assign, load_forcefield
 from polysacc.ff.load import forcefield_directory, water_files_directory
 from polysacc.io import write_gro, write_mmcif, write_pdb, write_xyz
@@ -55,6 +64,7 @@ from polysacc.recipe.model import (
     StepSpec,
     format_recipe,
 )
+from polysacc.recipe.packmol import pack
 from polysacc.recipe.scene import Scene, make_scene
 from polysacc.recipe.settings import load_settings
 
@@ -139,6 +149,7 @@ class Result:
             "envelope_charge_e_per_nm2": 0.0
             if report is None
             else report.envelope_charge_e_per_nm2,
+            "charge_faces": [] if report is None else [list(f) for f in report.envelope_faces],
             "charge_area": self.charge_area,
             "charge_density_e_per_nm2": self.charge_density,
             "counterions": {} if report is None else dict(report.counterions),
@@ -357,6 +368,8 @@ def _planned(recipe: Recipe) -> list[str]:
     files = [f"{recipe.name}.{extension}" for extension in recipe.structure_files]
     if recipe.functionalize is not None and recipe.functionalize.steps:
         files.append(f"{recipe.name}_functionalization.json")
+    if recipe.solvate is not None and recipe.solvate.packer == "packmol":
+        files.append("packmol/")
     files += [f"{ENGINES[entry.engine][0]}/" for entry in recipe.export]
     files.append(f"{recipe.name}.log")
     return files
@@ -510,13 +523,44 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                     else "solvent-accessible area"
                 ),
             ]
+        if recipe.cell is not None:
+            cell = recipe.cell
+            system = place_in_cell(
+                system,
+                lengths=(cell.x, cell.y, cell.z),
+                position=cell.position,
+                gap=cell.gap,
+                padding=recipe.solvate.padding
+                if recipe.solvate is not None
+                else getattr(recipe.structure, "padding", 10.0),
+            )
+            low, high = system.provenance["cell"]["structure_z"]
+            assert system.box is not None
+            log += [
+                "",
+                f"cell: the structure is at the {cell.position} of the box along z, from "
+                f"{low:.2f} to {high:.2f} A of {system.box.matrix[2, 2]:.2f} A",
+            ]
         if recipe.solvate is not None:
+            wanted = recipe.solvate
+            packer = None
+            if wanted.packer == "packmol":
+                if write:
+                    packer = partial(pack, directory=directory / "packmol")
+                else:
+                    unread.append(
+                        "solvent: this display places the molecules on the built-in lattice; "
+                        "Packmol is run when the files are written"
+                    )
             system = solvate(
                 system,
                 solvent=_solvent(recipe, registry),
-                padding=recipe.solvate.padding,
-                density=recipe.solvate.density,
-                clearance=recipe.solvate.clearance,
+                padding=wanted.padding,
+                density=wanted.density,
+                clearance=wanted.clearance,
+                region=wanted.region,
+                thickness=wanted.thickness,
+                packer=packer,
                 seed=recipe.seed,
                 registry=registry,
             )
@@ -524,6 +568,22 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
             log += [
                 "",
                 f"solvent: {wet['molecules']} molecules of {wet['definition']}",
+            ]
+            if packer is not None:
+                log.append(
+                    "  placed by Packmol (doi:10.1002/jcc.21224); its input and output are "
+                    "in packmol/"
+                )
+                for name in ("packmol.inp", "packmol.log"):
+                    files[f"packmol:{name}"] = directory / "packmol" / name
+            if wet["zones"] is not None:
+                ranges = " and ".join(f"{a:.2f} to {b:.2f} A" for a, b in wet["zones"])
+                where = {"all": "around", "above": "above", "below": "below"}[wet["region"]]
+                log.append(
+                    f"  the solvent is {where} the structure, at z from {ranges}; that space "
+                    f"is {wet['space'] / 1000.0:.3f} nm3 and the volumes below are those in it"
+                )
+            log += [
                 f"  box volume {wet['box_volume'] / 1000.0:.3f} nm3, volume of the structure "
                 f"{wet['solute_volume'] / 1000.0:.3f} nm3 (solvent-excluded), free volume "
                 f"{wet['free_volume'] / 1000.0:.3f} nm3",
@@ -593,6 +653,23 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 files.update({f"{folder}:{key}": path for key, path in written.items()})
                 if entry.cutoff is not None:
                     log.append(f"{entry.engine}: cut-off set to {entry.cutoff} A by the recipe")
+            # the minimum-image convention: every width of the box against the cut-off
+            checked: dict[float, list[str]] = {}
+            for entry in recipe.export:
+                cutoff = entry.cutoff or usual_cutoff(topology.family, entry.engine)
+                checked.setdefault(cutoff, []).append(entry.engine)
+            if not recipe.export:
+                checked[max(usual_cutoff(topology.family, e) for e in ENGINES)] = []
+            for cutoff, engines in sorted(checked.items()):
+                problem = minimum_image_problem(system, cutoff)
+                if problem is not None:
+                    unread.append((", ".join(engines) + ": " if engines else "") + problem)
+                elif system.box is not None and any(system.box.periodic):
+                    log.append(
+                        f"minimum image: every periodic width of the box is at least twice "
+                        f"the cut-off of {cutoff:.1f} A"
+                        + (f" ({', '.join(engines)})" if engines else "")
+                    )
 
     notes = [str(item.message) for item in caught] + unread
     if topology is not None and not topology.complete:

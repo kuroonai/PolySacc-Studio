@@ -54,6 +54,57 @@ def check_cutoff(cutoff: float | None) -> None:
         raise ExportError(f"a cut-off of {cutoff} A is too short; give at least {MIN_CUTOFF} A")
 
 
+# The cut-off of the starter files of each force-field family, in angstrom,
+# where the recipe gives none.
+USUAL_CUTOFF = {"charmm": 12.0, "amber": 8.0}
+USUAL_CUTOFF_BY_ENGINE = {("amber", "gromacs"): 10.0, ("amber", "lammps"): 10.0}
+
+
+def usual_cutoff(family: str, engine: str) -> float:
+    return USUAL_CUTOFF_BY_ENGINE.get((family, engine), USUAL_CUTOFF[family])
+
+
+def box_widths(system: System) -> tuple[float, float, float] | None:
+    """Distance between opposite faces of the box, per box vector."""
+    if system.box is None:
+        return None
+    matrix = np.asarray(system.box.matrix, dtype=float)
+    volume = abs(float(np.linalg.det(matrix)))
+    widths = [
+        volume / float(np.linalg.norm(np.cross(matrix[(i + 1) % 3], matrix[(i + 2) % 3])))
+        for i in range(3)
+    ]
+    return widths[0], widths[1], widths[2]
+
+
+def minimum_image_problem(system: System, cutoff: float) -> str | None:
+    """What is wrong with the box for a cut-off, or None.
+
+    With the minimum-image convention an atom interacts with the nearest
+    image of every other atom only. That is right when no atom can be within
+    the cut-off of two images of the same atom: every width of the box must
+    be at least twice the cut-off (Allen and Tildesley, Computer Simulation
+    of Liquids, 2nd ed., Oxford University Press 2017, section 1.6.3,
+    doi:10.1093/oso/9780198803195.001.0001).
+    """
+    widths = box_widths(system)
+    if widths is None:
+        return None
+    assert system.box is not None
+    short = [
+        f"{name} {width:.2f} A"
+        for name, width, periodic in zip("abc", widths, system.box.periodic)
+        if periodic and width < 2.0 * cutoff - 1e-6
+    ]
+    if not short:
+        return None
+    return (
+        f"the box is narrower than twice the cut-off of {cutoff:.1f} A ({2.0 * cutoff:.1f} A) "
+        f"along {', '.join(short)}: the minimum-image convention does not hold there. "
+        "Make the structure or the box larger in that direction, or lower the cut-off"
+    )
+
+
 def is_periodic_molecule(system: System) -> bool:
     """True if a bond crosses the box, as in a chain bonded to its own image."""
     return bool(system.n_bonds and np.any(system.bond_image != 0))
