@@ -1,0 +1,32 @@
+PolySacc Studio 0.1.0.dev0
+date: 2026-12-19T19:18:24-05:00
+python 3.12.10, numpy 2.5.5, Windows
+random seed: 0
+
+recipe:
+  kind: recipe
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    faces:
+    - hkl: [1, 1, 0]
+      layers: 4
+    - hkl: [1, -1, 0]
+      layers: 4
+    dp: 10
+  output: D:/GitHubrepos/CNC_simulation_builder/examples
+
+structure: 3408 atoms, 160 residues, 16 chains
+
+final structure: 3408 atoms, 160 residues
+
+citations:
+  crystal cellulose_Ibeta: Nishiyama, Langan, Chanzy, J. Am. Chem. Soc. 2002, 124, 9074-9082; doi:10.1021/ja0257319; https://www.crystallography.net/cod/4114994.html
+  structure data: 10.1021/ja0257319
+
+warnings:
+  none
+
+files:
+  system.pdb
+  system.log
