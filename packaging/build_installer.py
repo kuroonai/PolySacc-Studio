@@ -10,7 +10,9 @@ built on its own operating system. The directory is then packed:
     Windows   an installer (.exe) with Inno Setup when its compiler ISCC is
               found, and always a .zip of the directory
     macOS     a disk image (.dmg) with the application, made with hdiutil
-    Linux     a .tar.gz of the directory
+    Linux     an AppImage (one file that runs on most distributions), made
+              with appimagetool, which is downloaded when it is not installed,
+              and always a .tar.gz of the directory
 
 Everything is written to ``dist/``, which is not committed: installers are
 attached to a release (see packaging/README.md).
@@ -19,11 +21,13 @@ attached to a release (see packaging/README.md).
 from __future__ import annotations
 
 import argparse
+import os
 import platform
 import shutil
 import subprocess
 import sys
 import tarfile
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,7 +56,9 @@ def find_iscc() -> str | None:
     found = shutil.which("ISCC") or shutil.which("iscc")
     if found:
         return found
-    for base in (r"C:\Program Files (x86)", r"C:\Program Files"):
+    local = os.environ.get("LOCALAPPDATA", "")
+    bases = [r"C:\Program Files (x86)", r"C:\Program Files"]
+    for base in [*bases, str(Path(local) / "Programs")] if local else bases:
         for folder in ("Inno Setup 7", "Inno Setup 6"):
             candidate = Path(base) / folder / "ISCC.exe"
             if candidate.exists():
@@ -84,11 +90,67 @@ def pack_macos(stem: str) -> list[Path]:
     return [image]
 
 
+APPRUN = """#!/bin/sh
+# Starts the window. The command line is reached with '--cli' as the first
+# argument, or through a link to this file that is named 'polysacc'.
+HERE="$(dirname "$(readlink -f "$0")")"
+BUNDLE="$HERE/usr/lib/polysacc-studio"
+if [ "$(basename "${ARGV0:-$0}")" = "polysacc" ]; then
+    exec "$BUNDLE/polysacc" "$@"
+fi
+if [ "$1" = "--cli" ]; then
+    shift
+    exec "$BUNDLE/polysacc" "$@"
+fi
+exec "$BUNDLE/polysacc-studio" "$@"
+"""
+DESKTOP = """[Desktop Entry]
+Type=Application
+Name=PolySacc Studio
+Comment=Polysaccharide structure and simulation-input builder
+Exec=polysacc-studio %f
+Icon=polysacc-studio
+Categories=Science;Chemistry;Education;
+Terminal=false
+"""
+APPIMAGETOOL = (
+    "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-{}.AppImage"
+)
+
+
+def find_appimagetool() -> str:
+    found = shutil.which("appimagetool")
+    if found:
+        return found
+    arch = platform.machine()
+    tool = ROOT / "build" / f"appimagetool-{arch}.AppImage"
+    if not tool.exists():
+        tool.parent.mkdir(parents=True, exist_ok=True)
+        url = APPIMAGETOOL.format(arch)
+        print("+ download", url, flush=True)
+        urllib.request.urlretrieve(url, tool)
+    tool.chmod(0o755)
+    return str(tool)
+
+
 def pack_linux(stem: str) -> list[Path]:
     archive = DIST / f"{stem}.tar.gz"
     with tarfile.open(archive, "w:gz") as tar:
         tar.add(DIST / NAME, arcname=NAME)
-    return [archive]
+    appdir = ROOT / "build" / "PolySaccStudio.AppDir"
+    shutil.rmtree(appdir, ignore_errors=True)
+    shutil.copytree(DIST / NAME, appdir / "usr" / "lib" / NAME, symlinks=True)
+    (appdir / "AppRun").write_text(APPRUN, encoding="utf-8", newline="\n")
+    (appdir / "AppRun").chmod(0o755)
+    (appdir / f"{NAME}.desktop").write_text(DESKTOP, encoding="utf-8", newline="\n")
+    shutil.copy(ROOT / "packaging" / "icon.png", appdir / f"{NAME}.png")
+    image = DIST / f"{stem}.AppImage"
+    # the tool is an AppImage itself; unpacking it needs no FUSE (containers, CI)
+    environment = {**os.environ, "ARCH": platform.machine(), "APPIMAGE_EXTRACT_AND_RUN": "1"}
+    command = [find_appimagetool(), "--no-appstream", str(appdir), str(image)]
+    print("+", " ".join(command), flush=True)
+    subprocess.run(command, cwd=ROOT, check=True, env=environment)
+    return [archive, image]
 
 
 def main() -> int:

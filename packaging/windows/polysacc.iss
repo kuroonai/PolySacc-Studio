@@ -22,6 +22,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequiredOverridesAllowed=dialog
 ChangesEnvironment=yes
 WizardStyle=modern
+SetupIconFile=..\icon.ico
+UninstallDisplayIcon={app}\polysacc-studio.exe
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked

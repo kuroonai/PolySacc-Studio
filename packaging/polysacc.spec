@@ -24,13 +24,14 @@ manual = ROOT / "docs" / "manual" / "polysacc_manual.pdf"
 if manual.exists():
     datas.append((str(manual), "."))
 
-# Qt modules that the window does not use; leaving them out roughly halves the bundle
+# Qt modules that the window does not use; leaving them out roughly halves the bundle.
+# matplotlib must stay: pyvista imports it for its colours.
 excludes = [
     "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
     "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.QtPdf",
     "PySide6.QtMultimedia", "PySide6.Qt3DCore", "PySide6.QtCharts", "PySide6.QtDataVisualization",
     "PySide6.QtDesigner", "PySide6.QtBluetooth", "PySide6.QtSql", "PySide6.QtTest",
-    "tkinter", "matplotlib", "IPython", "pytest", "hypothesis", "openmm",
+    "tkinter", "IPython", "pytest", "hypothesis", "openmm",
 ]  # fmt: skip
 hidden = ["vtkmodules.all", "pyvistaqt"]
 
@@ -46,14 +47,20 @@ def analysis(script):
     )
 
 
+# the icon: .ico on Windows; on macOS PyInstaller converts the .png (needs Pillow)
+icon = str(ROOT / "packaging" / ("icon.ico" if sys.platform == "win32" else "icon.png"))
+if sys.platform.startswith("linux"):
+    icon = None
+
 cli = analysis("run_cli.py")
 studio = analysis("run_studio.py")
 cli_exe = EXE(
-    PYZ(cli.pure), cli.scripts, [], exclude_binaries=True, name="polysacc", console=True
-)
+    PYZ(cli.pure), cli.scripts, [], exclude_binaries=True, name="polysacc", console=True,
+    icon=icon,
+)  # fmt: skip
 studio_exe = EXE(
     PYZ(studio.pure), studio.scripts, [], exclude_binaries=True, name="polysacc-studio",
-    console=False,
+    console=False, icon=icon,
 )  # fmt: skip
 bundle = COLLECT(
     cli_exe, cli.binaries, cli.datas, studio_exe, studio.binaries, studio.datas,
@@ -63,6 +70,7 @@ if sys.platform == "darwin":
     app = BUNDLE(
         bundle,
         name="PolySacc Studio.app",
+        icon=icon,
         bundle_identifier="org.polysacc.studio",
         version=__version__.split(".dev")[0],
     )

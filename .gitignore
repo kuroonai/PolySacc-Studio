@@ -25,8 +25,8 @@ __pycache__/
 docs/tutorials/recipes/out/
 
 # Built bundles and installers (attached to releases, never committed)
-dist/
-build/
+/dist/
+/build/
 *.exe
 *.dmg
 *.AppImage

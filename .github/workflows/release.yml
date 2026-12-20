@@ -6,6 +6,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: ["installers"]   # a trial build: push a branch of this name
   workflow_dispatch:
 
 permissions:
@@ -47,6 +48,28 @@ jobs:
           dist/polysacc-studio/polysacc --version
           dist/polysacc-studio/polysacc list
           dist/polysacc-studio/polysacc run docs/tutorials/recipes/01_nanocrystal.yaml --dry-run
+      - name: Test that the window starts
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          # the console program shows a traceback if the window cannot start
+          dist/polysacc-studio/polysacc studio &
+          pid=$!
+          sleep 25
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid"
+            echo "the window started"
+          else
+            wait "$pid" || true
+            echo "the window did not stay open"
+            exit 1
+          fi
+      - name: Test the AppImage
+        if: runner.os == 'Linux'
+        run: |
+          chmod +x dist/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 dist/*.AppImage --cli --version
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
@@ -55,6 +78,7 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.tar.gz
+            dist/*.AppImage
             dist/*.whl
           if-no-files-found: error
 

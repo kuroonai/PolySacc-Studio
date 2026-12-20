@@ -35,9 +35,11 @@ recipes), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
 chapter on installing and linking the simulation programs, and the installer
 build (`packaging/`: PyInstaller one-directory bundle, Inno Setup on Windows,
 `.dmg` on macOS, `.tar.gz` on Linux; `.github/workflows/release.yml` attaches
-them to a GitHub release on a tag `v*`; installers are never committed). The
-Windows bundle was built and run; the macOS and Linux builds and the first
-versioned release are open. Neither phase is complete or approved.
+them to a GitHub release on a tag `v*`, and builds a trial on a push to a
+branch named `installers`; installers are never committed). The Windows
+installer (Inno Setup) and the Linux AppImage (in WSL) were built and run on
+2026-12-19; the macOS build runs only in the workflow and its result has not
+been seen; the first versioned release is open. Neither phase is complete or approved.
 On 2026-12-19 the user also closed Phase 6 as it stands (general builder done,
 other polysaccharides deferred) and had `phase-6-builder` merged to `main`.
 Update this section whenever a phase is approved and completed.

@@ -47,5 +47,5 @@ Nothing has been released yet. This is what the development version holds.
 - Window: `polysacc studio`, with the 3D view, live summary, settings and
   the starter minimization.
 - Manual (`docs/manual/`) and eight tutorials (`docs/tutorials/`).
-- Installer build for Windows, macOS and Linux (`packaging/`), attached to
-  releases by a workflow.
+- Installer build (`packaging/`): Windows installer, macOS disk image, Linux
+  AppImage; attached to releases by a workflow.

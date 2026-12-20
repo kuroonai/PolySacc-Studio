@@ -91,6 +91,62 @@ text file, the \emph{recipe}. The same recipe and random seed always give the sa
 files, whether it is run from the window (\code{polysacc studio}) or from the command
 line (\code{polysacc run}).
 
+\subsection{How to read this manual}
+
+\begin{tabularx}{\textwidth}{@{}P{5.4cm}L@{}}
+\toprule
+If you want to & Read \\
+\midrule
+install the program and the force-field files & Chapter~\ref{sec:install} \\
+install a simulation program and link it & Chapter~\ref{sec:engines} \\
+build a first system in ten minutes & Chapter~\ref{sec:quick} \\
+know what a setting means & Chapters~\ref{sec:build} (structures),
+  \ref{sec:func} (groups) and \ref{sec:export} (force field, water, files) \\
+find a button or a menu & Chapter~\ref{sec:window} \\
+find an option or a recipe key & Chapters~\ref{sec:cli} and \ref{sec:recipe} \\
+understand a warning & Chapter~\ref{sec:problems} \\
+follow a complete worked example & the tutorials in \code{docs/tutorials} \\
+\bottomrule
+\end{tabularx}
+
+Text in \code{this type} is typed as it stands or is the name of a file; \menu{this
+type} is a menu, a button or a field of the window. Lengths are in \AA ngstr\"om
+(1\A\ = 0.1~nm) throughout, in the window, the recipes and the options.
+
+\subsection{Terms used}
+
+\begin{tabularx}{\textwidth}{@{}P{3.4cm}L@{}}
+\toprule
+Term & Meaning here \\
+\midrule
+Residue & one sugar unit of a chain (one glucose unit of cellulose) \\
+Chain length (\code{dp}) & the number of residues in a chain, the degree of
+  polymerization \\
+Reducing end & the end of a chain whose O1 is free; the other, with a free O4, is the
+  non-reducing end \\
+Allomorph & one of the crystal forms of cellulose: \Ialpha, \Ibeta, II,
+  III$_\mathrm{I}$ \\
+Crystal face $(hkl)$ & a flat side of a crystal, named by its three Miller indices. A
+  bar or a minus sign marks a negative index: (1$\bar{1}$0) is typed \code{1 -1 0}.
+  All faces used here are parallel to the chains, so the third index is 0 \\
+Layer & one plane of chains parallel to a face \\
+Finite, infinite chains & finite chains have two free ends; infinite chains are bonded
+  to their own image across the box, so the crystal has no ends \\
+Box & the periodic simulation cell \\
+Padding & empty space left between the structure and the side of the box \\
+Modification & a chemical group put in place of a hydroxyl hydrogen or group \\
+Degree of substitution & groups per residue; the \emph{surface} degree of substitution
+  counts groups per surface residue (Section~\ref{sec:amounts}) \\
+Counterion & an ion added to balance the charge of a group \\
+Force field & the atom types, charges and parameters of the energy function \\
+Engine & a simulation program: GROMACS, LAMMPS, AMBER, CHARMM or NAMD \\
+Topology & the file that tells an engine the atoms, bonds, charges and parameters \\
+Cut-off & the distance beyond which non-bonded interactions are not computed directly \\
+Recipe & the text file that describes a whole build (Chapter~\ref{sec:recipe}) \\
+Seed & the number that fixes every random choice; the same seed gives the same files \\
+\bottomrule
+\end{tabularx}
+
 \subsection{What works in this version}
 
 This is a development version. Cellulose is the supported case from start to finish;
@@ -124,9 +180,8 @@ other polysaccharides are partly in place.
 \item Crystal structures other than cellulose (chitin, xylan, amylose and others).
 \item Force fields other than CHARMM36 and GLYCAM06j-1.
 \item Parameter sweeps from the window (they run from the command line).
-\item Installers. The program is installed from its source (Section~\ref{sec:install}).
-\item It has been tested on Windows. The automated tests also run on macOS and Linux,
-  but without the window.
+\item Equilibration and production runs. The program writes the inputs and can start
+  the energy minimization; the simulation itself is yours to run.
 \end{itemize}
 
 % ---------------------------------------------------------------- 2
@@ -157,7 +212,10 @@ Windows, without installing & \code{windows-x86\_64.zip} & Unpack it anywhere an
   start \code{polysacc-studio.exe}. \\
 macOS & \code{macos-arm64.dmg} & Open it and drag \emph{PolySacc Studio} to
   \emph{Applications}. The first time, open it with a right click and \menu{Open}. \\
-Linux & \code{linux-x86\_64.tar.gz} & \code{tar xzf} it and start
+Linux & \code{linux-x86\_64.AppImage} & One file that runs on most distributions.
+  Make it executable (\code{chmod +x}) and start it. \code{--cli} as the first
+  argument gives the command line: \code{./polysacc-studio-...AppImage --cli list}. \\
+Linux, as a directory & \code{linux-x86\_64.tar.gz} & \code{tar xzf} it and start
   \code{polysacc-studio/polysacc-studio}. \\
 \bottomrule
 \end{tabularx}
@@ -191,7 +249,8 @@ The environment must be active in every new terminal before \code{polysacc} is f
 The installers are made with \textbf{PyInstaller}, which collects Python, the packages
 and the program into one directory, and then with the packer of each system:
 \textbf{Inno Setup} for the Windows installer, \code{hdiutil} (part of macOS) for the
-disk image, and \code{tar} on Linux. PyInstaller does not build for another system:
+disk image, and \textbf{appimagetool} for the AppImage on Linux (downloaded by the
+script when it is not installed). PyInstaller does not build for another system:
 each installer is built on its own operating system.
 
 \begin{lstlisting}
@@ -205,14 +264,18 @@ The result is written to the directory \code{dist}:
 \item \code{polysacc-studio/}: the program as a directory. Start it from here to test
   it.
 \item \code{polysacc-studio-<version>-<system>-<machine>} with the ending \code{.zip},
-  \code{-setup.exe}, \code{.dmg} or \code{.tar.gz}: the files for users.
+  \code{-setup.exe}, \code{.dmg}, \code{.AppImage} or \code{.tar.gz}: the files for
+  users.
 \item With \code{--wheel}, the Python package for \code{pip install}: a wheel
   (\code{.whl}) and a source archive (\code{polysacc-<version>.tar.gz}).
 \end{itemize}
 
-On Windows the installer is made only when Inno Setup is installed (free, from
-\url{https://jrsoftware.org/isinfo.php}; its compiler is \code{ISCC.exe}); without it
-you get the \code{.zip} alone. Test a build before you hand it on:
+On Windows the installer is made only when Inno Setup is installed; without it you
+get the \code{.zip} alone. Inno Setup is free, from
+\url{https://jrsoftware.org/isinfo.php}, or with
+\code{winget install JRSoftware.InnoSetup}; the script finds its compiler
+\code{ISCC.exe} by itself. Build the Linux files on the oldest distribution you want
+to support: a bundle runs on systems as new as the one it was built on, or newer. Test a build before you hand it on:
 
 \begin{lstlisting}
 dist/polysacc-studio/polysacc --version
@@ -225,7 +288,9 @@ and git keeps every version for ever. The scripts that make them are in the dire
 \code{packaging}; the installers themselves are attached to a \emph{release} on GitHub.
 The repository does this by itself: pushing a tag such as \code{v0.1.0} starts the
 workflow \code{.github/workflows/release.yml}, which builds on Windows, macOS and Linux
-and attaches the files to the release of that tag. \code{packaging/README.md} gives
+and attaches the files to the release of that tag. Pushing a branch named
+\code{installers} runs the same builds as a trial, without a release; the files are
+then found on the page of the workflow run. \code{packaging/README.md} gives
 the steps of a release.
 
 \subsection{The force-field files}\label{sec:fffiles}
@@ -891,7 +956,11 @@ GROMACS: \emph{the cut-off is longer than half the box} & The box is too narrow 
 \end{tabularx}
 
 % ---------------------------------------------------------------- 3
-\section{Quick start}
+\section{Quick start}\label{sec:quick}
+
+Before you start, the force-field files must be in place
+(Section~\ref{sec:fffiles}); \code{polysacc config} shows whether they are. A
+simulation program is not needed for these steps.
 
 Both routes below build the same system: a cellulose \Ibeta\ nanocrystal bounded by the
 (110) and (1$\bar{1}$0) faces, sulfated on its surface, neutralized with sodium, with
@@ -954,9 +1023,49 @@ gromacs/  cnc.top cnc.gro em.mdp nvt.mdp npt.mdp
 \end{lstlisting}
 
 Each command runs the whole recipe again, so the files always belong together.
+Add \code{--dry-run} to any of the commands to see what it would do and write nothing.
+
+\subsection{What to do with the files}
+
+\begin{enumerate}
+\item Read \code{cnc.log}. Under \emph{warnings} it should say \emph{none}, and the
+  net charge of the system must be 0.
+\item Minimize the energy: \code{polysacc minimize my\_cnc}, or in the window
+  \menu{Build > Run the minimization in}, or yourself with the commands of
+  Section~\ref{sec:running}.
+\item Equilibrate with the starter inputs (\code{nvt.mdp}, then \code{npt.mdp} for
+  GROMACS). They are starting points: set the temperature, the length of the run and
+  the output to what your study needs.
+\item Keep the recipe and the log with the simulation. They are the record of how the
+  system was made, and the recipe rebuilds it exactly.
+\end{enumerate}
 
 % ---------------------------------------------------------------- 4
-\section{Building structures}
+\section{Building structures}\label{sec:build}
+
+There are two kinds of structure: a \emph{crystal}, cut from the published unit cell of
+a cellulose allomorph, and a \emph{chain}, one molecule written as a sequence. Most
+work on cellulose surfaces starts from one of four crystal models:
+
+\begin{tabularx}{\textwidth}{@{}P{3.3cm}P{5.6cm}L@{}}
+\toprule
+Model & What it is & Settings \\
+\midrule
+Nanocrystal (finite) & a rod with side faces and two ends; every chain has a reducing
+  and a non-reducing end & faces with layers, and a chain length \code{dp} \\
+Fibril (infinite chains) & the same cross-section without ends; periodic along the
+  chains, so only the side faces exist & faces with layers, \code{repeats}, and
+  \code{periodic\_chain} \\
+Surface slab & one face as an unbroken surface, periodic in both directions along it;
+  for adsorption and interfaces & \code{slab} with a face, a width and layers \\
+Bulk crystal & no surface at all; periodic in all three directions; for the properties
+  of the crystal itself & \code{supercell}, periodic along $a$ and $b$, and infinite
+  chains \\
+\bottomrule
+\end{tabularx}
+
+A fibril or a slab needs fewer atoms than a finite crystal of the same surface and has
+no chain ends to disturb it; choose a finite crystal when the ends matter.
 
 \subsection{Cellulose crystals}
 
@@ -979,10 +1088,12 @@ Id & Allomorph & Source of the structure \\
 A crystal is described by its cross-section and its length.
 
 \textbf{Cross-section by faces.} Give pairs of opposite crystal faces by their Miller
-indices and the number of chain layers between them. The faces must be parallel to
-the chain axis. Two pairs give a parallelogram, three a hexagon. For example (110) and
-(1$\bar{1}$0) with 6 layers each give the 36-chain diamond-shaped model of
-cellulose \Ibeta.
+indices and the number of chain layers between them. One entry stands for a face
+\emph{and} the face opposite to it: (110) with 6 layers means six planes of chains
+between the (110) face and the ($\bar{1}\bar{1}$0) face. The faces must be parallel to
+the chain axis (third index 0). Two pairs give a parallelogram, three a hexagon. For
+example (110) and (1$\bar{1}$0) with 6 layers each give $6 \times 6 = 36$ chains, the
+diamond-shaped model of cellulose \Ibeta; with 4 layers each, 16 chains.
 
 \textbf{Cross-section by unit cells.} A block of $n_a \times n_b$ unit cells, which can
 be made periodic along $a$ and $b$ for a bulk crystal or a slab.
@@ -990,8 +1101,16 @@ be made periodic along $a$ and $b$ for a bulk crystal or a slab.
 \textbf{Surface slab.} A slab with one crystal face as its surface; see
 Section~\ref{sec:slab}.
 
-\textbf{Length.} Either the number of residues per chain (finite chains with free
-ends) or a number of unit cells with infinite chains, bonded across the box.
+\textbf{Length.} Either the number of residues per chain (\code{dp}; finite chains
+with free ends) or a number of unit cells along the chain (\code{repeats}), with or
+without infinite chains. One unit cell along the chain is two residues, about
+10.4\A\ in cellulose~I, so \code{repeats: 10} is 20 residues and about 104\A.
+
+\textbf{The box.} A finite structure gets a box that leaves the \emph{padding}
+(10\A\ by default) on every open side. In a periodic direction the box is exactly as
+long as the crystal, with no padding, so that the chains or the surface continue
+into the next image without a gap. Adding water (Section~\ref{sec:solvation}) or
+setting box lengths (Section~\ref{sec:cell}) changes the open directions only.
 
 \subsection{A surface along $z$: orientation and slabs}\label{sec:slab}
 
@@ -1102,10 +1221,28 @@ sulfate groups stand out against the unmodified residues.}
 \end{figure}
 
 % ---------------------------------------------------------------- 5
-\section{Functionalization}
+\section{Functionalization}\label{sec:func}
 
-Groups are added in \emph{steps}, applied from top to bottom. Each step names a
-modification, an amount, and where the groups may go.
+Groups are added in \emph{steps}, applied from top to bottom. Each step answers three
+questions: \emph{what} (the modification), \emph{how much} (one amount), and
+\emph{where} (the scope: positions, surface or interior, faces, chains, ends). A later
+step sees the structure as the earlier ones left it and never takes a site that is
+already substituted.
+
+Two steps as they are written in a recipe, read as: ``sulfate half-esters on O6 at the
+surface, 0.15 per surface residue; then acetyl groups on a tenth of the O2 and O3
+sites that are still free at the surface'':
+
+\begin{lstlisting}
+functionalize:
+  steps:
+  - {modification: sulfate, surface_ds: 0.15, positions: [O6]}
+  - {modification: acetyl, fraction: 0.1, positions: [O2, O3], location: surface}
+  counterions: {ion: sodium}
+\end{lstlisting}
+
+In the window each step is one row of the Modifications page; on the command line each
+\code{polysacc functionalize} adds one step.
 
 \subsection{Modifications}
 
@@ -1219,14 +1356,27 @@ Pattern & \code{random}; \code{uniform} (spread as evenly as possible);
 \bottomrule
 \end{tabularx}
 
+The settings combine: a step with positions O6, location \code{surface} and the face
+(110) takes only O6 sites that are exposed \emph{and} lie on the (110) face. A setting
+that is left out does not restrict.
+
 A site is never substituted twice. A group is placed only where it comes no closer
 than the smallest allowed distance (1.5\A\ by default) to other atoms; a site where
-that is not possible is skipped and another one is tried.
+that is not possible is skipped and another one is tried. The choice among the allowed
+sites is random and fixed by the seed of the recipe: the same seed gives the same
+sites, another seed another arrangement of the same amount.
 
 \subsection{Counterions and the report}
 
-Charged groups can be neutralized with sodium, potassium, calcium or chloride ions
-placed next to them. Every functionalized build reports:
+Charged groups can be neutralized with sodium, potassium, calcium or chloride ions.
+Each ion is placed near a charged group (5\A\ from it by default) where it is clear of
+other atoms; the number of ions is the one that brings the net charge to zero. With a
+divalent ion and an odd number of charges, zero cannot be reached, and the log says
+what charge remains. Without counterions a charged system gives a warning, because the
+simulation programs need a neutral box for their long-range electrostatics.
+
+Every functionalized build reports, in the log and in the file
+\code{NAME\_functionalization.json}:
 
 \begin{itemize}
 \item the sites modified in each step, and any shortfall against the request;
@@ -1293,7 +1443,11 @@ run, whose column \code{charge\_area} says which it is. The accessible area is t
 default. The choice changes nothing in the structure.
 
 % ---------------------------------------------------------------- 6
-\section{Force fields, water and export}
+\section{Force fields, water and export}\label{sec:export}
+
+The last stage turns the structure into files that a simulation program can run. It
+has four parts, in this order: the force field is assigned; water is added if asked
+for; the structure is placed in its box; the files of each chosen engine are written.
 
 \subsection{Force fields and engines}
 
@@ -1314,6 +1468,13 @@ non-bonded parameters. If anything is missing, the report names the atoms involv
 and no topology is written unless you allow an incomplete one explicitly. Parameters
 of different force-field families are never mixed.
 
+\textbf{Which to choose.} Both are established carbohydrate force fields. Let the
+engine and the chemistry decide: NAMD and CHARMM read CHARMM36 only, AMBER reads
+GLYCAM06 only, GROMACS and LAMMPS read both. The table of modifications
+(Section~\ref{sec:func}) shows which groups each one has parameters for; phosphate and
+amine groups, for example, exist in CHARMM36 only. Files for several engines can be
+written in one run, but all with the one force field of the recipe.
+
 \subsection{Files written}
 
 \begin{tabularx}{\textwidth}{@{}P{2.4cm}L@{}}
@@ -1330,11 +1491,31 @@ LAMMPS & \code{cnc.data}, \code{cnc.settings}, \code{in.min} \\
 \bottomrule
 \end{tabularx}
 
-Every topology file is self-contained: it holds exactly the parameters the structure
-uses, so the force-field directory is not needed at run time. The structure alone can
-be written as PDB, mmCIF, GRO or XYZ.
+Each engine gets a directory of its own inside the output directory (\code{gromacs},
+\code{charmm}, \code{amber}, \code{lammps}; CHARMM and NAMD share \code{charmm}).
 
-\subsection{Solvation}
+\begin{tabularx}{\textwidth}{@{}P{3.6cm}L@{}}
+\toprule
+Kind of file & What it is for \\
+\midrule
+Topology (\code{.top}, \code{.psf} with \code{.prm}, \code{.prmtop}, \code{.data} with
+  \code{.settings}) & atoms, charges, bonds and all parameters \\
+Coordinates (\code{.gro}, \code{.crd}, \code{.coor}, \code{.inpcrd}) & positions and
+  the box, in the same atom order as the topology \\
+Minimization input (\code{em.mdp}, \code{min.in}, \code{in.min}, \code{charmm\_min.inp},
+  \code{namd\_min.conf}) & removes close contacts; always run it first \\
+Equilibration inputs (\code{nvt}, \code{npt}) & a short run at constant volume, then at
+  constant pressure; starting points for your own protocol \\
+\bottomrule
+\end{tabularx}
+
+Every topology file is self-contained: it holds exactly the parameters the structure
+uses, so the force-field directory is not needed at run time and the files can be
+copied to another computer. The structure alone can be written as PDB, mmCIF, GRO or
+XYZ (\code{structure\_files}); a PDB file holds at most 99\,999 atoms, so use mmCIF or
+GRO for larger systems.
+
+\subsection{Solvation}\label{sec:solvation}
 
 The structure can be placed in a box of water that leaves a chosen distance around it
 (12\A\ is a common choice). The water model is that of the force field unless you
@@ -1433,9 +1614,27 @@ topology and parameter files stay the same. CHARMM36 was parameterized with 12\A
 keep the default unless you have a reason.
 
 % ---------------------------------------------------------------- 7
-\section{The window}
+\section{The window}\label{sec:window}
 
 \subsection{Layout and menus}
+
+Start the window with \code{polysacc studio}, or \code{polysacc studio recipe.yaml}
+to open a recipe. The four pages of the form follow the order of the work:
+
+\begin{tabularx}{\textwidth}{@{}P{3.6cm}L@{}}
+\toprule
+Page & What you set there \\
+\midrule
+1 Project & name of the files, random seed, output directory \\
+2 Structure & crystal or chain; the allomorph; the cross-section by faces, unit cells
+  or slab; the length; infinite chains; the face that looks along $+z$; padding \\
+3 Modifications & the steps (group, amount, positions, location, faces, pattern), the
+  counterion, the area of the surface charge density \\
+4 Force field and files & water (density, where it goes, what places it), the box
+  lengths and the place of the structure in it, the force field and water model, the
+  engines and the cut-off, the formats of the structure file \\
+\bottomrule
+\end{tabularx}
 
 The form is on the left, one page per stage: \menu{1 Project}, \menu{2 Structure},
 \menu{3 Modifications}, \menu{4 Force field and files}. The summary of the structure,
@@ -1569,6 +1768,10 @@ charmm -i charmm_min.inp -o charmm_min.out
 namd3 namd_min.conf
 \end{lstlisting}
 
+\code{polysacc minimize DIR --dry-run} shows the commands without starting anything;
+\code{--timeout SECONDS} stops a run that takes too long. The exit status is 1 when a
+run fails, so the command can be used in scripts.
+
 A run that ends without an error shows that the program accepted the files and could
 minimize the structure. It is not a check of the physics. The exported files are not
 changed; the program writes its own output next to them. Only the minimization is
@@ -1596,8 +1799,18 @@ Command & Purpose \\
 \bottomrule
 \end{tabularx}
 
-The step-by-step commands (\code{build}, \code{functionalize}, \code{export}) keep a
-recipe in the project directory (\code{-p DIR}) and run it again after each change.
+There are two ways to work. \textbf{Step by step}: \code{build}, \code{functionalize}
+and \code{export} keep a recipe in the project directory (\code{-p DIR}, the current
+directory by default) and run it again after each change; this is good for trying
+things out. \textbf{From a recipe}: write or save the recipe file and run it with
+\code{polysacc run}; this is good for work you want to repeat, share or vary. Both
+give the same files: the recipe that the step-by-step commands leave in the project
+directory can be run as it is.
+
+Options common to the commands: \code{-p DIR} (project directory), \code{--dry-run}
+(check and show, write nothing), \code{--definitions DIR} (a directory with your own
+residue or modification definitions). An error ends the command with exit status 1 and
+one line that says what is wrong and, where it can, what is allowed in its place.
 
 \subsection{Main options}
 
@@ -1630,7 +1843,11 @@ Option & Meaning \\
 \code{--chains}, \code{--residues}, \code{--end} & chain indices, residue numbers,
   chain ends \\
 \code{--pattern}, \code{--block-length} & random, uniform or blockwise \\
-\code{--counterion ION} & neutralize charged groups with this ion \\
+\code{--counterion ION}, \code{--no-counterions} & neutralize charged groups with this
+  ion; remove the counterions from the recipe \\
+\code{--min-distance X} & smallest allowed distance of a new group to other atoms
+  (default 1.5\A) \\
+\code{--charge-area accessible|outer} & the area of the surface charge density \\
 \code{--replace} & drop the earlier steps instead of adding to them \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{export ENGINE ...}} \\
@@ -1638,19 +1855,52 @@ Option & Meaning \\
   settings, its directory \\
 \code{--water MODEL}, \code{--water-dir DIR} & another water model; separate water
   and ion files \\
-\code{--solvate PADDING} & fill a box with water, leaving this distance in \AA \\
+\code{--solvate [PADDING]}, \code{--no-solvate} & fill a box with water, leaving this
+  distance in \AA\ (default 12); remove the water from the recipe \\
 \code{--solvent-density X} & density of the water in the free volume, in g/cm$^3$
   (default 0.997) \\
+\code{--solvent-region all|above|below} & where the water goes along $z$ \\
+\code{--solvent-thickness X} & depth of the layer of water; the rest stays empty \\
+\code{--packer lattice|packmol} & what places the water molecules \\
+\code{--cell X Y Z} & box lengths in \AA; 0 for a length that the structure sets \\
+\code{--position center|bottom|top}, \code{--gap X} & place of the structure along $z$
+  and its distance from that end of the box \\
 \code{--cutoff X} & non-bonded cut-off of the starter inputs in \AA \\
-\code{--allow-incomplete} & write a topology although parameters are missing \\
+\code{--allow-incomplete} & write a topology although parameters are missing; not for
+  simulation \\
+\code{--allow-periodic-bonds} & AMBER: write a topology with bonds across the box \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{run RECIPE}} \\
+\code{-o DIR} & write somewhere else than the recipe says \\
+\code{--set KEY=V1,V2,...} & vary a value of the recipe; repeat for several
+  (Section~\ref{sec:batch}) \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{minimize DIR}} \\
+\code{--engine ENGINE} & only this engine; repeat for several \\
+\code{--timeout SECONDS} & stop a run after this time \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{config}} \\
+\code{--ff-dir ID DIR}, \code{--water-dir ID DIR} & where the force-field files are \\
+\code{--engine ENGINE COMMAND}, \code{--tool PROGRAM COMMAND} & the command of a
+  simulation program or of Packmol \\
+\code{--find-engines} & store the programs found on the search path \\
 \bottomrule
 \end{longtable}
 
+\code{polysacc list} shows every name that can be used: crystals, residues, linkages,
+modifications, ions, force fields with their water models, engines and file formats.
+\code{polysacc list modifications} shows one kind.
+
 % ---------------------------------------------------------------- 10
-\section{Recipe files}
+\section{Recipe files}\label{sec:recipe}
 
 A recipe is a YAML file. \code{polysacc run recipe.yaml} runs it; \code{-o DIR} writes
-somewhere else than the recipe says. The window opens and saves the same files.
+somewhere else than the recipe says. The window opens and saves the same files, so a
+recipe made in the window runs on the command line and the other way round. Only
+\code{structure} is required; every part that is left out is not done (no
+\code{functionalize}: no groups; no \code{forcefield} and \code{export}: the structure
+file alone is written). A key that is misspelled or does not exist is refused with its
+name, not ignored. Indentation matters in YAML: use spaces, not tabs.
 
 \begin{lstlisting}
 kind: recipe
@@ -1683,7 +1933,72 @@ structure_files: [pdb]
 output: my_cnc
 \end{lstlisting}
 
-\subsection{Batch runs}
+\subsection{The keys}
+
+\begin{longtable}{@{}P{4.4cm}P{11.2cm}@{}}
+\toprule
+Key & Meaning and default \\
+\midrule
+\endhead
+\code{name} & names the files (default \code{system}) \\
+\code{seed} & fixes every random choice (default 0) \\
+\code{output} & the directory to write to (default: the current one); a relative path
+  counts from the recipe file \\
+\code{structure\_files} & formats of the structure file: \code{pdb}, \code{gro},
+  \code{cif}, \code{xyz} (default \code{[pdb]}) \\
+\code{definitions} & directories with your own definition files \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{structure}, with \code{type: crystal}} \\
+\code{crystal} & the allomorph, for example \code{cellulose\_Ibeta} \\
+\code{faces}, \code{supercell}, \code{slab} & the cross-section; give exactly one
+  (Chapter~\ref{sec:build}) \\
+\code{dp} or \code{repeats} & the length: residues per chain, or unit cells along the
+  chain \\
+\code{periodic\_chain} & \code{true} for infinite chains (needs \code{repeats}) \\
+\code{up} & the face that looks along $+z$ \\
+\code{padding} & empty space on each open side of the box (default 10\A) \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{structure}, with \code{type: chain}} \\
+\code{sequence} & the molecule in condensed notation \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{functionalize}} \\
+\code{steps} & the list of steps; each has \code{modification}, one amount
+  (\code{ds}, \code{surface\_ds}, \code{fraction}, \code{count} or \code{sites}) and
+  the scope (\code{positions}, \code{location}, \code{faces}, \code{chains},
+  \code{residue\_numbers}, \code{end}, \code{pattern}, \code{block\_length}) \\
+\code{counterions} & \code{\{ion: sodium\}}; left out: no counterions \\
+\code{min\_distance} & smallest distance of a new group to other atoms (default
+  1.5\A) \\
+\code{charge\_area} & \code{accessible} (default) or \code{outer} \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{cell}} \\
+\code{x}, \code{y}, \code{z} & box lengths in the directions that are not periodic \\
+\code{position}, \code{gap} & \code{center} (default), \code{bottom} or \code{top}
+  along $z$; distance from that end (default 0) \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{solvate}} (\code{solvate: \{\}} uses every default) \\
+\code{padding} & water around a structure that has no box (default 12\A) \\
+\code{density} & in g/cm$^3$ (default 0.997) \\
+\code{region}, \code{thickness} & \code{all} (default), \code{above}, \code{below};
+  depth of the layer \\
+\code{packer} & \code{lattice} (default) or \code{packmol} \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{forcefield}} \\
+\code{id} & \code{charmm36} or \code{glycam06} \\
+\code{water} & another water model of the force field \\
+\code{directory}, \code{water\_directory} & only if not in the settings \\
+\code{extra\_files} & your own parameter files; marked as user-supplied in the log \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{export}: a list, one entry for each engine} \\
+\code{engine} & \code{gromacs}, \code{lammps}, \code{amber}, \code{charmm},
+  \code{namd} \\
+\code{cutoff} & another cut-off for the starter inputs \\
+\code{allow\_incomplete}, \code{allow\_periodic\_bonds} & override a refusal; see the
+  options of \code{export} \\
+\bottomrule
+\end{longtable}
+
+\subsection{Batch runs}\label{sec:batch}
 
 A recipe can vary one or more values and run every combination, each in its own
 directory, with a table of the results (\code{NAME\_sweep.csv}: atoms, residues,
@@ -1701,6 +2016,12 @@ sweep:
 - {vary: [structure.faces.0.layers, structure.faces.1.layers], values: [4, 6, 8]}
 \end{lstlisting}
 
+A value is named by its path in the recipe, with dots between the keys and a number
+for the place in a list, counted from 0: \code{functionalize.steps.0.surface\_ds} is
+the amount of the first step. Several entries are combined: the two entries above give
+$3 \times 3 = 9$ runs. An entry with several paths changes them together, as the two
+numbers of layers above, so that the cross-section stays a diamond.
+
 \subsection{The log and reproducibility}
 
 Every run writes \code{NAME.log} with the version of the program, the date, the
@@ -1710,7 +2031,12 @@ the force field, all warnings, and the list of files. Keep the log with your
 simulation: it is the record of how the system was made. Cite the sources it lists.
 
 % ---------------------------------------------------------------- 11
-\section{Warnings and problems}
+\section{Warnings and problems}\label{sec:problems}
+
+Warnings are listed at the end of the log, in the summary of the window, and in the
+table of a batch run. A warning does not stop the run; an error does, and writes
+nothing. Problems with the simulation programs are in
+Section~\ref{sec:enginecheck}.
 
 \begin{tabularx}{\textwidth}{@{}P{5.6cm}L@{}}
 \toprule
@@ -1728,6 +2054,17 @@ The topology is incomplete & A parameter is missing for the atoms named in the
 The net charge is not zero & Add counterions, or check the number of charged groups. \\
 A water model that is not the standard one & The force field was developed with its
   standard model; results with another may differ. \\
+A box width is less than twice the cut-off & The minimum-image convention is not met
+  in the direction named. Make the structure larger there (more unit cells, a wider
+  slab, more padding) or lower the cut-off (Section~\ref{sec:cell}). \\
+Fewer water molecules were placed than the density asks for & The free space is too
+  thin for the lattice. Give the water more room, or use Packmol. \\
+A face is not a free face of the structure & \code{up} and face-limited steps need a
+  face that bounds the structure. A direction made periodic has no faces. \\
+A key of the recipe is not known & A misspelled or misplaced key. The message names
+  it; compare with the table of keys in Chapter~\ref{sec:recipe}. \\
+The structure has more than 99\,999 atoms & The PDB format cannot hold it. Choose
+  \code{cif} or \code{gro} as the structure file. \\
 No program is set for an engine & Name it in the settings; for a program inside the
   Windows Subsystem for Linux use \code{wsl} and the program, with its full path if it
   is not on the search path there. \\

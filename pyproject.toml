@@ -37,6 +37,7 @@ gui = [
 # what packaging/build_installer.py needs; build tools only, never imported by polysacc
 package = [
     "pyinstaller>=6.6",
+    "pillow>=10",     # converts the icon for the macOS application
     "build>=1.2",
 ]
 dev = [
