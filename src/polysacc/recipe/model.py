@@ -145,6 +145,9 @@ class FunctionalizeSpec(_Model):
     steps: tuple[StepSpec, ...] = ()
     counterions: CounterionSpec | None = None
     min_distance: float = Field(default=1.5, gt=0.0)
+    # the area the surface charge density is given for: the solvent-accessible
+    # area of the atoms, or the area of the smooth outer shape
+    charge_area: Literal["accessible", "outer"] = "accessible"
 
 
 class SolvateSpec(_Model):

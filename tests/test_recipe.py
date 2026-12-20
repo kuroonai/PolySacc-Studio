@@ -387,7 +387,7 @@ def test_sweep_runs_each_recipe_in_its_own_directory(tmp_path, capsys):
     rows = (tmp_path / "a/cnc_sweep.csv").read_text(encoding="utf-8").splitlines()
     assert rows[0] == (
         "run,structure.dp,functionalize.steps.0.ds,atoms,residues,"
-        "degree_of_substitution,surface_ds,surface_charge_e_per_nm2,net_charge,warnings"
+        "degree_of_substitution,surface_ds,charge_area,surface_charge_e_per_nm2,net_charge,warnings"
     )
     assert len(rows) == 5 and rows[4].startswith("dp-4_ds-0.2,4,0.2,")
     assert [float(row.split(",")[5]) for row in rows[1:]] == [
@@ -839,3 +839,39 @@ def test_command_line_slab_orientation_and_density(tmp_path, capsys):
                     "--solvate", 8, "--solvent-density", 0.9, "-p", project) == 0  # fmt: skip
         assert load_recipe(project / "recipe.yaml").solvate.density == 0.9
         assert "0.9" in capsys.readouterr().out
+
+
+def test_the_area_of_the_surface_charge_density_is_chosen(tmp_path, capsys):
+    """Both densities are always in the report; the recipe says which one the
+    summary and the table of a sweep give."""
+
+    def result(area: str | None):
+        section = dict(SULFATED["functionalize"])
+        if area is not None:
+            section["charge_area"] = area
+        return preview(parse_recipe({**SULFATED, "functionalize": section}))
+
+    usual, accessible, outer = result(None), result("accessible"), result("outer")
+    report = usual.report
+    assert report.surface_charge_e_per_nm2 < 0 and report.envelope_charge_e_per_nm2 < 0
+    assert report.surface_charge_e_per_nm2 != report.envelope_charge_e_per_nm2
+    assert usual.summary()["charge_area"] == "accessible"
+    for chosen in (usual, accessible):
+        assert chosen.charge_density == report.surface_charge_e_per_nm2
+        assert chosen.summary()["charge_density_e_per_nm2"] == report.surface_charge_e_per_nm2
+        assert "per solvent-accessible area" in chosen.log
+    assert outer.summary()["charge_area"] == "outer"
+    assert outer.charge_density == report.envelope_charge_e_per_nm2
+    assert "per area of the smooth outer shape" in outer.log
+    # the structure itself does not depend on the choice
+    assert np.array_equal(outer.system.xyz, usual.system.xyz)
+    with pytest.raises(RecipeError, match="charge_area"):
+        result("hull")
+
+    project = tmp_path / "p"
+    assert _cli("build", "crystal", "cellulose_Ibeta", "--face", 1, 1, 0, 3,
+                "--face", 1, -1, 0, 3, "--dp", 4, "-p", project) == 0  # fmt: skip
+    assert _cli("functionalize", "sulfate", "--ds", 0.1, "--charge-area", "outer",
+                "-p", project) == 0  # fmt: skip
+    assert load_recipe(project / "recipe.yaml").functionalize.charge_area == "outer"
+    capsys.readouterr()

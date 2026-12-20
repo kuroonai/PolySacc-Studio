@@ -304,7 +304,7 @@ def test_live_display_follows_the_form(window, application, tmp_path):
     assert window.status.values["ds"].text() == "0.1111 (4 groups; O6 0.111)"
     assert window.status.values["surface"].text() == (
         "degree of substitution 0.1176 over 34 surface residues; sulfate 633 mmol/kg, "
-        "S 2.03 wt%; -0.136 e/nm2 of accessible area, -0.227 e/nm2 of outer shape"
+        "S 2.03 wt%; -0.136 e/nm2 of accessible area (-0.227 e/nm2 of outer shape)"
     )
     assert window.status.values["charge"].text() == "formal +0 (with 4 sodium)"
     assert window.status.warnings.toPlainText() == "none"
@@ -888,3 +888,16 @@ def test_view_furniture():
         up = np.array(plotter.camera.up)
         assert abs(up[2]) == pytest.approx(0.0 if axis == "z" else 1.0, abs=1e-6)
     plotter.close()
+
+
+def test_the_area_of_the_surface_charge_density_in_the_form(window, application):
+    window.set_recipe(parse_recipe(SULFATED))
+    assert window.modifications.charge_area.currentData() == "accessible"
+    window.modifications.charge_area.setCurrentIndex(1)
+    recipe = window.recipe()
+    assert recipe.functionalize.charge_area == "outer"
+    _settle(window, application)
+    shown = window.status.values["surface"].text()
+    assert "of outer shape (" in shown and shown.endswith("of accessible area)")
+    window.set_recipe(recipe)
+    assert window.recipe() == recipe and window.modifications.charge_area.currentIndex() == 1

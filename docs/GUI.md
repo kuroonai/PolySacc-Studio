@@ -93,7 +93,7 @@ to them. Stopping a program inside the Windows Subsystem for Linux ends the
 | --- | --- |
 | Project | name of the files, random seed, output directory |
 | Structure | the crystal; its cross-section, either pairs of crystal faces with the number of chain layers between them ("Add faces" offers the faces described in the literature for the chosen crystal, each with its character; `polysacc list "crystal faces"` prints them with their sources) a block of unit cells, or a surface slab (a face, its width in cells and its thickness in lattice planes; periodic along the surface, the face looking along +z); its length in residues or unit cells; infinite chains; "Turn this face towards +z" for a crystal that is not a slab; or one molecule from a sequence |
-| Modifications | the steps, applied from top to bottom, each edited in a dialog: modification, amount (degree of substitution, surface degree of substitution, fraction, number, or exact sites; see "Amounts on a surface" in `CLI.md`), positions, surface or interior, crystal faces, chains, residues, chain end, pattern; counterions; the smallest allowed distance to a new group |
+| Modifications | the steps, applied from top to bottom, each edited in a dialog: modification, amount (degree of substitution, surface degree of substitution, fraction, number, or exact sites; see "Amounts on a surface" in `CLI.md`), positions, surface or interior, crystal faces, chains, residues, chain end, pattern; counterions; the smallest allowed distance to a new group; the area the surface charge density is given for |
 | Solvent, force field and engines | water around the structure and its density (see `EXPORT.md`, "Adding water"); the force field, its files and water model; the engines to write for; the cut-off; structure file formats |
 
 Engines that do not fit the chosen force field cannot be ticked. The positions
@@ -119,7 +119,7 @@ form describes before anything is written:
 | Size | atoms, residues and chains (counterions and water count as chains of their own) |
 | Box | box lengths and angles, or none |
 | Degree of substitution | the achieved value, the number of groups, and the value per position |
-| On the surface | the surface degree of substitution and the number of surface residues; the content of each group in mmol/kg and the mass per cent of the elements the groups brought in; the surface charge density in charges per nm2 of accessible area and, for a finite structure, of the smooth outer shape (see `docs/CLI.md`, "Amounts on a surface") |
+| On the surface | the surface degree of substitution and the number of surface residues; the content of each group in mmol/kg and the mass per cent of the elements the groups brought in; the surface charge density in charges per nm2 of the area chosen on the Modifications page, accessible area or smooth outer shape, with the other value in brackets (see `docs/CLI.md`, "Amounts on a surface") |
 | Charge | the formal charge; with a force field also the sum of the partial charges; the counterions placed |
 | Force field | not assigned, complete, or incomplete with the number of problems and of terms without parameters (in red) |
 | Warnings | a net charge left on the system, fewer groups placed than requested, force-field files that were not found, a water model that is not the standard one |

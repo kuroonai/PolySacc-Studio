@@ -687,7 +687,18 @@ class ModificationsPanel(QGroupBox):
         form = QFormLayout()
         form.addRow("Counterions for charged groups", self.counterion)
         form.addRow("Smallest distance to a new group", self.min_distance)
+        self.charge_area = QComboBox()
+        self.charge_area.addItem("Solvent-accessible area", "accessible")
+        self.charge_area.addItem("Smooth outer shape", "outer")
+        self.charge_area.setToolTip(
+            "The area the surface charge density is given for. Accessible: what a "
+            "water-sized probe reaches, with the roughness of the atoms. Outer shape: "
+            "the area from the dimensions of the particle (convex hull; the flat faces "
+            "of a slab). Both are in the log."
+        )
+        form.addRow("Surface charge density per", self.charge_area)
         layout.addLayout(form)
+        self.charge_area.currentIndexChanged.connect(self.changed)
         self.add_button.clicked.connect(self._add)
         self.edit_button.clicked.connect(self._edit)
         self.remove_button.clicked.connect(self._remove)
@@ -771,6 +782,7 @@ class ModificationsPanel(QGroupBox):
             "steps": [dict(step) for step in self.steps],
             "counterions": counterions,
             "min_distance": self.min_distance.value(),
+            "charge_area": self.charge_area.currentData(),
         }
 
     def load(self, section: dict[str, Any] | None) -> None:
@@ -779,6 +791,7 @@ class ModificationsPanel(QGroupBox):
         self._extra = {key: value for key, value in (ions or {}).items() if key != "ion"}
         _select(self.counterion, ions["ion"] if ions else None)
         self.min_distance.setValue(section.get("min_distance", 1.5))
+        _select(self.charge_area, section.get("charge_area", "accessible"))
         self.set_steps(list(section.get("steps") or []))
 
 

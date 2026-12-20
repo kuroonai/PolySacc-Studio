@@ -198,6 +198,11 @@ def _parser() -> argparse.ArgumentParser:
         "--min-distance", type=float, help="smallest allowed distance to a new group, angstrom"
     )
     func.add_argument(
+        "--charge-area",
+        choices=["accessible", "outer"],
+        help="area of the surface charge density: solvent-accessible, or the smooth outer shape",
+    )
+    func.add_argument(
         "--replace", action="store_true", help="drop the earlier steps instead of adding to them"
     )
     func.add_argument("--seed", type=int, help="change the random seed of the project")
@@ -410,6 +415,7 @@ def _functionalize(args: argparse.Namespace) -> Recipe:
     if args.no_counterions:
         section["counterions"] = None
     _set(section, "min_distance", args.min_distance)
+    _set(section, "charge_area", args.charge_area)
     data["functionalize"] = section
     _set(data, "seed", args.seed)
     return parse_recipe(data, "polysacc functionalize")

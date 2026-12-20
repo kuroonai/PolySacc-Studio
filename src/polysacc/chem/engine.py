@@ -273,8 +273,8 @@ class Report:
         )
         if self.envelope_area_nm2:
             lines.append(
-                f"  per area of the smooth outer shape (convex hull, "
-                f"{self.envelope_area_nm2:.2f} nm2): {self.envelope_charge_e_per_nm2:+.4f} e/nm2"
+                f"  per area of the smooth outer shape ({self.envelope_area_nm2:.2f} nm2): "
+                f"{self.envelope_charge_e_per_nm2:+.4f} e/nm2"
             )
         lines.append(
             f"charge before counterions {self.charge_before_counterions:+d}, "

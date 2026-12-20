@@ -172,14 +172,25 @@ different questions:
 | Value | Area | Use |
 |---|---|---|
 | `surface_charge_e_per_nm2` | the solvent-accessible surface of all polymer atoms, for a probe of radius 1.4 A (Lee and Richards, J. Mol. Biol. 1971, 55, 379, doi:10.1016/0022-2836(71)90324-X; counted as in Shrake and Rupley 1973) | the area water actually meets; it follows the roughness of the surface and lies 1.4 A outside the atoms |
-| `envelope_charge_e_per_nm2` | the convex hull of the atom centres, the smooth outer shape | comparison with values estimated from the dimensions of nanocrystals, which treat the particle as a smooth rod |
+| `envelope_charge_e_per_nm2` | the smooth outer shape: the convex hull of the atom centres of a finite particle; for a rod of infinite chains the outline of its cross-section times its length; for a slab its two flat faces | comparison with values estimated from the dimensions of nanocrystals, which treat the particle as a smooth rod |
 
 The accessible area is about 1.4 times the area of the outer shape for a
 cellulose I-beta crystal of 36 chains, so the first density is lower by that
-factor. The outer shape includes the two ends of a finite crystal. It is not
-defined for a structure that is periodic in any direction (infinite chains or
-a slab); the value is then 0 and only the first density is given. All the
-charge of the polymer is counted, also that of groups placed in the interior.
+factor. The outer shape includes the two ends of a finite crystal, and both
+faces of a slab, also when only one of them carries groups. It is not defined
+for a crystal that fills the box in all three directions; the value is then 0.
+All the charge of the polymer is counted, also that of groups placed in the
+interior.
+
+Both values are always in the log and in the results. Which of them is *the*
+surface charge density of a run, the one in the summary of the window and in
+the column `surface_charge_e_per_nm2` of the table of a sweep (the column
+`charge_area` beside it says which), is your choice:
+
+    polysacc functionalize sulfate --surface-ds 0.15 --charge-area outer
+
+or `functionalize.charge_area: outer` in a recipe. The choices are
+`accessible` (the default) and `outer`.
 
 ### `polysacc export`
 

@@ -553,7 +553,9 @@ per accessible area & the solvent-accessible surface of all polymer atoms, for a
   of radius 1.4~\AA{} (Lee and Richards, J.\ Mol.\ Biol.\ 1971, 55, 379.
   doi:10.1016/0022-2836(71)90324-X) & the area that water meets; it follows the
   roughness of the surface \\
-per area of the outer shape & the convex hull of the atom centres & comparison with
+per area of the outer shape & the smooth outer shape: the convex hull of the atom
+  centres of a finite particle; for a rod of infinite chains the outline of its
+  cross-section times its length; for a slab its two flat faces & comparison with
   values estimated from the dimensions of nanocrystals, which treat the particle as a
   smooth rod \\
 \bottomrule
@@ -566,14 +568,23 @@ about 1.4, so the first value is always the lower one. Three points to keep in m
 
 \begin{itemize}
 \item The outer shape includes the two ends of a finite crystal.
-\item A structure with infinite chains, or a slab, has no closed outer shape; only the
-  value per accessible area is then given.
+\item The outer shape of a slab is both of its faces, also when only one of them
+  carries groups. A crystal that fills the box in all three directions has no outer
+  shape; only the value per accessible area is then given.
 \item All the charge of the polymer is counted, also that of groups placed in the
   interior and of residues that are charged as built.
 \end{itemize}
 In the log and in recipe results the two values are \code{surface\_charge\_e\_per\_nm2}
 and \code{envelope\_charge\_e\_per\_nm2}; the window shows them in the row
 \emph{On the surface}.
+
+\textbf{Choosing the area.} Both values are always reported. You choose which of them
+is the surface charge density of the run: \menu{Surface charge density per} on the
+Modifications page, \code{--charge-area accessible} or \code{outer} on the command
+line, \code{functionalize.charge\_area} in a recipe. The chosen value is shown first
+in the summary, with the other in brackets, and is the one in the table of a batch
+run, whose column \code{charge\_area} says which it is. The accessible area is the
+default. The choice changes nothing in the structure.
 
 % ---------------------------------------------------------------- 6
 \section{Force fields, water and export}

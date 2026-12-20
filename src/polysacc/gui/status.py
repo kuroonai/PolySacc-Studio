@@ -54,16 +54,7 @@ def describe(summary: dict[str, Any]) -> dict[str, str]:
             f"degree of substitution {summary['surface_ds']:.4f} "
             f"over {summary['surface_residues']:,} surface residues"
             + ("; " + ", ".join(content) if content else "")
-            + (
-                f"; {summary['surface_charge_e_per_nm2']:+.3f} e/nm2 of accessible area"
-                + (
-                    f", {summary['envelope_charge_e_per_nm2']:+.3f} e/nm2 of outer shape"
-                    if summary["envelope_charge_e_per_nm2"]
-                    else ""
-                )
-                if summary["surface_charge_e_per_nm2"]
-                else ""
-            )
+            + _charge_density(summary)
         )
     else:
         text["ds"] = "0 (no groups added)"
@@ -147,3 +138,21 @@ class StatusPanel(QGroupBox):
         self.state.setText("cannot be built: " + " ".join(message.split()))
         self.state.setToolTip(message)
         self.state.setWordWrap(True)
+
+
+def _charge_density(summary: dict[str, Any]) -> str:
+    """The surface charge density for the area chosen, the other one after it."""
+    values = {
+        "accessible": (summary["surface_charge_e_per_nm2"], "accessible area"),
+        "outer": (summary["envelope_charge_e_per_nm2"], "outer shape"),
+    }
+    chosen = summary["charge_area"]
+    other = "outer" if chosen == "accessible" else "accessible"
+    if not summary["surface_charge_e_per_nm2"]:
+        return ""
+    if not values[chosen][0]:
+        return f"; no {values[chosen][1]} for this structure"
+    text = f"; {values[chosen][0]:+.3f} e/nm2 of {values[chosen][1]}"
+    if values[other][0]:
+        text += f" ({values[other][0]:+.3f} e/nm2 of {values[other][1]})"
+    return text

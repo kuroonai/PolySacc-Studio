@@ -86,18 +86,42 @@ def accessible_area(
 
 
 def envelope_area(system: System, atoms: NDArray[np.int64]) -> float:
-    """Area of the convex hull of the given atom centres, in square angstrom.
+    """Area of the smooth outer shape of the given atoms, in square angstrom.
 
-    This is the area of the smooth outer shape of a particle, as it is
-    estimated from the dimensions of a nanocrystal. It is zero for a
-    structure that is periodic in any direction, which has no closed outer
-    shape, and for atoms that lie in one plane.
+    This is the area of a particle as it is estimated from its dimensions,
+    without the roughness of its atoms:
+
+    - a finite particle: the area of the convex hull of the atom centres;
+    - periodic in one direction (a rod of infinite chains): the outline of
+      the convex hull of the cross-section times the length of the box in
+      that direction, so the sides without ends;
+    - periodic in two directions (a slab): its two flat faces, twice the area
+      of the box in those directions.
+
+    It is zero for a structure that is periodic in all three directions,
+    which has no surface of this kind, and where the atoms have no extent.
     """
-    if system.box is not None and any(system.box.periodic):
-        return 0.0
-    if len(atoms) < 4:
-        return 0.0
+    xyz = system.xyz[atoms]
+    periodic = [] if system.box is None else [i for i in range(3) if system.box.periodic[i]]
     try:
-        return float(ConvexHull(system.xyz[atoms]).area)
+        if not periodic:
+            return float(ConvexHull(xyz).area) if len(atoms) >= 4 else 0.0
+        assert system.box is not None
+        matrix = np.asarray(system.box.matrix, dtype=float)
+        if len(periodic) == 1:
+            along = matrix[periodic[0]]
+            length = float(np.linalg.norm(along))
+            axis = along / length
+            # two directions at right angles to the periodic one
+            first = np.cross(axis, np.eye(3)[int(np.argmin(np.abs(axis)))])
+            first /= np.linalg.norm(first)
+            second = np.cross(axis, first)
+            section = np.stack([xyz @ first, xyz @ second], axis=1)
+            # of a hull in two dimensions, "area" is the length of the outline
+            return float(ConvexHull(section).area) * length if len(atoms) >= 3 else 0.0
+        if len(periodic) == 2:
+            face = np.cross(matrix[periodic[0]], matrix[periodic[1]])
+            return 2.0 * float(np.linalg.norm(face))
     except QhullError:
         return 0.0
+    return 0.0

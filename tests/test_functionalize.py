@@ -14,7 +14,7 @@ import json
 import numpy as np
 import pytest
 
-from polysacc.build import Face, Faces, Supercell, build_chain, build_crystal
+from polysacc.build import Face, Faces, Supercell, build_chain, build_crystal, slab
 from polysacc.chem import (
     Counterions,
     Scope,
@@ -815,7 +815,7 @@ def test_surface_charge_density(registry):
     assert report.envelope_charge_e_per_nm2 == pytest.approx(-10 / hull)
     # the accessible surface lies outside the atoms and follows their roughness
     assert hull < area < 2.0 * hull
-    assert "e/nm2" in report.summary() and "convex hull" in report.summary()
+    assert "e/nm2" in report.summary() and "smooth outer shape" in report.summary()
     # one isolated atom exposes its whole sphere
     lone = crystal.select(np.arange(crystal.n_atoms) == 0)
     fraction, _ = exposure(lone, np.array([0]))
@@ -823,12 +823,44 @@ def test_surface_charge_density(registry):
     assert accessible_area(lone, np.array([0]), fraction) == pytest.approx(4 * np.pi * radius**2)
 
 
-def test_no_outer_shape_for_periodic_structures(registry):
-    crystal = build_crystal(
+def test_outer_shape_of_periodic_structures(registry):
+    """A rod of infinite chains has its sides, a slab its two faces, and a
+    crystal that fills space no outer shape at all."""
+    from scipy.spatial import ConvexHull
+
+    from polysacc.chem.exposure import envelope_area
+
+    rod = build_crystal(
         "cellulose_Ibeta", HEXAGON, repeats=3, periodic_chain=True, registry=registry
     )
     step = Step("sulfate", Target(count=4), O6_SURFACE)
-    _, report = functionalize(crystal, [step], seed=2, registry=registry)
+    _, report = functionalize(rod, [step], seed=2, registry=registry)
     assert report.surface_area_nm2 > 0 and report.surface_charge_e_per_nm2 < 0
-    assert report.envelope_area_nm2 == 0.0 and report.envelope_charge_e_per_nm2 == 0.0
-    assert "convex hull" not in report.summary()
+    # the outline of the cross-section times the length along the chains
+    length = float(np.linalg.norm(rod.box.matrix[2]))
+    outline = ConvexHull(rod.xyz[:, :2]).area
+    assert report.envelope_area_nm2 == pytest.approx(outline * length / 100.0, rel=1e-6)
+    assert report.envelope_charge_e_per_nm2 == pytest.approx(-4 / report.envelope_area_nm2)
+    # a finite rod of the same cross-section has its two ends as well
+    finite = build_crystal("cellulose_Ibeta", HEXAGON, repeats=3, registry=registry)
+    sides = (
+        envelope_area(finite, np.arange(finite.n_atoms)) - 2 * ConvexHull(finite.xyz[:, :2]).volume
+    )
+    assert sides == pytest.approx(outline * length, rel=0.1)
+
+    sheet = build_crystal(
+        "cellulose_Ibeta", slab((1, 1, 0), 3, 3), repeats=3, periodic_chain=True,
+        up=(1, 1, 0), registry=registry,
+    )  # fmt: skip
+    matrix = sheet.box.matrix
+    faces = 2 * matrix[0, 0] * matrix[1, 1]  # a along x, b in the xy plane
+    assert envelope_area(sheet, np.arange(sheet.n_atoms)) == pytest.approx(faces)
+    # rougher than flat: the accessible area of the slab is larger
+    _, report = functionalize(sheet, [step], seed=2, registry=registry)
+    assert report.surface_area_nm2 > report.envelope_area_nm2 > 0
+
+    bulk = build_crystal(
+        "cellulose_Ibeta", Supercell(2, 2, (True, True)), repeats=2, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    assert envelope_area(bulk, np.arange(bulk.n_atoms)) == 0.0

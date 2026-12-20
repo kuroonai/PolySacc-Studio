@@ -91,6 +91,22 @@ class Result:
     formal_charge: int | None = None
     scene: Scene | None = None
 
+    @property
+    def charge_area(self) -> str:
+        """The area the recipe asks the surface charge density for."""
+        spec = self.recipe.functionalize
+        return "accessible" if spec is None else spec.charge_area
+
+    @property
+    def charge_density(self) -> float:
+        """Surface charge density per the area chosen, in e/nm2; zero where
+        the structure has no such area or nothing was modified."""
+        if self.report is None:
+            return 0.0
+        if self.charge_area == "outer":
+            return self.report.envelope_charge_e_per_nm2
+        return self.report.surface_charge_e_per_nm2
+
     def summary(self) -> dict[str, Any]:
         """The numbers a display shows, as plain data; empty after a dry run.
 
@@ -123,6 +139,8 @@ class Result:
             "envelope_charge_e_per_nm2": 0.0
             if report is None
             else report.envelope_charge_e_per_nm2,
+            "charge_area": self.charge_area,
+            "charge_density_e_per_nm2": self.charge_density,
             "counterions": {} if report is None else dict(report.counterions),
             "formal_charge": self.formal_charge,
             "net_charge": None if topology is None else round(topology.net_charge, 4) + 0.0,
@@ -485,6 +503,12 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 "",
                 "functionalization:",
                 *("  " + line for line in report.summary().splitlines()),
+                "  surface charge density chosen in the recipe: per "
+                + (
+                    "area of the smooth outer shape"
+                    if spec.charge_area == "outer"
+                    else "solvent-accessible area"
+                ),
             ]
         if recipe.solvate is not None:
             system = solvate(
