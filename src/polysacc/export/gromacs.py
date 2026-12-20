@@ -230,9 +230,11 @@ def _molecule(
         ]
 
     out += ["", "[ bonds ]", ";  i  j  func  b0 (nm)  k (kJ/mol/nm^2)"]
-    for row in rows["bonds"].tolist():
-        i, j = topology.bonds[row]
-        p = topology.bond_parameters[topology.bond_index[row]][1]
+    # rows and indices are taken out of the arrays in one step each: reading
+    # them element by element is the slow part for a large molecule
+    picked = rows["bonds"]
+    for (i, j), index in zip(topology.bonds[picked].tolist(), topology.bond_index[picked].tolist()):
+        p = topology.bond_parameters[index][1]
         out.append(f"{i - off:7d} {j - off:7d} 1 {p.b0 / 10.0:.8e} {p.k * _BOND_K:.8e}")
 
     out += ["", "[ pairs ]", ";  i  j  func"]
@@ -242,9 +244,11 @@ def _molecule(
     out.append(
         ";  i  j  k  func  theta0 (deg)  k (kJ/mol/rad^2)" + ("  r13 (nm)  kUB" if charmm else "")
     )
-    for row in rows["angles"].tolist():
-        i, j, k = topology.angles[row]
-        q = topology.angle_parameters[topology.angle_index[row]][1]
+    picked = rows["angles"]
+    for (i, j, k), index in zip(
+        topology.angles[picked].tolist(), topology.angle_index[picked].tolist()
+    ):
+        q = topology.angle_parameters[index][1]
         text = f"{i - off:7d} {j - off:7d} {k - off:7d} "
         if charmm:
             text += (
@@ -255,19 +259,23 @@ def _molecule(
         out.append(text)
 
     out += ["", "[ dihedrals ]", ";  i  j  k  l  func  phi0 (deg)  k (kJ/mol)  n"]
-    for row in rows["dihedrals"].tolist():
-        i, j, k, m = topology.dihedrals[row]
+    picked = rows["dihedrals"]
+    for (i, j, k, m), index in zip(
+        topology.dihedrals[picked].tolist(), topology.dihedral_index[picked].tolist()
+    ):
         head = f"{i - off:7d} {j - off:7d} {k - off:7d} {m - off:7d} 9 "
-        for term in topology.dihedral_parameters[topology.dihedral_index[row]][1]:
+        for term in topology.dihedral_parameters[index][1]:
             out.append(head + f"{term.delta:.8e} {term.k * KJ_PER_KCAL:.8e} {term.n:d}")
 
     if water is not None:
         out += ["#endif"]
     if len(rows["impropers"]):
         out += ["", "[ dihedrals ]", "; impropers"]
-        for row in rows["impropers"].tolist():
-            i, j, k, m = topology.impropers[row]
-            r = topology.improper_parameters[topology.improper_index[row]][1]
+        picked = rows["impropers"]
+        for (i, j, k, m), index in zip(
+            topology.impropers[picked].tolist(), topology.improper_index[picked].tolist()
+        ):
+            r = topology.improper_parameters[index][1]
             head = f"{i - off:7d} {j - off:7d} {k - off:7d} {m - off:7d} "
             if isinstance(r, ImproperParameter):
                 out.append(head + f"2 {r.psi0:.8e} {r.k * _ANGLE_K:.8e}")
@@ -379,8 +387,13 @@ def format_mdp(
     periodic_molecules: bool,
     empty_box: bool = False,
     cutoff: float | None = None,
+    only_z: bool = False,
 ) -> str:
     """A starter run file: ``em`` (minimization), ``nvt`` or ``npt``.
+
+    ``only_z`` is for a surface slab: in ``npt`` the box may change along z
+    only (semi-isotropic coupling with no compressibility in x and y), so that
+    the lattice of the crystal is not strained by the pressure coupling.
 
     ``empty_box`` is for a structure that had no box: plain cut-off
     electrostatics in place of PME, and no pressure coupling. ``cutoff``
@@ -436,13 +449,32 @@ def format_mdp(
     if kind == "nvt":
         text += "gen-vel                  = yes\ngen-temp                 = 300\n"
     else:
-        scaling = "anisotropic" if periodic_molecules else "isotropic"
-        count = 6 if periodic_molecules else 1
+        # (barostat, coupling type, tau-p, reference pressures, compressibilities)
+        if only_z:
+            # xy and z: zero keeps x and y fixed
+            barostat, scaling, tau = "c-rescale", "semiisotropic", "2.0"
+            pressure, compressibility = "1.0 1.0", "0 4.5e-5"
+            note = (
+                "; A surface slab: the box changes along z only (compressibility 0 in\n"
+                "; x and y), so x and y keep the lattice of the crystal.\n"
+            )
+        elif periodic_molecules:
+            # xx yy zz xy xz yz. The c-rescale barostat has no anisotropic form
+            # (GROMACS 2025), so Parrinello-Rahman is used; the box angles stay.
+            barostat, scaling, tau = "Parrinello-Rahman", "anisotropic", "5.0"
+            pressure, compressibility = "1.0 1.0 1.0 0 0 0", "4.5e-5 4.5e-5 4.5e-5 0 0 0"
+            note = (
+                "; Chains bonded across the box: each box length changes on its own,\n"
+                "; the box angles stay (compressibility 0 for xy, xz, yz).\n"
+            )
+        else:
+            barostat, scaling, tau = "c-rescale", "isotropic", "2.0"
+            pressure, compressibility, note = "1.0", "4.5e-5", ""
         text += (
-            "continuation             = yes\npcoupl                   = c-rescale\n"
-            f"pcoupltype               = {scaling}\ntau-p                    = 2.0\n"
-            f"ref-p                    = {' '.join(['1.0'] * count)}\n"
-            f"compressibility          = {' '.join(['4.5e-5'] * count)}\n"
+            f"continuation             = yes\npcoupl                   = {barostat}\n"
+            f"pcoupltype               = {scaling}\ntau-p                    = {tau}\n"
+            f"ref-p                    = {pressure}\n"
+            f"{note}compressibility          = {compressibility}\n"
         )
     return text + common
 
@@ -456,8 +488,11 @@ def write_gromacs(
     decimals: int = 3,
     allow_incomplete: bool = False,
     cutoff: float | None = None,
+    only_z: bool = False,
 ) -> dict[str, Path]:
     """Write ``name.top``, ``name.gro`` and starter ``em/nvt/npt.mdp`` files.
+
+    ``only_z`` (a surface slab) makes ``npt.mdp`` change the box along z only.
 
     Returns the paths by kind. An incomplete topology is refused unless
     ``allow_incomplete`` is true, and is then marked in the file. A structure
@@ -480,5 +515,5 @@ def write_gromacs(
     write_text(files["gro"], format_gro(system, topology, decimals))
     for kind in kinds:
         files[kind] = directory / f"{kind}.mdp"
-        write_text(files[kind], format_mdp(kind, topology, periodic, empty_box, cutoff))
+        write_text(files[kind], format_mdp(kind, topology, periodic, empty_box, cutoff, only_z))
     return files

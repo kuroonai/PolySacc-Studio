@@ -199,7 +199,7 @@ gmx mdrun -deffnm em
 
 In our run (GROMACS 2025.4 and LAMMPS, see "Checked" below) both starter
 minimizations ended without an error. Then equilibrate: `nvt.mdp` first. For
-constant pressure let only the height of the box change, because the x and y
-lengths are those of the crystal lattice: in `npt.mdp`, which couples all six
-components of the box, set the compressibility to zero for all but z
-(`compressibility = 0 0 4.5e-5 0 0 0`).
+constant pressure only the height of the box should change, because the x and y
+lengths are those of the crystal lattice. For a slab `npt.mdp` is written that
+way: semi-isotropic pressure coupling with no compressibility in x and y
+(`pcoupltype = semiisotropic`, `compressibility = 0 4.5e-5`).

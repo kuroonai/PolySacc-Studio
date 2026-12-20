@@ -146,7 +146,7 @@ A force field is a definition file plus a reader for its file format.
 | Files | Made by |
 |---|---|
 | crystal and cellulose residue files | `tools/make_cellulose_data.py`, from the CIF files in `reference/structures/` |
-| other residues, `l1n_*` linkages | `tools/make_carbohydrate_data.py`, from the CHARMM36 topology file |
+| other residues, `l1n_*` linkages | `tools/make_carbohydrate_data.py`, from the CHARMM36 topology file (`--toppar DIR --output DIR` to make them elsewhere from another copy) |
 | modifications, ions, solvents, force fields | by hand; every number cites its source |
 
 Installers and releases: `packaging/README.md`.

@@ -165,12 +165,14 @@ def _build(system: System, topology: Topology) -> tuple[str, str, dict[str, floa
         first = int(np.nonzero(topology.types == name)[0][0])
         data.append(f"{type_number[name]} {topology.masses[first]:.5f}  # {name}")
     data += ["", "Atoms  # full", ""]
-    molecule = topology.molecule_of_atom
+    # plain lists: reading the arrays one element at a time is several times slower
+    molecule = np.asarray(topology.molecule_of_atom).tolist()
+    charges, positions = np.asarray(topology.charges).tolist(), xyz.tolist()
     residue, names = topology.atom_residue_names.tolist(), system.names.tolist()
     for a in range(n):
-        x, y, z = xyz[a]
+        x, y, z = positions[a]
         data.append(
-            f"{a + 1} {int(molecule[a]) + 1} {type_number[types[a]]} {topology.charges[a]:.6f} "
+            f"{a + 1} {int(molecule[a]) + 1} {type_number[types[a]]} {charges[a]:.6f} "
             f"{x:.6f} {y:.6f} {z:.6f}  # {types[a]} {residue[a]} {names[a]}"
         )
     for title, rows in (("Bonds", bonds), ("Angles", angles), ("Dihedrals", dihedrals),

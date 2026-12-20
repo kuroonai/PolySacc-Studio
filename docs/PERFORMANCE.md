@@ -59,16 +59,37 @@ slab of tutorial 4: PDB, GRO, GROMACS topology and LAMMPS data file).
 
 After these, `cnc_100x60` went from 54.5 s (with change 1 only) to 37.3 s.
 
+4. **The topology writers and the search for water molecules** read NumPy
+   arrays one element at a time (bonds, angles and dihedrals of a molecule
+   for GROMACS; charges and positions for LAMMPS; elements and types for the
+   water search). They are converted to lists once now. The gain is small:
+   writing GROMACS for `cnc_100x60` went from 7.7 s to 7.1 s, LAMMPS from
+   8.4 s to 8.3 s, which is within the scatter of the whole run (36 to 39 s).
+   What remains in the writers is the formatting of one line of text per
+   atom and per term.
+
 ## What is left, in order of time
 
 No stage dominates. In `cnc_100x60` the two topology writers take 8 s each
 (one formatted line per atom and term, in Python), the assignment of the force
 field 5.6 s, solvation 6.2 s (of which the grid count of the volume 2.8 s).
-The writers are the next candidates: formatting whole columns at once.
+The writers were tried next (change 4): little is left to gain there
+without writing the files in a compiled language, which would be a new
+dependency for a saving of seconds.
+
+## Where the CPU work stands
+
+The time of a build grows in proportion to the number of atoms (80,564 atoms
+in about 10 s, 417,923 in about 37 s), and no stage takes more than a
+quarter. The quadratic steps that were found are gone. Further work on the
+CPU path would save seconds on builds that are done once per simulation, so
+it stops here unless a new use case shows a new bottleneck.
 
 ## GPU
 
 Not justified by these numbers: a system of 418,000 atoms is built, solvated
 and written for two engines in under a minute on one core, and the remaining
 time is spread over many stages. The question is open again if builds of
-several million atoms become a use case.
+several million atoms become a use case. Until then there is no GPU path,
+so the requirement that GPU and CPU results agree, and that the program
+works without a GPU, is met by there being only the CPU path.

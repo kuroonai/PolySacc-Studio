@@ -389,7 +389,12 @@ def _header(recipe: Recipe, dry_run: bool) -> list[str]:
 
 
 def _export(
-    entry: ExportSpec, system: System, topology: Topology, directory: Path, name: str
+    entry: ExportSpec,
+    system: System,
+    topology: Topology,
+    directory: Path,
+    name: str,
+    slab: bool = False,
 ) -> dict[str, Path]:
     if entry.engine == "gromacs":
         return write_gromacs(
@@ -399,6 +404,7 @@ def _export(
             name,
             allow_incomplete=entry.allow_incomplete,
             cutoff=entry.cutoff,
+            only_z=slab,
         )
     if entry.engine in ("charmm", "namd"):
         return write_charmm(
@@ -649,7 +655,8 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
             log += ["", "topology:", *("  " + line for line in topology.report().splitlines())]
             for entry in recipe.export if write else ():
                 folder = ENGINES[entry.engine][0]
-                written = _export(entry, system, topology, directory / folder, recipe.name)
+                slab = getattr(recipe.structure, "slab", None) is not None
+                written = _export(entry, system, topology, directory / folder, recipe.name, slab)
                 files.update({f"{folder}:{key}": path for key, path in written.items()})
                 if entry.cutoff is not None:
                     log.append(f"{entry.engine}: cut-off set to {entry.cutoff} A by the recipe")

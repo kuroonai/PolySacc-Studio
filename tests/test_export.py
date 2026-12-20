@@ -261,6 +261,18 @@ def test_gromacs_identical_chains_share_a_molecule_type(charmm_case, tmp_path, r
     # chains bonded across the box
     assert "periodic-molecules       = yes" in files["em"].read_text()
     assert "anisotropic" in files["npt"].read_text()
+    # c-rescale has no anisotropic form in GROMACS; the shear components are left alone
+    assert "pcoupl                   = Parrinello-Rahman" in files["npt"].read_text()
+    assert "ref-p                    = 1.0 1.0 1.0 0 0 0" in files["npt"].read_text()
+    assert "compressibility          = 4.5e-5 4.5e-5 4.5e-5 0 0 0" in files["npt"].read_text()
+    # a surface slab is asked for separately: the box changes along z only
+    slab = format_mdp("npt", topology, True, only_z=True)
+    assert "pcoupltype               = semiisotropic" in slab and "c-rescale" in slab
+    assert (
+        "compressibility          = 0 4.5e-5" in slab
+        and "ref-p                    = 1.0 1.0" in slab
+    )
+    assert "compressibility          = 4.5e-5\n" in format_mdp("npt", topology, False)
     box = files["gro"].read_text().splitlines()[-1].split()
     assert len(box) == 9 and float(box[0]) == pytest.approx(system.box.matrix[0, 0] / 10, abs=1e-5)
 

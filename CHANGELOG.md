@@ -39,6 +39,9 @@ Nothing has been released yet. This is what the development version holds.
   of a set thickness; placed on a lattice or by Packmol. A simulation cell of
   set size with the structure at the centre, bottom or top.
 - A warning when a box is narrower than twice the cut-off.
+- GROMACS `npt.mdp`: z-only pressure coupling for slabs; Parrinello-Rahman for
+  other structures with infinite chains (the earlier anisotropic c-rescale
+  input was refused by GROMACS).
 
 ### Programs
 

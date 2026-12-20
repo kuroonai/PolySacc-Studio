@@ -20,6 +20,16 @@ from polysacc import __version__  # noqa: E402
 
 datas = collect_data_files("polysacc") + copy_metadata("polysacc")
 datas += [(str(ROOT / "LICENSE"), "."), (str(ROOT / "CITATION.cff"), ".")]
+# what the LGPL asks for: the notice that Qt is used, and the licence texts
+datas += [(str(ROOT / "packaging" / "THIRD_PARTY_NOTICES.md"), ".")]
+datas += [(str(path), "licenses") for path in sorted((ROOT / "packaging" / "licenses").glob("*.txt"))]
+# the licence files of the bundled packages (their dist-info directories)
+for package in ("PySide6", "PySide6_Essentials", "PySide6_Addons", "shiboken6", "numpy", "scipy",
+                "pydantic", "PyYAML", "vtk", "pyvista", "pyvistaqt", "matplotlib"):  # fmt: skip
+    try:
+        datas += copy_metadata(package)
+    except Exception:  # a package without metadata on this system: nothing to copy
+        pass
 manual = ROOT / "docs" / "manual" / "polysacc_manual.pdf"
 if manual.exists():
     datas.append((str(manual), "."))

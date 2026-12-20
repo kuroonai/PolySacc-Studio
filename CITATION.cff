@@ -15,6 +15,7 @@ abstract: >-
 authors:
   - family-names: "Vasudevan"
     given-names: "Naveen"
+# The references were checked against Crossref (and OpenAlex for one) on 2026-12-19.
 references:
   # Crystal structures (src/polysacc/data/crystals)
   - type: article
@@ -26,6 +27,7 @@ references:
     journal: "Journal of the American Chemical Society"
     volume: 124
     start: 9074
+    end: 9082
     year: 2002
     doi: "10.1021/ja0257319"
   - type: article
@@ -38,6 +40,7 @@ references:
     journal: "Journal of the American Chemical Society"
     volume: 125
     start: 14300
+    end: 14306
     year: 2003
     doi: "10.1021/ja037055w"
   - type: article
@@ -49,6 +52,7 @@ references:
     journal: "Biomacromolecules"
     volume: 2
     start: 410
+    end: 416
     year: 2001
     doi: "10.1021/bm005612q"
   - type: article
@@ -61,6 +65,7 @@ references:
     journal: "Macromolecules"
     volume: 37
     start: 8548
+    end: 8555
     year: 2004
     doi: "10.1021/ma0485585"
   # Force fields (read from the user's own copy; not distributed)
@@ -73,6 +78,9 @@ references:
       - {family-names: "Pastor", given-names: "Richard W."}
       - {family-names: "MacKerell", given-names: "Alexander D."}
     journal: "Journal of Chemical Theory and Computation"
+    volume: 5
+    start: 2353
+    end: 2370
     year: 2009
     doi: "10.1021/ct900242e"
     notes: "Further CHARMM36 carbohydrate papers are listed in the header of top_all36_carb.rtf."
@@ -87,6 +95,9 @@ references:
       - {family-names: "Foley", given-names: "B. Lachele"}
       - {family-names: "Woods", given-names: "Robert J."}
     journal: "Journal of Computational Chemistry"
+    volume: 29
+    start: 622
+    end: 655
     year: 2008
     doi: "10.1002/jcc.20820"
   # Programs and tools whose published methods the design learned from, or
@@ -100,6 +111,7 @@ references:
     journal: "Journal of Computational Chemistry"
     volume: 33
     start: 1338
+    end: 1346
     year: 2012
     doi: "10.1002/jcc.22959"
   - type: article
@@ -110,6 +122,9 @@ references:
       - {family-names: "Birgin", given-names: "E. G."}
       - {family-names: "Martínez", given-names: "J. M."}
     journal: "Journal of Computational Chemistry"
+    volume: 30
+    start: 2157
+    end: 2164
     year: 2009
     doi: "10.1002/jcc.21224"
     notes: "Cite when the recipe uses 'packer: packmol'."

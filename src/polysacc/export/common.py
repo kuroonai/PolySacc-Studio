@@ -271,7 +271,7 @@ def find_waters(system: System, topology: Topology) -> Waters:
     if n == 0:
         return Waters(np.zeros((0, 3), dtype=np.int64))
     size = np.bincount(molecule)
-    elements = system.elements
+    elements = system.elements.tolist()  # a list: read once for every bond below
     small = size[molecule] == 3
     bonded: dict[int, list[int]] = {}
     for i, j in topology.bonds[small[topology.bonds[:, 0]]].tolist() if system.n_bonds else []:
@@ -282,7 +282,7 @@ def find_waters(system: System, topology: Topology) -> Waters:
     if not found:
         return Waters(np.zeros((0, 3), dtype=np.int64))
     atoms = np.array(found, dtype=np.int64)
-    types = topology.types
+    types = topology.types.tolist()
     kinds = {(str(types[o]), str(types[h1]), str(types[h2])) for o, h1, h2 in found}
     if len(kinds) != 1 or len({k[1:] for k in kinds} | {k[1:][::-1] for k in kinds}) != 1:
         raise ExportError("the structure holds water molecules of more than one model")

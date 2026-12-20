@@ -35,6 +35,7 @@ Source: "..\..\dist\polysacc-studio\*"; DestDir: "{app}"; Flags: recursesubdirs 
 [Icons]
 Name: "{group}\PolySacc Studio"; Filename: "{app}\polysacc-studio.exe"
 Name: "{group}\Manual"; Filename: "{app}\_internal\polysacc_manual.pdf"
+Name: "{group}\Licences of included software"; Filename: "{app}\_internal\THIRD_PARTY_NOTICES.md"
 Name: "{autodesktop}\PolySacc Studio"; Filename: "{app}\polysacc-studio.exe"; Tasks: desktopicon
 
 [Registry]

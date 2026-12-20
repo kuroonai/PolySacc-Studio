@@ -1027,6 +1027,10 @@ def test_the_box_is_checked_against_the_minimum_image_convention(tmp_path):
     result = run(short, output=tmp_path / "short")
     assert not any("minimum-image" in note for note in result.warnings)
     assert "minimum image: every periodic width of the box is at least twice" in result.log
+    # a slab: at constant pressure only the height of the box may change
+    npt = (tmp_path / "short" / "gromacs" / "npt.mdp").read_text()
+    assert "compressibility          = 0 4.5e-5" in npt
+    assert "pcoupltype               = semiisotropic" in npt
 
 
 def test_command_line_cell_and_solvent_region(tmp_path, capsys):

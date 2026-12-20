@@ -198,6 +198,14 @@ reference code's implementation.
    For cellulose alone the question does not arise: `bDGlcp` and `b14` come
    from the CC0 crystal structures.
    Recommended: (a), and (b) if no answer comes.
+   **Decided by the owner on 2026-12-19:** the derived files stay in the
+   repository as they are; the owner will add a note and ask the MacKerell
+   lab for permission before the program is released for general use. Route
+   (b) is ready in the meantime: `python tools/make_carbohydrate_data.py
+   --toppar DIR --output DIR` writes the same definitions on any computer
+   from the user's own copy of the files (the output for toppar_c36_feb26 is
+   identical, byte for byte, to the files in the repository).
+   **Do not make a general release before the permission is recorded here.**
 2. **Five publisher PDFs are in the git history.** Commit `0a8cd9a`
    ("Add files via upload", 2026-12-16) added the five cellulose structure
    papers (ACS) to `reference/`. They were moved out of git afterwards, but
@@ -206,6 +214,16 @@ reference code's implementation.
    means rewriting the history and force-pushing, which changes every commit
    after that one; it should be done before the repository is made public,
    and only on your instruction.
+   **Done on 2026-12-19, on the owner's instruction:** the five files were
+   removed from every commit of every branch with `git filter-repo`, and all
+   branches were force-pushed. No PDF other than the project's own manual is
+   in the history now. Two things the rewrite cannot reach: (i) GitHub keeps
+   the old commits reachable through the references of the two merged pull
+   requests (`refs/pull/1/head`, `refs/pull/2/head`; the second holds the
+   upload); only GitHub Support can remove those and run the clean-up of
+   unreachable objects, or the repository can be deleted and created anew
+   from the rewritten history. (ii) Any other clone made before this date
+   still holds them and must be cloned again, not pulled.
 3. **Acknowledgements.** MIT asks for its notice only when code is copied,
    and none was. Naming the tools whose published ideas were used is still
    right: `CITATION.cff` and the manual list them.
@@ -216,7 +234,10 @@ reference code's implementation.
    built as a directory (PyInstaller one-directory mode,
    `packaging/polysacc.spec`), so the Qt libraries stay separate, replaceable
    files; `packaging/README.md` records this and forbids the one-file mode.
-   Still to do before the first release: put the LGPL v3 text and a notice
-   that Qt is used into the bundle.
+   The bundle carries `THIRD_PARTY_NOTICES.md` (Qt and PySide6 are used
+   under the LGPL v3, where their source is, how to replace them), the texts
+   of the LGPL v3 and the GPL v3 in `licenses/`, and the licence files of the
+   bundled Python packages. The Windows installer links the notice in the
+   Start menu.
 5. **GROMOS 56A6_CARBO** is listed as a target force field. Its files say
    "local usage only". Ask the authors before supporting it.

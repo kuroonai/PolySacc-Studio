@@ -12,10 +12,12 @@ nstxout-compressed       = 5000
 nstenergy                = 500
 continuation             = yes
 pcoupl                   = c-rescale
-pcoupltype               = anisotropic
+pcoupltype               = semiisotropic
 tau-p                    = 2.0
-ref-p                    = 1.0 1.0 1.0 1.0 1.0 1.0
-compressibility          = 4.5e-5 4.5e-5 4.5e-5 4.5e-5 4.5e-5 4.5e-5
+ref-p                    = 1.0 1.0
+; A surface slab: the box changes along z only (compressibility 0 in
+; x and y), so x and y keep the lattice of the crystal.
+compressibility          = 0 4.5e-5
 cutoff-scheme            = Verlet
 coulombtype              = PME
 rcoulomb                 = 1.0

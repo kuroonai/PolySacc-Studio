@@ -658,8 +658,11 @@ echo $CONDA_PREFIX/dat/leap     # the water and ion files
 
 \paragraph{From source.} Get \code{ambertools26.tar.bz2} from
 \url{https://ambermd.org/GetAmber.php} (a short form, no cost). You need the GNU
-compilers with Fortran, CMake, and the usual build tools; Chapter~2 of the Amber
-manual (\url{https://ambermd.org/Manuals.php}) lists the packages for each system.
+compilers with Fortran, CMake, and the usual build tools. The exact list of packages
+to install first, for each Linux distribution and for macOS, is in Chapter~2
+(\emph{Installation}) of the Amber reference manual \code{Amber26.pdf}, which is at
+\url{https://ambermd.org/Manuals.php}; step-by-step pages for common systems are
+linked from \url{https://ambermd.org/Installation.php}.
 Then, with the script that comes in the archive:
 
 \begin{lstlisting}
@@ -714,7 +717,11 @@ NAMD is distributed free of charge by the University of Illinois, as ready-made
 programs and as source, under a licence for academic, research and internal business
 use (not for commercial use). Download it from
 \url{https://www.ks.uiuc.edu/Research/namd/} (\emph{Download}; you register and accept
-the licence). Choose the package for your system:
+the licence). The download page lists the packages that exist for the current
+version, for Linux, macOS and Windows, with and without support for graphics cards;
+the release notes (\code{notes.txt} in every package, and on the same site) and the
+user guide at \url{https://www.ks.uiuc.edu/Research/namd/} describe installing and
+running. Choose the package for your system:
 
 \begin{tabularx}{\textwidth}{@{}P{5.4cm}L@{}}
 \toprule
@@ -1577,6 +1584,14 @@ solvate: {region: above}
 The simulation repeats the box in all directions, so water that reaches the top of
 the box is next to the bottom of the structure in the box above. Limit the layer of
 water to leave empty space if that is not wanted.
+
+\textbf{Constant pressure.} The starter input \code{npt.mdp} for GROMACS depends on
+the structure. In plain water boxes the pressure coupling is isotropic. For a surface
+slab only the height of the box changes (semi-isotropic coupling with no
+compressibility in $x$ and $y$), so that the crystal keeps its lattice. For other
+structures with infinite chains each box length changes on its own and the box angles
+stay (Parrinello--Rahman coupling). They are starting points; check them for your
+system.
 
 \textbf{Packmol.} The water molecules are placed on a lattice by default. The
 program Packmol (Mart\'{\i}nez et al., J.\ Comput.\ Chem.\ 2009, 30, 2157,

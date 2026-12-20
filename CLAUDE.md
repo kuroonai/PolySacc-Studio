@@ -40,6 +40,12 @@ branch named `installers`; installers are never committed). The Windows
 installer (Inno Setup) and the Linux AppImage (in WSL) were built and run on
 2026-12-19; the macOS build runs only in the workflow and its result has not
 been seen; the first versioned release is open. Neither phase is complete or approved.
+Also on 2026-12-19: the five publisher PDFs were purged from the git history
+on the user's instruction (see `docs/LICENSE_REVIEW.md`, open point 2); the
+CHARMM36-derived definitions stay in the repository by the user's decision,
+who will ask for permission before a general release (do not make a general
+release before that is recorded); Phase 9 was taken as far as the profile
+justifies (`docs/PERFORMANCE.md`: no stage dominates, no GPU path).
 On 2026-12-19 the user also closed Phase 6 as it stands (general builder done,
 other polysaccharides deferred) and had `phase-6-builder` merged to `main`.
 Update this section whenever a phase is approved and completed.
