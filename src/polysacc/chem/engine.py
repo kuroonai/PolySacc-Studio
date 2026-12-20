@@ -102,6 +102,10 @@ class Target:
         surface residue (see :func:`surface_residues`), the definition of
         Eyley and Thielemans, Nanoscale 2014, 6, 7764
         (doi:10.1039/C4NR01756K). The scope must be limited to the surface.
+        In a step that names crystal faces, the surface residues counted are
+        those of the named faces only, so that the value is the coverage of
+        the faces the groups go to; otherwise all surface residues of the
+        structure are counted.
     fraction
         Share of the sites that are in scope.
     count
@@ -195,6 +199,10 @@ class StepReport:
     shortfall: int
     achieved_ds: float
     sites: list[SiteKey]
+    # for a surface_ds amount: the surface residues it was counted over, and
+    # the crystal faces they belong to (empty: the whole surface)
+    surface_residues: int | None = None
+    faces: list[list[int]] = field(default_factory=list)
 
 
 @dataclass
@@ -217,6 +225,10 @@ class Report:
     surface_residues: int = 0
     surface_ds: float = 0.0
     surface_ds_by_modification: dict[str, float] = field(default_factory=dict)
+    # Where every step names crystal faces (``envelope_faces``): the surface
+    # residues of those faces alone, and the substituents on them per such residue.
+    face_surface_residues: int = 0
+    face_surface_ds: float = 0.0
     surface_sites: dict[str, int] = field(default_factory=dict)
     # Per kilogram of the modified polymer, without counterions or solvent.
     content_mmol_per_kg: dict[str, float] = field(default_factory=dict)
@@ -250,6 +262,14 @@ class Report:
                 f"placed {step.placed}, skipped for clashes {step.skipped_for_clashes}, "
                 f"shortfall {step.shortfall}, DS {step.achieved_ds:.4f}"
             )
+            if step.surface_residues is not None and step.faces:
+                faces = " ".join("({} {} {})".format(*hkl) for hkl in step.faces)
+                lines.append(
+                    f"  note: surface_ds of this step is counted over the "
+                    f"{step.surface_residues} surface residues of the faces {faces} it "
+                    f"names, not over all {self.surface_residues} surface residues of "
+                    "the structure"
+                )
         lines.append(
             f"substituents {self.substituents}, degree of substitution "
             f"{self.degree_of_substitution:.4f}"
@@ -262,8 +282,16 @@ class Report:
                 lines.append(f"  {label}: " + ", ".join(f"{k} {v:.4f}" for k, v in table.items()))
         lines.append(
             f"surface residues {self.surface_residues}, surface degree of substitution "
-            f"{self.surface_ds:.4f} (substituents on surface residues per surface residue)"
+            f"{self.surface_ds:.4f} (substituents on surface residues per surface residue, "
+            "over the whole surface)"
         )
+        if self.face_surface_residues:
+            faces = " ".join("({} {} {})".format(*hkl) for hkl in self.envelope_faces)
+            lines.append(
+                f"  on the faces {faces} that the groups were put on: "
+                f"{self.face_surface_residues} surface residues, surface degree of "
+                f"substitution {self.face_surface_ds:.4f}"
+            )
         extra: tuple[tuple[str, dict[str, Any], str], ...] = (
             ("surface DS by modification", self.surface_ds_by_modification, ""),
             ("free exposed sites before the run", self.surface_sites, ""),
@@ -507,6 +535,30 @@ def _apply_scope(
     return found
 
 
+def _face_residues(
+    system: System,
+    registry: Registry,
+    surface: NDArray[np.bool_],
+    faces: Sequence[Hkl],
+    depth: float,
+) -> NDArray[np.bool_]:
+    """The surface residues that belong to the named crystal faces: those in
+    the outermost layer of chains of a face (within ``depth`` angstrom of the
+    outermost chain along its normal, as in the scope of a step). A residue
+    of a chain at a corner of two named faces is counted once."""
+    atom_chain = system.res_chain[system.resindex]
+    chain_centre = _centroids(system.xyz, atom_chain, system.n_chains)
+    polymer_chain = np.zeros(system.n_chains, dtype=bool)
+    polymer_chain[system.res_chain[polymer_residues(system, registry)]] = True
+    outer = np.zeros(system.n_chains, dtype=bool)
+    for hkl in faces:
+        height = chain_centre @ face_normal(system, hkl, registry)
+        outer |= polymer_chain & (height >= float(np.max(height[polymer_chain])) - depth)
+    mask = np.zeros(system.n_residues, dtype=bool)
+    mask[: len(surface)] = surface
+    return mask & outer[system.res_chain]
+
+
 def _target_count(target: Target, n_candidates: int, n_polymer: int, n_surface: int) -> int:
     if target.ds is not None:
         return int(np.floor(target.ds * n_polymer + 0.5))
@@ -611,11 +663,20 @@ def _run_step(
     rng: np.random.Generator,
     min_distance: float,
     groups: list[tuple[int, Array, Array]],
-    n_surface: int,
+    surface: NDArray[np.bool_],
 ) -> tuple[System, StepReport]:
     mod = registry.modification(step.modification)
     found = _apply_scope(system, _find_candidates(system, mod, registry), step.scope, registry)
     n_polymer = int(polymer_residues(system, registry).sum())
+    n_surface = int(surface.sum())
+    counted_faces: list[list[int]] = []
+    if step.target.surface_ds is not None and step.scope.faces:
+        # the coverage of the faces the groups go to, not of the whole surface
+        on_faces = _face_residues(
+            system, registry, surface, step.scope.faces, step.scope.face_depth
+        )
+        n_surface = int(on_faces.sum())
+        counted_faces = [list(hkl) for hkl in step.scope.faces]
     wanted = _target_count(step.target, len(found), n_polymer, n_surface)
 
     lattice = system.box.matrix if system.box is not None else None
@@ -697,6 +758,8 @@ def _run_step(
         shortfall=wanted - len(sites),
         achieved_ds=len(sites) / n_polymer if n_polymer else 0.0,
         sites=sites,
+        surface_residues=n_surface if step.target.surface_ds is not None else None,
+        faces=counted_faces,
     )
     return edited, report
 
@@ -821,11 +884,14 @@ def functionalize(
         else:  # a face that the outer shape does not have: the whole shape is kept
             named = []
     n_surface = int(surface.sum())
+    on_named = (
+        _face_residues(system, registry, surface, named, Scope().face_depth)
+        if named
+        else np.zeros(system.n_residues, dtype=bool)
+    )
     elements_before = set(np.unique(system.elements).tolist())
     for step in steps:
-        system, step_report = _run_step(
-            system, step, registry, rng, min_distance, groups, n_surface
-        )
+        system, step_report = _run_step(system, step, registry, rng, min_distance, groups, surface)
         reports.append(step_report)
 
     n_polymer = int(polymer_residues(system, registry).sum())
@@ -841,6 +907,8 @@ def functionalize(
         for mod_id in system.res_mods[res].values():
             on_surface[mod_id] = on_surface.get(mod_id, 0) + 1
     per_surface = 1.0 / n_surface if n_surface else 0.0
+    n_named = int(on_named.sum())
+    groups_on_named = sum(len(system.res_mods[res]) for res in np.nonzero(on_named)[0].tolist())
     in_polymer = polymer_residues(system, registry)[system.resindex]
     weights = np.array([atomic_weight(str(e)) for e in system.elements])
     mass = float(weights[in_polymer].sum())  # g/mol
@@ -869,6 +937,8 @@ def functionalize(
         surface_residues=n_surface,
         surface_ds=sum(on_surface.values()) * per_surface,
         surface_ds_by_modification={k: v * per_surface for k, v in sorted(on_surface.items())},
+        face_surface_residues=n_named,
+        face_surface_ds=groups_on_named / n_named if n_named else 0.0,
         surface_sites=surface_sites,
         content_mmol_per_kg={k: 1.0e6 * v / mass for k, v in sorted(by_mod.items())}
         if mass

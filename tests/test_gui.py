@@ -211,6 +211,12 @@ def test_step_dialog(application):
     assert step["surface_ds"] == 0.15 and step["location"] == "surface" and "ds" not in step
     assert describe_step(step).endswith("surface degree of substitution 0.15, surface")
     assert StepDialog(choices, ["O6"], step).step() == step
+    # with crystal faces named, a note says what the value is counted over
+    assert dialog.faces_note.isHidden()
+    dialog.faces.setText("1 1 0")
+    assert not dialog.faces_note.isHidden() and "those faces only" in dialog.faces_note.text()
+    dialog.amount.setCurrentIndex(dialog.amount.findData("ds"))
+    assert dialog.faces_note.isHidden()
 
 
 def test_open_and_save(window, tmp_path):

@@ -570,6 +570,12 @@ class StepDialog(QDialog):
         form.addRow("Positions", _row(*position_boxes))
         form.addRow("Where", self.location)
         form.addRow("Crystal faces", self.faces)
+        self.faces_note = QLabel(
+            "With crystal faces named, a surface degree of substitution is counted over "
+            "the surface residues of those faces only, not over the whole surface."
+        )
+        self.faces_note.setWordWrap(True)
+        form.addRow("", self.faces_note)
         form.addRow("Chains", self.chains)
         form.addRow("Residues", self.residues)
         form.addRow("Chain end", self.end)
@@ -581,6 +587,7 @@ class StepDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
         self.amount.currentIndexChanged.connect(self._amount_changed)
+        self.faces.textChanged.connect(self._amount_changed)
         self.pattern.currentIndexChanged.connect(self._amount_changed)
         self._load(self._step)
         self._amount_changed()
@@ -590,6 +597,10 @@ class StepDialog(QDialog):
         self.value.setEnabled(not exact)
         self.sites.setEnabled(exact)
         self.block_length.setEnabled(self.pattern.currentData() == "blockwise")
+        # shown when it applies: a surface degree of substitution on named faces
+        self.faces_note.setVisible(
+            self.amount.currentData() == "surface_ds" and bool(self.faces.text().strip())
+        )
 
     def _load(self, step: dict[str, Any]) -> None:
         if not step:

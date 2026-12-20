@@ -121,7 +121,7 @@ form describes before anything is written:
 | Size | atoms, residues and chains (counterions and water count as chains of their own) |
 | Box | box lengths and angles, or none |
 | Degree of substitution | the achieved value, the number of groups, and the value per position |
-| On the surface | the surface degree of substitution and the number of surface residues; the content of each group in mmol/kg and the mass per cent of the elements the groups brought in; the surface charge density in charges per nm2 of the area chosen on the Modifications page, accessible area or smooth outer shape, with the other value in brackets (see `docs/CLI.md`, "Amounts on a surface") |
+| On the surface | the surface degree of substitution and the number of surface residues, and, when every step names crystal faces, also the value over the surface residues of those faces; the content of each group in mmol/kg and the mass per cent of the elements the groups brought in; the surface charge density in charges per nm2 of the area chosen on the Modifications page, accessible area or smooth outer shape, with the other value in brackets (see `docs/CLI.md`, "Amounts on a surface") |
 | Charge | the formal charge; with a force field also the sum of the partial charges; the counterions placed |
 | Force field | not assigned, complete, or incomplete with the number of problems and of terms without parameters (in red) |
 | Warnings | a net charge left on the system, fewer groups placed than requested, force-field files that were not found, a water model that is not the standard one |

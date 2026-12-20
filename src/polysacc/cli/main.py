@@ -166,7 +166,8 @@ def _parser() -> argparse.ArgumentParser:
         "--surface-ds",
         type=float,
         help="surface degree of substitution added by this step: groups per surface "
-        "residue; the step goes to the surface",
+        "residue; the step goes to the surface. With --face, the surface residues "
+        "counted are those of the named faces only, not of the whole structure",
     )
     amount.add_argument("--fraction", type=float, help="share of the sites in scope, 0 to 1")
     amount.add_argument("--count", type=int, help="number of sites")

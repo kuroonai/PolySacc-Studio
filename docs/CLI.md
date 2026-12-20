@@ -120,7 +120,7 @@ applied in the order they were added; `--replace` drops the earlier ones.
 | Option | Meaning |
 | --- | --- |
 | `--ds X` | degree of substitution added by this step (substituents per residue of the whole structure) |
-| `--surface-ds X` | surface degree of substitution added by this step: substituents per surface residue; the step goes to the surface (see "Amounts on a surface" below) |
+| `--surface-ds X` | surface degree of substitution added by this step: substituents per surface residue; the step goes to the surface. With `--face`, the surface residues counted are those of the named faces only (see "Amounts on a surface" below) |
 | `--fraction X` | share of the sites that are in scope |
 | `--count N` | number of sites |
 | `--site CHAIN RESIDUE POSITION` | one exact site; repeat for more |
@@ -155,6 +155,20 @@ and about 0.5 at one position. Choose the positions with `--positions`; where
 sulfate half-esters sit has not been established experimentally, and O6 is the
 usual assumption. A request beyond the sites that exist is reported as a
 warning.
+
+**On named faces.** When a step names crystal faces (`--face`, `faces:`), its
+`surface_ds` is counted over the surface residues of those faces only (the
+outermost layer of chains of each; a corner chain once), not over the whole
+surface. On a (110) slab with 128 surface residues, 64 on each face,
+`surface_ds: 0.25` with `faces: [[1, 1, 0]]` places 16 groups on the upper
+face; without `faces` it places 32 over both. The log says so under the step
+("note: surface_ds of this step is counted over the 64 surface residues of
+the faces (1 1 0) it names, not over all 128 surface residues of the
+structure"), and when every step names faces it reports both values: over the
+whole surface (`surface_ds`) and on the faces with groups
+(`face_surface_ds`). Before 2026-12-19 the count was over the whole surface in
+every case, so such a recipe now places fewer groups; leave out `faces` or use
+`count` for the old number.
 
 The log of every functionalized build gives, next to the degree of
 substitution: the number of surface residues, the achieved surface degree of

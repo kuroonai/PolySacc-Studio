@@ -140,6 +140,8 @@ class Result:
             "surface_ds_by_modification": {}
             if report is None
             else dict(report.surface_ds_by_modification),
+            "face_surface_residues": 0 if report is None else report.face_surface_residues,
+            "face_surface_ds": 0.0 if report is None else report.face_surface_ds,
             "surface_sites": {} if report is None else dict(report.surface_sites),
             "content_mmol_per_kg": {} if report is None else dict(report.content_mmol_per_kg),
             "element_wt_percent": {} if report is None else dict(report.element_wt_percent),

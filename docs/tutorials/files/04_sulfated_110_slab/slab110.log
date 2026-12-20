@@ -1,5 +1,5 @@
 PolySacc Studio 0.1.0.dev0
-date: 2026-12-19T20:08:38-05:00
+date: 2026-12-19T22:17:16-05:00
 python 3.12.10, numpy 2.5.5, Windows
 random seed: 2026
 
@@ -43,7 +43,8 @@ functionalization:
   substituents 16, degree of substitution 0.0625
     by position: O6 0.0625
     by modification: sulfate 0.0625
-  surface residues 128, surface degree of substitution 0.1250 (substituents on surface residues per surface residue)
+  surface residues 128, surface degree of substitution 0.1250 (substituents on surface residues per surface residue, over the whole surface)
+    on the faces (1 1 0) that the groups were put on: 64 surface residues, surface degree of substitution 0.2500
     surface DS by modification: sulfate 0.125
     free exposed sites before the run: O2 64, O3 64, O6 64
     group content: sulfate 374.1 mmol/kg

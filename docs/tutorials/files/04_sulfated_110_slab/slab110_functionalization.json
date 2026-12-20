@@ -96,7 +96,9 @@
      7,
      "O6"
     ]
-   ]
+   ],
+   "surface_residues": null,
+   "faces": []
   }
  ],
  "substituents": 16,
@@ -117,6 +119,8 @@
  "surface_ds_by_modification": {
   "sulfate": 0.125
  },
+ "face_surface_residues": 64,
+ "face_surface_ds": 0.25,
  "surface_sites": {
   "O2": 64,
   "O3": 64,

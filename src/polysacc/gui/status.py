@@ -50,9 +50,18 @@ def describe(summary: dict[str, Any]) -> dict[str, str]:
         )
         content = [f"{k} {v:.0f} mmol/kg" for k, v in summary["content_mmol_per_kg"].items()]
         content += [f"{k} {v:.2f} wt%" for k, v in summary["element_wt_percent"].items()]
+        on_faces = ""
+        if summary.get("face_surface_residues"):
+            faces = " ".join("({} {} {})".format(*hkl) for hkl in summary.get("charge_faces", []))
+            on_faces = (
+                f" of the whole structure; {summary['face_surface_ds']:.4f} over the "
+                f"{summary['face_surface_residues']:,} surface residues of the faces "
+                f"{faces} with groups"
+            )
         text["surface"] = (
             f"degree of substitution {summary['surface_ds']:.4f} "
             f"over {summary['surface_residues']:,} surface residues"
+            + on_faces
             + ("; " + ", ".join(content) if content else "")
             + _charge_density(summary)
         )

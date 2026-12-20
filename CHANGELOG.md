@@ -25,6 +25,10 @@ Nothing has been released yet. This is what the development version holds.
 - Amounts as a degree of substitution, a surface degree of substitution, a
   count, or a surface charge density; random with a seed, blockwise or
   uniform.
+- `surface_ds` in a step that names crystal faces is counted over the surface
+  residues of those faces only; the log, the step dialog and the help say so,
+  and the report gives the value over the whole surface and on the named faces.
+  (Earlier development versions counted over the whole surface.)
 - Counterions, a report of every modified site, and the surface charge
   density per accessible area, per outer area, or per area of the faces that
   carry the groups.

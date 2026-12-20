@@ -1297,8 +1297,9 @@ Give exactly one amount per step.
 Amount & Counted over & Use \\
 \midrule
 \code{ds} & every residue of the structure & a bulk degree of substitution \\
-\code{surface\_ds} & the surface residues & the surface degree of substitution; the
-  groups go to the surface \\
+\code{surface\_ds} & the surface residues; with crystal faces named, those of the
+  named faces only & the surface degree of substitution; the groups go to the
+  surface \\
 \code{fraction} & the sites in scope & for example ``every third exposed O6'' \\
 \code{count} & & an exact number of groups \\
 \code{sites} & & an exact list of (chain, residue, position) \\
@@ -1317,6 +1318,40 @@ On a flat crystal face one O2, one O3 and one O6 hydroxyl point outwards for eve
 surface residues (same reference). A surface degree of substitution therefore cannot
 exceed about 1.5 over all positions and about 0.5 at one position. A request beyond
 the sites that exist places what fits and gives a warning.
+
+\textbf{Surface degree of substitution on named faces.} When a step names crystal
+faces, its \code{surface\_ds} is counted over the surface residues of \emph{those faces
+only}, not over all surface residues of the structure. The value you type is then the
+coverage of the faces that receive the groups, which is what is meant when one face of
+a slab or two faces of a crystal are substituted.
+
+An example makes the difference plain. A (110) slab has 128 surface residues, 64 on
+its upper and 64 on its lower face. A step with \code{surface\_ds: 0.25} and
+\code{faces: [[1, 1, 0]]} places $0.25 \times 64 = 16$ groups, all on the upper face.
+The same step without \code{faces} places $0.25 \times 128 = 32$ groups, spread over
+both faces. With both faces named, (110) and ($\bar{1}\bar{1}$0), the count is again
+over all 128.
+
+\begin{itemize}
+\item The surface residues of a face are those of its outermost layer of chains. A
+  chain at the corner of two named faces is counted once.
+\item The program tells you when this applies. The log has a line under the step,
+  \emph{note: surface\_ds of this step is counted over the 64 surface residues of the
+  faces (1 1 0) it names, not over all 128 surface residues of the structure}; the
+  dialog of a step in the window shows the same note as soon as faces are entered
+  with this amount; and \code{polysacc functionalize --help} says it under
+  \code{--surface-ds}.
+\item The report gives both values when every step names faces: the surface degree of
+  substitution over the whole surface (0.125 in the example), and on the faces that
+  carry the groups (0.25). The window shows both in the row \emph{On the surface}; in
+  recipe results they are \code{surface\_ds} and \code{face\_surface\_ds}.
+\item This matches the surface charge density, which is also given per area of the
+  named faces (Section~\ref{sec:chargedensity}).
+\item Versions before 19 December 2026 counted over the whole surface in every case.
+  A recipe that combines \code{surface\_ds} with \code{faces} now places fewer groups
+  than it did (half as many for one face of a slab). To get the old number, leave out
+  \code{faces} or use \code{count}.
+\end{itemize}
 
 Where sulfate half-esters sit on cellulose nanocrystals has not been established
 experimentally; O6 is the usual assumption in models. You choose the positions.
@@ -1397,7 +1432,7 @@ Every functionalized build reports, in the log and in the file
 \item the charge before counterions, the ions placed, and the net charge.
 \end{itemize}
 
-\subsection{Surface charge density}
+\subsection{Surface charge density}\label{sec:chargedensity}
 
 The surface charge density is the charge of the polymer before counterions, divided
 by an area of the structure as it was before the groups were added. Two areas are
@@ -1851,7 +1886,8 @@ Option & Meaning \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{functionalize MODIFICATION}} \\
 \code{--ds}, \code{--surface-ds}, \code{--fraction}, \code{--count}, \code{--site} &
-  the amount (Section~\ref{sec:amounts}); give one \\
+  the amount (Section~\ref{sec:amounts}); give one. With \code{--face},
+  \code{--surface-ds} counts the surface residues of the named faces only \\
 \code{--positions O2 O3 O6} & hydroxyl positions \\
 \code{--location}, \code{--face H K L} & surface, bulk or any; only these crystal
   faces \\

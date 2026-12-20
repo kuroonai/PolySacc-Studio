@@ -894,6 +894,44 @@ WET_SLAB = {
     "solvate": {"region": "above"},
 }  # fmt: skip
 
+
+def test_surface_ds_on_named_faces_counts_the_residues_of_those_faces():
+    """A step that names crystal faces counts its `surface_ds` over the surface
+    residues of those faces, and the log says so."""
+
+    def result(faces):
+        step = {"modification": "sulfate", "surface_ds": 0.25, "positions": ["O6"], "faces": faces}
+        recipe = {**WET_SLAB, "functionalize": {"steps": [step]}}
+        return preview(parse_recipe({k: v for k, v in recipe.items() if k != "solvate"}))
+
+    one, both = result([[1, 1, 0]]), result([[1, 1, 0], [-1, -1, 0]])
+    report = one.report
+    whole = report.surface_residues
+    # three layers: each face of the slab is one sheet of chains, half of the surface
+    assert report.steps[0].surface_residues == report.face_surface_residues == whole // 2
+    assert report.steps[0].faces == [[1, 1, 0]]
+    assert report.substituents == round(0.25 * whole / 2)
+    assert report.face_surface_ds == pytest.approx(0.25, abs=0.51 / (whole / 2))
+    assert report.surface_ds == pytest.approx(report.face_surface_ds / 2)
+    assert f"counted over the {whole // 2} surface residues of the faces (1 1 0)" in one.log
+    assert f"not over all {whole} surface residues" in one.log
+    assert "on the faces (1 1 0) that the groups were put on" in one.log
+    summary = one.summary()
+    assert summary["face_surface_residues"] == whole // 2
+    assert summary["face_surface_ds"] == report.face_surface_ds
+    # both faces named: all surface residues of the slab, twice the groups
+    assert both.report.steps[0].surface_residues == whole
+    assert both.report.substituents == 2 * report.substituents
+    # no faces named: the whole surface, and no note
+    plain = preview(parse_recipe({
+        **{k: v for k, v in WET_SLAB.items() if k != "solvate"},
+        "functionalize": {"steps": [{"modification": "sulfate", "surface_ds": 0.25,
+                                     "positions": ["O6"]}]},
+    }))  # fmt: skip
+    assert plain.report.steps[0].surface_residues == whole and plain.report.steps[0].faces == []
+    assert plain.report.face_surface_residues == 0 and "note: surface_ds" not in plain.log
+
+
 FAKE_PACKMOL = """
 import sys
 from pathlib import Path
