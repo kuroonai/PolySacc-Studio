@@ -21,6 +21,7 @@ attached to a release (see packaging/README.md).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import platform
 import shutil
@@ -113,9 +114,19 @@ Icon=polysacc-studio
 Categories=Science;Chemistry;Education;
 Terminal=false
 """
+# A fixed release of appimagetool and the SHA-256 of its files (computed from the
+# release files on 2026-12-19). To move to another release, change the version and
+# both digests together.
+APPIMAGETOOL_VERSION = "1.9.1"
 APPIMAGETOOL = (
-    "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-{}.AppImage"
+    "https://github.com/AppImage/appimagetool/releases/download/"
+    + APPIMAGETOOL_VERSION
+    + "/appimagetool-{}.AppImage"
 )
+APPIMAGETOOL_SHA256 = {
+    "x86_64": "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0",
+    "aarch64": "f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158",
+}
 
 
 def find_appimagetool() -> str:
@@ -123,12 +134,23 @@ def find_appimagetool() -> str:
     if found:
         return found
     arch = platform.machine()
-    tool = ROOT / "build" / f"appimagetool-{arch}.AppImage"
+    expected = APPIMAGETOOL_SHA256.get(arch)
+    if expected is None:
+        raise SystemExit(f"no appimagetool is known for {arch}; install it and put it on PATH")
+    tool = ROOT / "build" / f"appimagetool-{APPIMAGETOOL_VERSION}-{arch}.AppImage"
     if not tool.exists():
         tool.parent.mkdir(parents=True, exist_ok=True)
         url = APPIMAGETOOL.format(arch)
         print("+ download", url, flush=True)
         urllib.request.urlretrieve(url, tool)
+    # checked every time, also for a copy that was already there, before it is run
+    digest = hashlib.sha256(tool.read_bytes()).hexdigest()
+    if digest != expected:
+        tool.unlink()
+        raise SystemExit(
+            f"appimagetool: the SHA-256 of the downloaded file is {digest}, expected "
+            f"{expected}; the file was deleted and nothing was run"
+        )
     tool.chmod(0o755)
     return str(tool)
 
@@ -146,7 +168,11 @@ def pack_linux(stem: str) -> list[Path]:
     shutil.copy(ROOT / "packaging" / "icon.png", appdir / f"{NAME}.png")
     image = DIST / f"{stem}.AppImage"
     # the tool is an AppImage itself; unpacking it needs no FUSE (containers, CI)
-    environment = {**os.environ, "ARCH": platform.machine(), "APPIMAGE_EXTRACT_AND_RUN": "1"}
+    # and it is given only the variables it needs, not the whole environment
+    environment = {
+        name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR") if name in os.environ
+    }
+    environment |= {"ARCH": platform.machine(), "APPIMAGE_EXTRACT_AND_RUN": "1"}
     command = [find_appimagetool(), "--no-appstream", str(appdir), str(image)]
     print("+", " ".join(command), flush=True)
     subprocess.run(command, cwd=ROOT, check=True, env=environment)

@@ -9,7 +9,7 @@ How the installers of PolySacc Studio are made, and how a release is published.
 | Collect Python, the packages and the program into one directory | [PyInstaller](https://pyinstaller.org) | GPL with an exception that allows bundling programs of any licence | described by `polysacc.spec` |
 | Windows installer (`-setup.exe`) | [Inno Setup](https://jrsoftware.org/isinfo.php), compiler `ISCC.exe` | free, own licence | script `windows/polysacc.iss` |
 | macOS disk image (`.dmg`) | `hdiutil`, part of macOS | | |
-| Linux AppImage | [appimagetool](https://github.com/AppImage/appimagetool), downloaded to `build/` when not installed | MIT | one file that runs on most distributions; `--cli` as first argument gives the command line |
+| Linux AppImage | [appimagetool](https://github.com/AppImage/appimagetool), release 1.9.1, downloaded to `build/` when not installed and checked against a SHA-256 in the script | MIT | one file that runs on most distributions; `--cli` as first argument gives the command line |
 | Linux archive (`.tar.gz`) | Python `tarfile` | | |
 | Python package (wheel, sdist) | `python -m build` with hatchling | MIT | for `pip install` |
 
