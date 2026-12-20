@@ -6,7 +6,8 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Phase 6 (additional polysaccharides) resumed** on 2026-12-17, after
+**Phases 9 and 10 in progress** (see the end of this section). Phase 6
+(additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
 form in pages, menus and toolbar, the live display, the 3D view with picking,
 settings for force-field files and simulation programs, and running the
@@ -28,7 +29,17 @@ On 2026-12-19 the user asked to start the later phases while Phase 6 stays
 open (other polysaccharides are parked; the work is on cellulose): from
 Phase 10 the tutorials (`docs/tutorials/`, eight worked examples with
 recipes), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
-`tools/profile_builds.py`). Neither phase is complete or approved.
+`tools/profile_builds.py`), and later that day the license review
+(`docs/LICENSE_REVIEW.md`, with open points for the owner), `CITATION.cff`,
+`CHANGELOG.md`, the developer guide (`docs/DEVELOPER.md`) and the manual
+chapter on installing and linking the simulation programs, and the installer
+build (`packaging/`: PyInstaller one-directory bundle, Inno Setup on Windows,
+`.dmg` on macOS, `.tar.gz` on Linux; `.github/workflows/release.yml` attaches
+them to a GitHub release on a tag `v*`; installers are never committed). The
+Windows bundle was built and run; the macOS and Linux builds and the first
+versioned release are open. Neither phase is complete or approved.
+On 2026-12-19 the user also closed Phase 6 as it stands (general builder done,
+other polysaccharides deferred) and had `phase-6-builder` merged to `main`.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development
@@ -103,8 +114,11 @@ src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, vali
 tests/          pytest suite; run with .venv, see README.md
 tools/          development scripts (regenerate data files; engine comparison; profiling)
 docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, CLI.md, GUI.md,
-                PERFORMANCE.md, manual/, tutorials/ (pages, recipes/, files/)
-pyproject.toml, requirements*.txt, .github/workflows/ci.yml
+                PERFORMANCE.md, DEVELOPER.md, LICENSE_REVIEW.md, manual/,
+                tutorials/ (pages, recipes/, files/)
+CITATION.cff, CHANGELOG.md
+packaging/      installer build: build_installer.py, polysacc.spec, windows/polysacc.iss
+pyproject.toml, requirements*.txt, .github/workflows/ci.yml, release.yml
 ```
 
 The residue, linkage and crystal files under `src/polysacc/data/` are

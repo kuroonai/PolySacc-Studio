@@ -134,7 +134,38 @@ other polysaccharides are partly in place.
 
 \subsection{The program}
 
-You need Python 3.11 or newer and git.
+There are two ways to install PolySacc Studio. Both give the same program.
+
+\paragraph{With an installer.} Each release at
+\url{https://github.com/kuroonai/PolySacc-Studio/releases} carries one file per
+operating system. They contain Python and every package the program needs, so nothing
+else has to be installed first.
+
+The files are named \code{polysacc-studio-<version>-<system>-<machine>}, with the
+endings below.
+
+\begin{tabularx}{\textwidth}{@{}P{2.2cm}P{4.9cm}L@{}}
+\toprule
+System & File ending & What to do \\
+\midrule
+Windows & \code{windows-x86\_64-setup.exe} & Run it. It
+  installs for you alone or for all users, adds a Start-menu entry, and can put the
+  command \code{polysacc} on the search path. Windows may show ``Windows protected your
+  PC'' for a program it has not seen before: choose \menu{More info}, then
+  \menu{Run anyway}. \\
+Windows, without installing & \code{windows-x86\_64.zip} & Unpack it anywhere and
+  start \code{polysacc-studio.exe}. \\
+macOS & \code{macos-arm64.dmg} & Open it and drag \emph{PolySacc Studio} to
+  \emph{Applications}. The first time, open it with a right click and \menu{Open}. \\
+Linux & \code{linux-x86\_64.tar.gz} & \code{tar xzf} it and start
+  \code{polysacc-studio/polysacc-studio}. \\
+\bottomrule
+\end{tabularx}
+
+Every one of them holds two programs: \code{polysacc-studio} (the window) and
+\code{polysacc} (the command line of Chapter~\ref{sec:cli}).
+
+\paragraph{From the source.} You need Python 3.11 or newer and git.
 
 \begin{lstlisting}
 git clone https://github.com/kuroonai/PolySacc-Studio.git
@@ -153,6 +184,49 @@ python -m pip install ".[gui]"
 
 Without \code{[gui]} only the library and the command line are installed (NumPy,
 SciPy, PyYAML, pydantic). The window adds PySide6 (Qt~6), VTK, PyVista and pyvistaqt.
+The environment must be active in every new terminal before \code{polysacc} is found.
+
+\subsection{Building the installers from the source}\label{sec:installers}
+
+The installers are made with \textbf{PyInstaller}, which collects Python, the packages
+and the program into one directory, and then with the packer of each system:
+\textbf{Inno Setup} for the Windows installer, \code{hdiutil} (part of macOS) for the
+disk image, and \code{tar} on Linux. PyInstaller does not build for another system:
+each installer is built on its own operating system.
+
+\begin{lstlisting}
+python -m pip install ".[gui,package]"
+python packaging/build_installer.py --wheel
+\end{lstlisting}
+
+The result is written to the directory \code{dist}:
+
+\begin{itemize}
+\item \code{polysacc-studio/}: the program as a directory. Start it from here to test
+  it.
+\item \code{polysacc-studio-<version>-<system>-<machine>} with the ending \code{.zip},
+  \code{-setup.exe}, \code{.dmg} or \code{.tar.gz}: the files for users.
+\item With \code{--wheel}, the Python package for \code{pip install}: a wheel
+  (\code{.whl}) and a source archive (\code{polysacc-<version>.tar.gz}).
+\end{itemize}
+
+On Windows the installer is made only when Inno Setup is installed (free, from
+\url{https://jrsoftware.org/isinfo.php}; its compiler is \code{ISCC.exe}); without it
+you get the \code{.zip} alone. Test a build before you hand it on:
+
+\begin{lstlisting}
+dist/polysacc-studio/polysacc --version
+dist/polysacc-studio/polysacc list
+dist/polysacc-studio/polysacc-studio
+\end{lstlisting}
+
+\textbf{Where installers go.} Not into the repository: they are hundreds of megabytes,
+and git keeps every version for ever. The scripts that make them are in the directory
+\code{packaging}; the installers themselves are attached to a \emph{release} on GitHub.
+The repository does this by itself: pushing a tag such as \code{v0.1.0} starts the
+workflow \code{.github/workflows/release.yml}, which builds on Windows, macOS and Linux
+and attaches the files to the release of that tag. \code{packaging/README.md} gives
+the steps of a release.
 
 \subsection{The force-field files}\label{sec:fffiles}
 
@@ -189,6 +263,632 @@ polysacc --version
 polysacc config        # packages, force-field directories, simulation programs
 polysacc list          # crystals, residues, modifications, force fields, engines
 \end{lstlisting}
+
+\subsection{What the force-field directory must contain}
+
+The most common mistake is to name a directory that does not hold the files
+themselves, for example the folder into which an archive was unpacked one level too
+high. The program then reports \code{file ... not found in <directory>}. Name the
+directory in which these files lie:
+
+\begin{tabularx}{\textwidth}{@{}P{3.2cm}L@{}}
+\toprule
+Setting & The directory that contains \\
+\midrule
+\code{charmm36}, directory & \code{top\_all36\_carb.rtf}, \code{par\_all36\_carb.prm},
+  \code{toppar\_water\_ions.str} and the subdirectory \code{stream/carb}. After
+  unpacking \code{toppar\_c36\_feb26.tgz} this is the directory \code{toppar}. \\
+\code{glycam06}, directory & \code{GLYCAM\_06j.dat}, \code{GLYCAM\_06j-1.prep} and
+  \code{leaprc.GLYCAM\_06j-1}. After unpacking the release this is
+  \code{leaprc\_GLYCAM\_06j-1\_2014-03-14}. \\
+\code{glycam06}, water and ion files & \code{lib/solvents.lib},
+  \code{lib/atomic\_ions.lib} and \code{parm/frcmod.tip3p}: the directory
+  \code{dat/leap} of AmberTools. With an installed AmberTools it is
+  \code{\$AMBERHOME/dat/leap}; in a conda environment it is
+  \code{<environment>/dat/leap}. \\
+\bottomrule
+\end{tabularx}
+
+Three ways to say where they are, in the order in which the program looks:
+
+\begin{enumerate}
+\item In the recipe, under \code{forcefield:}, the keys \code{directory} and
+  \code{water\_directory}. Use this only when a recipe must carry its own paths.
+\item Environment variables:
+\begin{lstlisting}
+POLYSACC_FF_CHARMM36        the CHARMM36 directory
+POLYSACC_FF_GLYCAM06        the GLYCAM06 directory
+POLYSACC_FF_GLYCAM06_WATER  its water and ion files
+\end{lstlisting}
+\item The settings of this computer: \menu{Tools > Settings}, page \emph{Force fields},
+  or \code{polysacc config --ff-dir} and \code{--water-dir}. This is the usual way.
+\end{enumerate}
+
+\code{polysacc config} shows each directory, where the setting came from, and whether
+the directory exists. To test that the files are read, run a recipe with
+\code{--dry-run}, or press \menu{Check the recipe}.
+
+% ---------------------------------------------------------------- 2b
+\section{Installing the simulation programs and linking them}\label{sec:engines}
+
+PolySacc Studio writes files for five simulation programs. None of them is needed to
+build structures or to write the files. Install one if you want to run a simulation,
+or to start the starter minimization from the window or with \code{polysacc minimize}.
+This chapter says where each program comes from, how it is installed on Linux, macOS
+and Windows, and how PolySacc Studio is told where it is.
+
+The commands are those of each program's own installation guide, which is named at
+the end of each section. Programs change; where a command here differs from the
+guide, the guide is right.
+
+\subsection{Which program for which force field}
+
+\begin{tabularx}{\textwidth}{@{}P{2.3cm}P{2.6cm}P{3.4cm}L@{}}
+\toprule
+Program & Force fields & Cost and terms & Notes \\
+\midrule
+GROMACS & CHARMM36, GLYCAM06 & free, open source (LGPL) & runs everything this
+  program builds, on all three systems \\
+LAMMPS & CHARMM36, GLYCAM06 & free, open source (GPL) & runs everything this program
+  builds \\
+AmberTools (\code{sander}) & GLYCAM06 & free, open source (mostly GPL) & not for chains
+  bonded across the box (infinite chains) \\
+Amber (\code{pmemd}) & GLYCAM06 & licensed separately, see ambermd.org & same files as
+  \code{sander}; faster \\
+NAMD & CHARMM36 & free of charge; licence for non-commercial use & ready-made programs
+  to download \\
+CHARMM & CHARMM36 & free for academic, government and non-profit laboratories, by
+  registration & built from source \\
+OpenMM & (not an export target) & free, open source & used only by the developers'
+  tests as an independent check of energies \\
+Packmol & (any) & free, open source (MIT) & optional: places the water molecules \\
+\bottomrule
+\end{tabularx}
+
+If you have no preference, install GROMACS: it is free, runs both force fields and all
+kinds of structures, and is the quickest to install.
+
+\subsection{Before you start: a package manager}\label{sec:managers}
+
+Most of the programs are one command away once a package manager is there.
+
+\begin{tabularx}{\textwidth}{@{}P{2.9cm}L@{}}
+\toprule
+Manager & What it is and how to get it \\
+\midrule
+\code{apt} & Part of Ubuntu and Debian, and of Ubuntu inside WSL. Nothing to install.
+  Run \code{sudo apt update} once before the first \code{apt install}. \\
+conda (Miniforge) & Works on Linux, macOS and Windows, needs no administrator rights,
+  and keeps each program in an \emph{environment} of its own. Installation below. \\
+Homebrew & The usual manager on macOS (also on Linux). Installation below. \\
+\bottomrule
+\end{tabularx}
+
+Miniforge on Linux and macOS, as its page gives it
+(\url{https://github.com/conda-forge/miniforge}):
+
+\begin{lstlisting}
+curl -L -O "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
+bash Miniforge3-$(uname)-$(uname -m).sh
+\end{lstlisting}
+
+Answer the questions, then open a new terminal. On Windows, download and run
+\code{Miniforge3-Windows-x86\_64.exe} from the same page and use the \emph{Miniforge
+Prompt} of the Start menu. For the simulation programs on Windows, install Miniforge
+\emph{inside WSL} with the Linux commands (Section~\ref{sec:wsl}).
+
+Homebrew on macOS (\url{https://brew.sh}):
+
+\begin{lstlisting}
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+\end{lstlisting}
+
+It installs into \code{/opt/homebrew} on a Mac with an Apple processor and into
+\code{/usr/local} on a Mac with an Intel processor, and tells you at the end which
+line to add to your shell profile.
+
+Working with conda environments, in short:
+
+\begin{lstlisting}
+conda create -n gromacs          # a new, empty environment
+conda activate gromacs           # use it in this terminal
+conda install conda-forge::gromacs
+which gmx                        # the full path of the program, for linking
+\end{lstlisting}
+
+A program in a conda environment is found by name only while the environment is
+active. Link it to PolySacc Studio by the \emph{full path} that \code{which} prints;
+it then works from the window and from any terminal.
+
+\subsection{Windows: the Windows Subsystem for Linux}\label{sec:wsl}
+
+GROMACS, LAMMPS, AmberTools, CHARMM and NAMD are Linux programs first; the developers
+of NAMD themselves advise running the Linux program inside the Windows Subsystem for
+Linux (WSL), where it is faster than a Windows build. WSL is part of Windows 10
+(version 2004 and higher) and Windows 11. PolySacc Studio itself runs in Windows and
+starts the programs through the command \code{wsl}; your files stay where they are.
+
+\begin{enumerate}
+\item Open PowerShell as administrator and run
+\begin{lstlisting}
+wsl --install
+\end{lstlisting}
+  This installs WSL with Ubuntu. Restart when asked. If the installation stays at
+  0\,\%, use \code{wsl --install --web-download -d Ubuntu}.
+\item Open \emph{Ubuntu} from the Start menu and choose a user name and a password.
+  The password is the one \code{sudo} asks for later.
+\item In the Ubuntu window, install the programs as described for Linux below, for
+  example
+\begin{lstlisting}
+sudo apt update
+sudo apt install gromacs lammps
+\end{lstlisting}
+\item Back in Windows (PowerShell or the Command Prompt), check that Windows reaches
+  the program, then tell PolySacc Studio to start it through \code{wsl}:
+\begin{lstlisting}
+wsl gmx --version
+polysacc config --engine gromacs "wsl gmx"
+polysacc config --engine lammps "wsl lmp"
+\end{lstlisting}
+  For a program that is not on the search path inside WSL, give its full Linux path:
+\begin{lstlisting}
+polysacc config --engine amber "wsl /home/you/miniforge3/envs/amber/bin/sander"
+\end{lstlisting}
+\end{enumerate}
+
+Things to know about WSL:
+
+\begin{itemize}
+\item A command given as \code{wsl program} runs in the directory of the files, so the
+  relative file names in the inputs work without change. Windows drives appear inside
+  WSL as \code{/mnt/c}, \code{/mnt/d} and so on; the Linux files appear in the Windows
+  Explorer under \code{\textbackslash\textbackslash wsl\$}.
+\item \code{wsl program} does not read your \code{.bashrc}, so a program that needs an
+  environment to be activated (conda) must be named by its full path, as above. Find
+  the path inside Ubuntu with \code{conda activate <environment>} and
+  \code{which <program>}.
+\item GROMACS and LAMMPS can hang at start-up under WSL while they examine the
+  hardware. PolySacc Studio prevents this for a command that begins with \code{wsl} by
+  setting \code{HWLOC\_COMPONENTS=-gl,-opencl,-levelzero,-pci}. If you start the
+  programs yourself inside WSL and they hang, run
+  \code{export HWLOC\_COMPONENTS=-gl,-opencl,-levelzero,-pci} first.
+\item An NVIDIA graphics card is visible inside WSL with the current Windows driver;
+  GPU builds of the programs then work as on Linux. \code{nvidia-smi} inside Ubuntu
+  shows whether it is there.
+\item Files on a Windows drive are slower to reach from WSL than files in the Linux
+  home directory. For the starter minimization this does not matter; for long runs,
+  copy the exported directory to \code{/home/you/...} and run there.
+\end{itemize}
+
+Native Windows programs exist for some of them (the LAMMPS installers, Packmol and
+OpenMM; GROMACS can be built with the Microsoft compiler). Use them if you prefer; the
+command is then the name or the full path of the \code{.exe} file.
+
+\subsection{GROMACS}
+
+\begin{tabularx}{\textwidth}{@{}P{2.2cm}L@{}}
+\toprule
+System & Installation \\
+\midrule
+Linux & Ubuntu and Debian: \code{sudo apt install gromacs}. With conda:
+  \code{conda install conda-forge::gromacs}. With Homebrew: \code{brew install gromacs}.
+  For the best speed on your own processor and graphics card, build it from source
+  (below). \\
+macOS & \code{brew install gromacs} (ready-made for Macs with an Apple processor), or
+  the conda command. \\
+Windows & In WSL, as for Linux (Section~\ref{sec:wsl}). \\
+\bottomrule
+\end{tabularx}
+
+From source you need a C++ compiler (GNU~11 or newer, clang~14 or newer, or Microsoft
+Visual Studio 2019 or newer) and CMake 3.28 or newer; on Ubuntu:
+\code{sudo apt install build-essential cmake}. Download the source from
+\url{https://manual.gromacs.org/current/download.html}, then, as the installation
+guide gives it:
+
+\begin{lstlisting}
+tar xfz gromacs-2026.4.tar.gz
+cd gromacs-2026.4
+mkdir build
+cd build
+cmake .. -DGMX_BUILD_OWN_FFTW=ON -DREGRESSIONTEST_DOWNLOAD=ON
+make
+make check
+sudo make install
+source /usr/local/gromacs/bin/GMXRC
+\end{lstlisting}
+
+\begin{itemize}
+\item For an NVIDIA graphics card add \code{-DGMX\_GPU=CUDA} to the \code{cmake} line
+  (the CUDA toolkit must be installed); \code{-DGMX\_GPU=OpenCL} and
+  \code{-DGMX\_GPU=SYCL} are the other choices.
+\item To install without administrator rights, add
+  \code{-DCMAKE\_INSTALL\_PREFIX=\$HOME/gromacs} and use \code{make install} without
+  \code{sudo}; the program is then \code{\$HOME/gromacs/bin/gmx}.
+\item On macOS the compiler of Apple comes without OpenMP; the guide advises a
+  \code{gcc} of your own (\code{brew install gcc}) for a build from source.
+\item \code{-DGMX\_BUILD\_OWN\_FFTW=ON} does not work with the Microsoft compiler on
+  Windows; in WSL it works as on Linux.
+\item The last line (\code{source .../GMXRC}) puts \code{gmx} on the search path of
+  that terminal. Add it to \code{\textasciitilde/.bashrc} to have it always.
+\end{itemize}
+
+The program is \code{gmx} (or \code{gmx\_mpi} for a build with MPI). Check and link it:
+
+\begin{lstlisting}
+gmx --version
+polysacc config --engine gromacs gmx                       # on the search path
+polysacc config --engine gromacs /usr/local/gromacs/bin/gmx  # by full path
+polysacc config --engine gromacs "wsl gmx"                 # Windows with WSL
+\end{lstlisting}
+
+Guide: \url{https://manual.gromacs.org/current/install-guide/index.html}
+
+\subsection{LAMMPS}
+
+\begin{tabularx}{\textwidth}{@{}P{2.2cm}L@{}}
+\toprule
+System & Installation \\
+\midrule
+Linux & Ubuntu and Debian: \code{sudo apt-get install lammps}; the program is
+  \code{lmp}. Fedora: \code{dnf install lammps-openmpi}, then
+  \code{module load mpi/openmpi-x86\_64}. Any Linux: the ready-made
+  \code{lammps-linux-x86\_64-<version>.tar.gz} from
+  \url{https://download.lammps.org/static/} (unpack and run; no MPI). With conda:
+  see below. \\
+macOS & \code{brew install lammps}; the programs are \code{lmp\_serial} and
+  \code{lmp\_mpi} (named \code{lammps\_serial} and \code{lammps\_mpi} by older
+  versions). Or conda. \\
+Windows & In WSL, as for Linux. Or an installer from
+  \url{https://download.lammps.org/packages/windows/}; each carries the date of its
+  LAMMPS version in its name. \\
+\bottomrule
+\end{tabularx}
+
+With conda (Linux and macOS), as the LAMMPS guide gives it:
+
+\begin{lstlisting}
+conda config --add channels conda-forge
+conda create -n my-lammps-env
+conda activate my-lammps-env
+conda install lammps
+\end{lstlisting}
+
+The exported input needs the LAMMPS packages MOLECULE (bonded styles), KSPACE
+(\code{pppm} and the long-range pair styles) and RIGID (\code{fix shake}, for water).
+The packaged builds above contain them. For a build of your own, \code{lmp -h} lists
+the packages it was built with, and they are switched on with
+\code{-D PKG\_MOLECULE=yes -D PKG\_KSPACE=yes -D PKG\_RIGID=yes} on the \code{cmake}
+line. If one is missing, LAMMPS stops with \emph{Unrecognized ... style}.
+
+Link it with the name your installation uses:
+
+\begin{lstlisting}
+polysacc config --engine lammps lmp
+polysacc config --engine lammps lmp_serial         # Homebrew
+polysacc config --engine lammps "wsl lmp"          # Windows with WSL
+\end{lstlisting}
+
+Guide: \url{https://docs.lammps.org/Install.html}
+
+\subsection{AmberTools and Amber}
+
+AmberTools is needed for two things: its directory \code{dat/leap} holds the water and
+ion parameters that GLYCAM06 uses (Section~\ref{sec:fffiles}), and its program
+\code{sander} runs the exported AMBER files. Only the first is needed to build GLYCAM
+systems for GROMACS or LAMMPS. AmberTools is open source (GNU General Public License,
+with some parts under other open licences); the files in \code{dat/leap} were placed
+in the public domain by their authors.
+
+\paragraph{With conda} (Linux and macOS; on Windows inside WSL). This is the quickest
+way and needs no compiler:
+
+\begin{lstlisting}
+conda create -n amber
+conda activate amber
+conda install conda-forge::ambertools
+which sander                    # the program
+echo $CONDA_PREFIX/dat/leap     # the water and ion files
+\end{lstlisting}
+
+\paragraph{From source.} Get \code{ambertools26.tar.bz2} from
+\url{https://ambermd.org/GetAmber.php} (a short form, no cost). You need the GNU
+compilers with Fortran, CMake, and the usual build tools; Chapter~2 of the Amber
+manual (\url{https://ambermd.org/Manuals.php}) lists the packages for each system.
+Then, with the script that comes in the archive:
+
+\begin{lstlisting}
+tar xjf ambertools26.tar.bz2
+cd ambertools26_src/build
+./run_cmake
+make install
+source ../../ambertools26/amber.sh
+\end{lstlisting}
+
+\code{run\_cmake} chooses the settings for Linux (GNU compilers) or macOS (clang) by
+itself, without MPI and without CUDA, and installs into the directory
+\code{ambertools26} next to \code{ambertools26\_src}. Edit the script to change that.
+The last line sets \code{AMBERHOME} and the search path; add it to
+\code{\textasciitilde/.bashrc}. The program is then \code{\$AMBERHOME/bin/sander} and
+the water and ion files are in \code{\$AMBERHOME/dat/leap}.
+
+\paragraph{Only the water and ion files.} If you do not want to run \code{sander},
+nothing has to be built: unpack the archive and name the directory
+\code{ambertools26\_src/dat/leap}.
+
+Link them:
+
+\begin{lstlisting}
+polysacc config --engine amber /home/you/miniforge3/envs/amber/bin/sander
+polysacc config --water-dir glycam06 /home/you/miniforge3/envs/amber/dat/leap
+\end{lstlisting}
+
+On Windows with AmberTools in WSL, the program is linked as \code{wsl} followed by the
+full path of \code{sander}, as in Section~\ref{sec:wsl}. The water and ion files are
+read by PolySacc Studio itself, which runs in Windows, so they must be given as a
+Windows path. Copy the directory to a Windows drive, from inside WSL, and name that
+copy:
+
+\begin{lstlisting}
+cp -r $CONDA_PREFIX/dat/leap /mnt/d/forcefields/leap
+\end{lstlisting}
+
+\begin{lstlisting}
+polysacc config --water-dir glycam06 D:\forcefields\leap
+\end{lstlisting}
+
+Amber itself (\code{pmemd}, the faster program, also for graphics cards) is licensed
+separately and obtained from the same site. It is built in the same way and reads the
+same files; give its path in place of \code{sander}. The AMBER programs compute bonded
+terms without the periodic box, so they cannot run structures with chains bonded
+across the box. The export refuses those for AMBER.
+
+\subsection{NAMD}
+
+NAMD is distributed free of charge by the University of Illinois, as ready-made
+programs and as source, under a licence for academic, research and internal business
+use (not for commercial use). Download it from
+\url{https://www.ks.uiuc.edu/Research/namd/} (\emph{Download}; you register and accept
+the licence). Choose the package for your system:
+
+\begin{tabularx}{\textwidth}{@{}P{5.4cm}L@{}}
+\toprule
+Package & For \\
+\midrule
+\code{Linux-x86\_64-multicore} & one Linux computer, processor only \\
+\code{Linux-x86\_64-multicore-CUDA} & one Linux computer with an NVIDIA graphics card
+  (also inside WSL) \\
+macOS packages & a Mac \\
+\bottomrule
+\end{tabularx}
+
+Nothing is built or installed: unpack the archive and run the program \code{namd3} in
+it.
+
+\begin{lstlisting}
+tar xzf NAMD_3.0.3_Linux-x86_64-multicore-CUDA.tar.gz
+cd NAMD_3.0.3_Linux-x86_64-multicore-CUDA
+./namd3 +p4 file.conf            # 4 processor cores
+./namd3 +auto-provision file.conf  # one thread per core
+\end{lstlisting}
+
+Link it with the options you want; what is written after the program is passed on:
+
+\begin{lstlisting}
+polysacc config --engine namd "/home/you/NAMD_3.0.3_Linux-x86_64-multicore-CUDA/namd3 +p4"
+polysacc config --engine namd "wsl /home/you/NAMD_3.0.3_Linux-x86_64-multicore-CUDA/namd3 +p4"
+\end{lstlisting}
+
+\begin{itemize}
+\item On Windows the developers of NAMD advise the Linux package inside WSL (second
+  line above).
+\item A CUDA package runs only with an NVIDIA card and a current driver; otherwise
+  NAMD stops at the start with \emph{CUDA driver version is insufficient}. Use the
+  package without CUDA then.
+\item The file \code{notes.txt} in the package describes running on several
+  processors and graphics cards (\code{+devices}, \code{+setcpuaffinity}).
+\item The exported \code{.conf} file reads the CHARMM parameter file that is written
+  next to it; nothing else is needed.
+\end{itemize}
+
+\subsection{CHARMM}
+
+CHARMM is free of charge for academic, government and non-profit laboratories after
+registration at \url{https://brooks.chem.lsa.umich.edu/register/}; the commercial
+version is CHARMm of BIOVIA. You receive the source (for example \code{c51b1.tar.gz})
+and build it, on Linux or macOS; on Windows, inside WSL. You need a Fortran and a C
+compiler (\code{gfortran} 4.4 or newer, or the Intel compilers), CMake and
+\code{make}; on Ubuntu:
+
+\begin{lstlisting}
+sudo apt install gfortran gcc g++ cmake make
+\end{lstlisting}
+
+on macOS: \code{brew install gcc cmake}. Then, as the CHARMM installation notes give
+it, with a directory of your choice to install into:
+
+\begin{lstlisting}
+tar xzf c51b1.tar.gz
+cd charmm
+./configure --prefix $HOME/charmm
+make -j4 -C build/cmake install
+\end{lstlisting}
+
+The program is then \code{\$HOME/charmm/bin/charmm}. \code{-j4} builds with four
+processor cores; the build takes some minutes.
+
+\begin{itemize}
+\item \code{./configure --help} lists all options. Useful ones: \code{--with-mpi}
+  (parallel runs; the MPI library must be built with the same Fortran compiler),
+  \code{--with-openmm} and \code{--with-domdec\_gpu} (graphics cards),
+  \code{--with-intel} (Intel compilers), \code{--static} (a program that can be
+  copied to another computer).
+\item A build without MPI is enough for the starter minimization and is the simplest.
+\item The documentation is in the directory \code{doc} of the source
+  (\code{install.info}, \code{cmake.info}) and at
+  \url{https://academiccharmm.org/documentation}.
+\end{itemize}
+
+Link the program:
+
+\begin{lstlisting}
+polysacc config --engine charmm /home/you/charmm/bin/charmm
+polysacc config --engine charmm "wsl /home/you/charmm/bin/charmm"   # Windows with WSL
+\end{lstlisting}
+
+CHARMM and NAMD read the same exported files (PSF, coordinates and parameters); CHARMM
+needs in addition the image patches that are written for structures with bonds across
+the box.
+
+\subsection{OpenMM}
+
+OpenMM is not an export target. The developers' tests use it as an independent reader
+of the exported GROMACS, CHARMM and AMBER files, to compare energies. Users do not
+need it. To run those tests, on any of the three systems:
+
+\begin{lstlisting}
+pip install openmm
+python -m openmm.testInstallation
+\end{lstlisting}
+
+or \code{conda install -c conda-forge openmm}. It is among the \code{dev} packages of
+this project (\code{pip install ".[dev]"}). The second line lists the platforms OpenMM
+found (CPU, CUDA, OpenCL) and compares their forces.
+
+\subsection{Packmol}
+
+Optional. It places the water molecules in place of the built-in lattice
+(Section~\ref{sec:cell}). On all three systems:
+
+\begin{lstlisting}
+pip install packmol
+polysacc config --tool packmol packmol
+\end{lstlisting}
+
+or \code{conda install -c conda-forge "packmol>=100"}, or the ready-made programs at
+\url{https://github.com/m3g/Packmol.jl/releases/latest} (on Windows:
+\code{packmol-windows-x86\_64.zip}, with \code{bin\textbackslash packmol.exe} inside).
+If you install it in the Python environment of PolySacc Studio, the command
+\code{packmol} is found without a setting.
+
+\subsection{Linking the programs: summary}
+
+A program is linked by the command that starts it. The command may be
+
+\begin{itemize}
+\item a name on the search path: \code{gmx};
+\item a full path: \code{/opt/gromacs/bin/gmx} or
+  \code{C:\textbackslash Programs\textbackslash lammps\textbackslash bin\textbackslash lmp.exe};
+\item a program with options: \code{/path/namd3 +p8};
+\item a program inside WSL: \code{wsl gmx}, \code{wsl /home/you/charmm/bin/charmm}.
+\end{itemize}
+
+Put a command with spaces in double quotes on the command line. Set the commands in
+one of two places, which write the same file:
+
+\begin{tabularx}{\textwidth}{@{}P{3.2cm}L@{}}
+\toprule
+Where & How \\
+\midrule
+Window & \menu{Tools > Settings}, page \emph{Simulation programs}. \menu{Browse...}
+  chooses a file, \menu{Find} looks for the usual names on the search path, and
+  \menu{Find all on the search path} does so for every program. The page
+  \emph{Force fields} holds the directories, the page \emph{Installation} shows the
+  report of \code{polysacc config}. \\
+Command line & \code{polysacc config --engine ENGINE COMMAND}, with \code{gromacs},
+  \code{lammps}, \code{amber}, \code{charmm} or \code{namd}; \code{--tool packmol
+  COMMAND} for Packmol; \code{--find-engines} stores every program that is on the
+  search path; \code{--ff-dir} and \code{--water-dir} for the force fields. \\
+\bottomrule
+\end{tabularx}
+
+The usual names that \menu{Find} and \code{--find-engines} look for:
+
+\begin{tabularx}{\textwidth}{@{}P{3.2cm}L@{}}
+\toprule
+Program & Names \\
+\midrule
+GROMACS & \code{gmx, gmx\_mpi} \\
+LAMMPS & \code{lmp, lmp\_serial, lmp\_mpi} \\
+AMBER & \code{sander, pmemd} \\
+CHARMM & \code{charmm} \\
+NAMD & \code{namd3, namd2} \\
+Packmol & \code{packmol} \\
+\bottomrule
+\end{tabularx}
+
+The settings are the file \code{.polysacc/settings.yaml} in your home directory
+(\code{C:\textbackslash Users\textbackslash you} on Windows). It can be edited by
+hand, and copied to another computer:
+
+\begin{lstlisting}
+forcefields:
+  charmm36:
+    directory: D:/forcefields/toppar
+  glycam06:
+    directory: D:/forcefields/leaprc_GLYCAM_06j-1_2014-03-14
+    water_directory: D:/forcefields/leap
+engines:
+  gromacs: wsl gmx
+  lammps: wsl lmp
+  namd: wsl /home/you/namd/namd3 +p4
+tools:
+  packmol: packmol
+\end{lstlisting}
+
+\subsection{Checking that everything is linked}\label{sec:enginecheck}
+
+\begin{lstlisting}
+polysacc config
+\end{lstlisting}
+
+lists the packages, each force-field directory with its origin and whether it exists,
+and each program with its command and where it was found. ``Found'' means that the
+first word of the command exists; for \code{wsl ...} that is WSL itself, so test the
+program too, with a small system:
+
+\begin{lstlisting}
+cd docs/tutorials/recipes
+polysacc run 06_bulk_crystal.yaml            # a small crystal, CHARMM36
+polysacc minimize out/06_bulk_crystal        # every linked program whose files are there
+polysacc minimize out/06_bulk_crystal --engine gromacs --dry-run   # show the commands only
+\end{lstlisting}
+
+Each run ends with one line per program: \emph{ended without an error}, or what went
+wrong, with the name of the log file. In the window the same is
+\menu{Build > Run the minimization in}. For GLYCAM06 and \code{sander}, use
+\code{08\_chain\_in\_water.yaml} in the same way.
+
+The files and commands of this manual were checked with GROMACS 2025.4, LAMMPS
+(10 December 2025), \code{sander} of AmberTools 26, CHARMM c51b1, NAMD 3.0.3,
+OpenMM 8 and Packmol 100.4.0.
+
+\begin{tabularx}{\textwidth}{@{}P{5.2cm}L@{}}
+\toprule
+Problem & What to do \\
+\midrule
+\code{file ... not found in <directory>} & The force-field directory is not the one
+  that holds the files; see Section~\ref{sec:fffiles}. \\
+\code{no program is set for gromacs ...} & Link the program:
+  \code{polysacc config --engine gromacs COMMAND}. \\
+\code{... could not be started} & The first word of the command does not exist. Give
+  the full path. \\
+\code{gmx: command not found} in a new terminal & The line
+  \code{source /usr/local/gromacs/bin/GMXRC} is not in \code{\textasciitilde/.bashrc},
+  or the conda environment is not active. Link the program by its full path. \\
+The program starts and nothing happens (WSL) & It waits in its hardware detection; see
+  Section~\ref{sec:wsl}. \\
+\code{sander: command not found} through \code{wsl} & The conda environment is not
+  active in a \code{wsl} command. Give the full path of \code{sander}. \\
+LAMMPS: \emph{Unrecognized ... style} & The build lacks one of the packages MOLECULE,
+  KSPACE or RIGID. Use a packaged build or switch the package on. \\
+NAMD: \emph{CUDA driver version is insufficient} & Update the NVIDIA driver, or use
+  the package without CUDA. \\
+GROMACS: \emph{the cut-off is longer than half the box} & The box is too narrow for the
+  minimum-image convention; PolySacc Studio warns of this in its log
+  (Section~\ref{sec:cell}). \\
+\bottomrule
+\end{tabularx}
 
 % ---------------------------------------------------------------- 3
 \section{Quick start}
@@ -875,7 +1575,7 @@ changed; the program writes its own output next to them. Only the minimization i
 started; the equilibration inputs are yours to run.
 
 % ---------------------------------------------------------------- 9
-\section{The command line}
+\section{The command line}\label{sec:cli}
 
 Every command has \code{--help}, and \code{--dry-run} checks a request and writes
 nothing.
@@ -1052,7 +1752,56 @@ The \code{docs} directory of the source holds the detailed documents:
 (sequences), \code{FORCEFIELDS.md} (force fields, water models, your own parameters),
 \code{EXPORT.md} (file formats, the checks made against each simulation program, and
 the energy comparison between programs) and \code{ARCHITECTURE.md} (the design).
-The program is released under the MIT licence; the force fields and simulation
-programs have their own terms.
+\code{DEVELOPER.md} tells how to add a residue, a modification, a force field and an
+exporter, \code{PERFORMANCE.md} gives timings of large builds, and
+\code{LICENSE\_REVIEW.md} records what was taken from each reference.
+
+% ---------------------------------------------------------------- 12
+\section{Licences, acknowledgements and how to cite}
+
+PolySacc Studio is released under the MIT licence. It contains no code of another
+program. The force-field files and the simulation programs are not part of it; you
+obtain them yourself, and their own terms apply to your use of them. In particular
+CHARMM and NAMD are free for non-commercial use only, and Amber (\code{pmemd}) is
+licensed separately.
+
+Earlier builders of cellulose structures were studied when this program was designed.
+Their published methods and ideas are acknowledged here; none of their code is used.
+
+\begin{tabularx}{\textwidth}{@{}P{3.6cm}L@{}}
+\toprule
+Program & What this program owes to it \\
+\midrule
+Cellulose-Builder (Gomes and Skaf, 2012) & The published method of building a crystal
+  from the unit cell and cutting it along chosen faces. \\
+CelluloseForge & Ideas for what to check in a built structure. \\
+Cellulose Modeler & The idea of a seeded, reproducible choice of sites; a check of our
+  transcribed crystal data. \\
+Nanocraft (Grill et al., 2026) & The design of placing surface groups. \\
+AmberTools (LEaP) & The conventions of the AMBER files, read from its documentation
+  and data files. \\
+Packmol (Mart\'{\i}nez et al., 2009) & Run as a separate program when you choose it
+  to place the water. \\
+\bottomrule
+\end{tabularx}
+
+\textbf{What to cite.} In work that uses structures or files made with this program,
+cite the program, the crystal structure of the allomorph, and the force field. The log
+of every run lists the ones that apply, with their DOIs, and the file
+\code{CITATION.cff} in the source holds them all:
+
+\begin{itemize}
+\item Cellulose \Ibeta: Nishiyama, Langan, Chanzy, \emph{J.\ Am.\ Chem.\ Soc.} 2002,
+  124, 9074, doi:10.1021/ja0257319. Cellulose \Ialpha: Nishiyama, Sugiyama, Chanzy,
+  Langan, \emph{J.\ Am.\ Chem.\ Soc.} 2003, 125, 14300, doi:10.1021/ja037055w.
+  Cellulose II: Langan, Nishiyama, Chanzy, \emph{Biomacromolecules} 2001, 2, 410,
+  doi:10.1021/bm005612q. Cellulose III$_\mathrm{I}$: Wada, Chanzy, Nishiyama, Langan,
+  \emph{Macromolecules} 2004, 37, 8548, doi:10.1021/ma0485585.
+\item CHARMM36 carbohydrates: Guvench et al., doi:10.1021/ct900242e, and the further
+  papers listed in the header of \code{top\_all36\_carb.rtf}.
+\item GLYCAM06: Kirschner et al., doi:10.1002/jcc.20820.
+\item Packmol, when it placed the water: doi:10.1002/jcc.21224.
+\item The simulation program you ran, as its own documentation asks.
+\end{itemize}
 
 \end{document}

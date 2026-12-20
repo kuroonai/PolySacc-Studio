@@ -59,6 +59,16 @@ recipes, command lines and the steps in the window, among them a sulfated
 
 See the roadmap in `CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
 
+## Install
+
+Releases carry installers for Windows, macOS and Linux that need nothing else
+installed; see the manual, section "The program". They are built from this
+source with `python packaging/build_installer.py` (PyInstaller, and Inno
+Setup on Windows); `packaging/README.md` describes that and how a release is
+published. The manual (`docs/manual/polysacc_manual.pdf`) also explains how
+to install GROMACS, LAMMPS, AmberTools, NAMD, CHARMM and Packmol on each
+system and how to link them.
+
 ## Install from source
 
 You need Python 3.11 or newer and git.

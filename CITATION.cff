@@ -1,0 +1,115 @@
+cff-version: 1.2.0
+message: >-
+  If you use PolySacc Studio, cite this software, the force field you chose,
+  and the crystal structure of each allomorph you built. The log of every run
+  lists the ones that apply.
+title: "PolySacc Studio"
+type: software
+version: 0.1.0.dev0
+license: MIT
+repository-code: "https://github.com/kuroonai/PolySacc-Studio"
+abstract: >-
+  Builds polysaccharide structures (cellulose crystals, nanocrystals, slabs,
+  fibrils and chains), functionalizes them, and writes matched structure and
+  topology files for GROMACS, CHARMM, NAMD, AMBER and LAMMPS.
+authors:
+  - family-names: "Vasudevan"
+    given-names: "Naveen"
+references:
+  # Crystal structures (src/polysacc/data/crystals)
+  - type: article
+    title: "Crystal Structure and Hydrogen-Bonding System in Cellulose Iβ from Synchrotron X-ray and Neutron Fiber Diffraction"
+    authors:
+      - {family-names: "Nishiyama", given-names: "Yoshiharu"}
+      - {family-names: "Langan", given-names: "Paul"}
+      - {family-names: "Chanzy", given-names: "Henri"}
+    journal: "Journal of the American Chemical Society"
+    volume: 124
+    start: 9074
+    year: 2002
+    doi: "10.1021/ja0257319"
+  - type: article
+    title: "Crystal Structure and Hydrogen Bonding System in Cellulose Iα from Synchrotron X-ray and Neutron Fiber Diffraction"
+    authors:
+      - {family-names: "Nishiyama", given-names: "Yoshiharu"}
+      - {family-names: "Sugiyama", given-names: "Junji"}
+      - {family-names: "Chanzy", given-names: "Henri"}
+      - {family-names: "Langan", given-names: "Paul"}
+    journal: "Journal of the American Chemical Society"
+    volume: 125
+    start: 14300
+    year: 2003
+    doi: "10.1021/ja037055w"
+  - type: article
+    title: "X-ray Structure of Mercerized Cellulose II at 1 Å Resolution"
+    authors:
+      - {family-names: "Langan", given-names: "Paul"}
+      - {family-names: "Nishiyama", given-names: "Yoshiharu"}
+      - {family-names: "Chanzy", given-names: "Henri"}
+    journal: "Biomacromolecules"
+    volume: 2
+    start: 410
+    year: 2001
+    doi: "10.1021/bm005612q"
+  - type: article
+    title: "Cellulose III_I Crystal Structure and Hydrogen Bonding by Synchrotron X-ray and Neutron Fiber Diffraction"
+    authors:
+      - {family-names: "Wada", given-names: "Masahisa"}
+      - {family-names: "Chanzy", given-names: "Henri"}
+      - {family-names: "Nishiyama", given-names: "Yoshiharu"}
+      - {family-names: "Langan", given-names: "Paul"}
+    journal: "Macromolecules"
+    volume: 37
+    start: 8548
+    year: 2004
+    doi: "10.1021/ma0485585"
+  # Force fields (read from the user's own copy; not distributed)
+  - type: article
+    title: "CHARMM Additive All-Atom Force Field for Glycosidic Linkages between Hexopyranoses"
+    authors:
+      - {family-names: "Guvench", given-names: "Olgun"}
+      - {family-names: "Hatcher", given-names: "Elizabeth"}
+      - {family-names: "Venable", given-names: "Richard M."}
+      - {family-names: "Pastor", given-names: "Richard W."}
+      - {family-names: "MacKerell", given-names: "Alexander D."}
+    journal: "Journal of Chemical Theory and Computation"
+    year: 2009
+    doi: "10.1021/ct900242e"
+    notes: "Further CHARMM36 carbohydrate papers are listed in the header of top_all36_carb.rtf."
+  - type: article
+    title: "GLYCAM06: A generalizable biomolecular force field. Carbohydrates"
+    authors:
+      - {family-names: "Kirschner", given-names: "Karl N."}
+      - {family-names: "Yongye", given-names: "Austin B."}
+      - {family-names: "Tschampel", given-names: "Sarah M."}
+      - {family-names: "González-Outeiriño", given-names: "Jorge"}
+      - {family-names: "Daniels", given-names: "Charlisa R."}
+      - {family-names: "Foley", given-names: "B. Lachele"}
+      - {family-names: "Woods", given-names: "Robert J."}
+    journal: "Journal of Computational Chemistry"
+    year: 2008
+    doi: "10.1002/jcc.20820"
+  # Programs and tools whose published methods the design learned from, or
+  # that are run as separate programs. No code of them is included; see
+  # docs/LICENSE_REVIEW.md.
+  - type: article
+    title: "Cellulose-Builder: A toolkit for building crystalline structures of cellulose"
+    authors:
+      - {family-names: "Gomes", given-names: "Thiago C. F."}
+      - {family-names: "Skaf", given-names: "Munir S."}
+    journal: "Journal of Computational Chemistry"
+    volume: 33
+    start: 1338
+    year: 2012
+    doi: "10.1002/jcc.22959"
+  - type: article
+    title: "PACKMOL: A package for building initial configurations for molecular dynamics simulations"
+    authors:
+      - {family-names: "Martínez", given-names: "L."}
+      - {family-names: "Andrade", given-names: "R."}
+      - {family-names: "Birgin", given-names: "E. G."}
+      - {family-names: "Martínez", given-names: "J. M."}
+    journal: "Journal of Computational Chemistry"
+    year: 2009
+    doi: "10.1002/jcc.21224"
+    notes: "Cite when the recipe uses 'packer: packmol'."

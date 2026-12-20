@@ -23,3 +23,10 @@ __pycache__/
 
 # Output of the tutorial recipes
 docs/tutorials/recipes/out/
+
+# Built bundles and installers (attached to releases, never committed)
+dist/
+build/
+*.exe
+*.dmg
+*.AppImage

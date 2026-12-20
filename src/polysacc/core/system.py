@@ -420,9 +420,15 @@ class System:
             keyed = np.hstack([pairs, self.bond_image])
             if np.unique(keyed, axis=0).shape[0] != self.n_bonds:
                 raise ValueError("duplicate bonds")
-        for res in range(r):
-            atom_names = self.names[self.resindex == res]
-            if np.unique(atom_names).shape[0] != atom_names.shape[0]:
+        if n:
+            # one pass for all residues: a (residue, name) pair may occur once
+            _, code = np.unique(self.names, return_inverse=True)
+            width = int(np.max(code)) + 1
+            key = self.resindex.astype(np.int64) * width + code
+            ordered = np.sort(key)
+            twice = np.nonzero(ordered[1:] == ordered[:-1])[0]
+            if len(twice):
+                res = int(ordered[twice[0]] // width)
                 raise ValueError(f"duplicate atom names in residue index {res}")
 
 

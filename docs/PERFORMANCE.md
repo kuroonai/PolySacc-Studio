@@ -26,37 +26,45 @@ core), 2026-12-19.
 
 | Stage | `cnc_36x20` | `cnc_100x60` | `slab_10x10x6` |
 | --- | --- | --- | --- |
-| build | 0.4 s | 3.0 s | 1.4 s |
-| functionalize | 1.8 s | 15.6 s | 6.3 s |
-| solvate | 5.0 s | 12.1 s | 4.9 s |
-| assign force field | 1.0 s | 5.5 s | 1.7 s |
+| build | 0.4 s | 3.0 s | 1.5 s |
+| functionalize | 0.5 s | 4.0 s | 1.6 s |
+| solvate | 4.6 s | 6.2 s | 4.4 s |
+| assign force field | 0.9 s | 5.6 s | 1.7 s |
 | write GROMACS | 1.3 s | 7.9 s | 2.4 s |
-| write LAMMPS | 1.2 s | 8.4 s | 2.8 s |
+| write LAMMPS | 1.2 s | 8.7 s | 2.8 s |
 | write mmCIF | 0.2 s | 1.2 s | 0.3 s |
-| **all** | **11.3 s** | **54.5 s** | **20.5 s** |
+| **all** | **9.6 s** | **37.3 s** | **15.4 s** |
+
+Before any change `cnc_36x20` took 78.9 s. The other two were first timed
+after change 1 below: 54.5 s and 20.5 s.
 
 ## What was found and changed
 
-- **Writing the GROMACS topology took 87 % of the time** of `cnc_36x20`
-  (68.7 of 78.9 s). For every molecule, the type, residue and atom names of
-  the whole system were turned into Python lists, so the time grew with the
-  number of atoms times the number of molecules, and water makes the latter
-  large. Only the atoms of the molecule are converted now. The stage takes
-  1.3 s, the whole build 11.3 s, and the file is the same byte for byte.
+Each change left the written files the same byte for byte (checked on the
+slab of tutorial 4: PDB, GRO, GROMACS topology and LAMMPS data file).
+
+1. **Writing the GROMACS topology took 87 % of the time** of `cnc_36x20`
+   (68.7 of 78.9 s). For every molecule, the type, residue and atom names of
+   the whole system were turned into Python lists, so the time grew with the
+   number of atoms times the number of molecules, and water makes the latter
+   large. Only the atoms of the molecule are converted now: 1.3 s.
+2. **Solvent exposure** was tested one atom at a time (5.9 s of
+   `cnc_100x60`). The test points of 20,000 atoms are now examined together,
+   against one search tree per kind of atom. The accessible fractions are
+   identical; the outward directions agree to the last bit but one
+   (2 x 10^-16). About four times faster.
+3. **Checking a structure** compared the atom names of every residue in a
+   loop over residues, each pass reading all atoms (6.0 s of `cnc_100x60`,
+   and it runs after every edit). It is one sort over all atoms now.
+
+After these, `cnc_100x60` went from 54.5 s (with change 1 only) to 37.3 s.
 
 ## What is left, in order of time
 
-After that change no stage dominates. The largest items of `cnc_100x60`:
-
-| Where | Time | What it is |
-| --- | --- | --- |
-| `System.validate` | 6.0 s | consistency checks of the structure after every edit |
-| `exposure` | 5.9 s | solvent exposure of every polymer atom, one atom at a time, for the surface and its area |
-| `excluded_volume` | 2.8 s | the grid count of the volume of the structure |
-| topology writers | 3 s each | one formatted line per atom and term |
-
-Candidates for the CPU path: run the exposure test for many atoms at once;
-validate once per run in place of once per edit. Neither is done yet.
+No stage dominates. In `cnc_100x60` the two topology writers take 8 s each
+(one formatted line per atom and term, in Python), the assignment of the force
+field 5.6 s, solvation 6.2 s (of which the grid count of the volume 2.8 s).
+The writers are the next candidates: formatting whole columns at once.
 
 ## GPU
 

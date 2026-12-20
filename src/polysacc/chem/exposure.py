@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.spatial import ConvexHull, QhullError
+from scipy.spatial import ConvexHull, QhullError, cKDTree
 
 from polysacc.core.elements import vdw_radius
 from polysacc.core.neighbors import Cloud
@@ -20,6 +20,7 @@ Array = NDArray[np.float64]
 
 PROBE_RADIUS = 1.4  # angstrom, the customary radius of a water molecule
 N_POINTS = 64
+EXPOSURE_BATCH = 20_000  # atoms whose test points are examined together
 
 
 def sphere_points(n: int = N_POINTS) -> Array:
@@ -50,24 +51,31 @@ def exposure(
     unit_sphere = sphere_points()
     fraction = np.zeros(len(atoms))
     direction = np.zeros((len(atoms), 3))
-    for row, atom in enumerate(atoms.tolist()):
-        centre = system.xyz[atom]
-        reach = float(radii[atom]) + probe
-        points = centre + reach * unit_sphere
-        hits = np.array(cloud.near(centre, reach + reach_max), dtype=np.int64)
-        hits = hits[hits != atom]
-        if hits.size:
-            gap = np.linalg.norm(points[:, None, :] - cloud.points[hits][None, :, :], axis=2)
-            limit = radii[cloud.owner[hits]] + probe
-            free = ~np.any(gap < limit[None, :] - 1e-9, axis=1)
-        else:
-            free = np.ones(len(points), dtype=bool)
-        fraction[row] = free.mean()
-        if free.any():
-            mean = unit_sphere[free].mean(axis=0)
-            norm = float(np.linalg.norm(mean))
-            if norm > 1e-9:
-                direction[row] = mean / norm
+    # One tree per kind of atom, so that each has a single reach. The test
+    # points of many atoms are asked at once. An atom never hides its own
+    # points: they lie at its reach exactly, and "inside" is less than that.
+    kinds = radii[cloud.owner]
+    trees = [
+        (float(radius) + probe, cKDTree(cloud.points[kinds == radius]))
+        for radius in np.unique(kinds).tolist()
+    ]
+    for start in range(0, len(atoms), EXPOSURE_BATCH):
+        batch = atoms[start : start + EXPOSURE_BATCH]
+        reach = radii[batch] + probe
+        points = (
+            system.xyz[batch][:, None, :] + reach[:, None, None] * unit_sphere[None, :, :]
+        ).reshape(-1, 3)
+        hidden = np.zeros(len(points), dtype=bool)
+        for limit, tree in trees:
+            distance, _ = tree.query(points[~hidden], distance_upper_bound=limit)
+            hidden[np.nonzero(~hidden)[0][distance < limit - 1e-9]] = True
+        free = ~hidden.reshape(len(batch), len(unit_sphere))
+        fraction[start : start + len(batch)] = free.mean(axis=1)
+        count = free.sum(axis=1)
+        mean = (free @ unit_sphere) / np.maximum(count, 1)[:, None]
+        norm = np.linalg.norm(mean, axis=1)
+        some = norm > 1e-9
+        direction[start : start + len(batch)][some] = mean[some] / norm[some, None]
     return fraction, direction
 
 
