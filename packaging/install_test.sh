@@ -131,7 +131,12 @@ if [ "${WINDOW:-0}" = 1 ]; then
     pid=$!
     sleep 20
     if kill -0 "$pid" 2>/dev/null; then
-        kill "$pid"
+        if [ -r "/proc/$pid/winpid" ]; then
+            # Git Bash: kill would end its own process and leave the program running
+            taskkill //F //T //PID "$(cat "/proc/$pid/winpid")" >/dev/null
+        else
+            kill "$pid"
+        fi
         echo "    ok: the window started and stayed open"
     else
         echo "    FAILED: the window did not stay open"

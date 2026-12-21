@@ -3,9 +3,14 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
-## Unreleased (0.1.0.dev0)
+## Unreleased
 
-Nothing has been released yet. This is what the development version holds.
+Nothing yet.
+
+## 0.1.0 (2026-12-21)
+
+The first release. Validated for cellulose; installers for Windows and Linux
+were tried on clean systems, the macOS disk image has not been tried yet.
 
 ### Structures
 
@@ -59,4 +64,31 @@ Nothing has been released yet. This is what the development version holds.
   the starter minimization.
 - Manual (`docs/manual/`) and nine tutorials (`docs/tutorials/`).
 - Installer build (`packaging/`): Windows installer, macOS disk image, Linux
-  AppImage; attached to releases by a workflow.
+  AppImage; attached to releases by a workflow, with `SHA256SUMS.txt`. The
+  installers are not code-signed.
+- The Linux bundle is built with the display libraries of Qt present, so that
+  it holds the X11 and Wayland plugins and `libxcb-cursor`; a bundle built
+  without them had no display plugin and its window could not start.
+- A window that cannot load Qt names the library that failed, instead of
+  saying that PySide6 is not installed.
+
+### Checked before the release (2026-12-21)
+
+With `packaging/install_test.sh`: an empty home directory, a search path of
+the system alone, the force-field files as a user downloads them.
+
+| System | What ran | Result |
+| --- | --- | --- |
+| Ubuntu 24.04, Debian 13, Fedora 43: bare container images, no Python, nothing installed | AppImage and `.tar.gz`; the nine recipes; the command-line steps of every tutorial | passed; atom counts as in `docs/tutorials/README.md` |
+| the same, with the base display libraries added | the window, offscreen and on an X11 display | started and stayed open |
+| Ubuntu 24.04 with the GROMACS package of the distribution | starter minimization of tutorial 1 | ended without an error |
+| Ubuntu 22.04 | AppImage | does not start: the bundle needs glibc 2.38 or newer |
+| Windows 11: the installer, silent, for the current user; then a search path of Windows alone | the nine recipes; the command-line steps; the window, offscreen; the uninstaller | passed; the uninstaller left nothing |
+
+Limits of these checks: the Windows run was on a computer that has the
+development tools installed, with the environment stripped, not on a fresh
+Windows; the release workflow repeats it on fresh runners for the CHARMM36
+tutorials. The Linux files tried were built in an Ubuntu 24.04 container
+from this source, as the workflow builds them. Tutorial 5 ran with the
+built-in lattice, since Packmol is not part of a clean system. The macOS disk
+image has not been tried.

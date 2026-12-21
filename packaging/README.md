@@ -25,6 +25,7 @@ operating system. The GitHub workflow does this on three runners.
 | `run_cli.py`, `run_studio.py` | entry points of the two programs in the bundle |
 | `windows/polysacc.iss` | the Windows installer: Start-menu entry, optional search path, uninstaller |
 | `icon.png`, `icon.ico`, `make_icon.py` | the application icon and the script that draws it |
+| `install_test.sh` | runs the tutorials with an installed copy as a new user would; see "Trying an installer on a clean system" |
 
 ## Building on your computer
 
@@ -51,7 +52,13 @@ The script finds `ISCC.exe` on the search path, in `C:\Program Files (x86)\Inno 
 
 Build the Linux files on the oldest distribution to be supported (the release
 workflow uses the GitHub runner): a bundle needs a C library at least as new
-as the one it was built with.
+as the one it was built with. The build system must have the libraries of Qt
+that the workflow installs (step "Libraries of Qt": glib, EGL, GL, xkbcommon,
+D-Bus, fontconfig, the `libxcb-*` helpers with `libxcb-cursor0`, Wayland).
+PyInstaller collects the display plugins only when Qt loads on the build
+system; without glib the bundle is built without an error and has no display
+plugin, so the command line works and the window cannot start. Check:
+`ls dist/polysacc-studio/_internal/PySide6/Qt/plugins/platforms`.
 
 Test before handing a build on:
 
@@ -65,6 +72,31 @@ dist/polysacc-studio/polysacc-studio
 
 `polysacc-studio` has no terminal, so a failure at start shows only a small
 message box; `polysacc studio` runs the same window and prints the reason.
+
+## Trying an installer on a clean system
+
+`install_test.sh` runs every recipe and the command-line steps of every
+tutorial with an installed copy, with an empty home directory, a search path
+of the system alone and none of the variables of the calling shell, and
+starts the window offscreen (`WINDOW=1`). It needs the force-field files,
+which a user downloads; without the GLYCAM06 directories tutorials 4 and 8
+are left out.
+
+```
+bash packaging/install_test.sh <installed polysacc> docs/tutorials <toppar> [<GLYCAM dir> <AmberTools dat/leap>]
+```
+
+- **Linux:** in a container of the bare distribution image, which holds no
+  Python and no libraries beyond the base system. The bundle built on
+  Ubuntu 24.04 needs a C library of version 2.38 or newer.
+- **Windows:** install with `/VERYSILENT /CURRENTUSER /DIR=<directory>`, run
+  the script from Git Bash, uninstall with `unins000.exe /VERYSILENT`.
+- The release workflow runs the same script on fresh runners of the three
+  systems for the CHARMM36 tutorials (job "Tutorials with the installed
+  program"); it downloads `toppar_c36_feb26.tgz` from the MacKerell page as a
+  user would and checks its SHA-1.
+
+Results for 0.1.0 are in `CHANGELOG.md`.
 
 ## Where installers go
 
@@ -86,8 +118,9 @@ that make them are committed.
 3. The workflow `.github/workflows/release.yml` builds on Windows, macOS and
    Linux, tests each bundle, and attaches the files to the release `v0.1.0`
    as a draft.
-4. Open the draft on GitHub, paste the changelog section, download and try
-   one installer, then publish.
+4. Check that the job "Tutorials with the installed program" passed on the
+   three systems. Open the draft on GitHub, paste the changelog section,
+   download and try one installer, then publish.
 
 To try the build without a release, push a branch named `installers`, or
 start the workflow by hand (Actions > Release > Run workflow). The files are
@@ -103,11 +136,35 @@ files under `_internal/PySide6` that a user can replace, and `LICENSE` and
 this note go with it. Do not switch to `--onefile`. No force-field file and
 no simulation program is bundled. See `docs/LICENSE_REVIEW.md`.
 
+## Signing (not done)
+
+The installers are not code-signed. Windows shows "Windows protected your
+PC" (More info > Run anyway) and macOS asks for right click > Open. The
+release carries `SHA256SUMS.txt` so that a download can be checked.
+
+What signing needs, when it is wanted:
+
+- **Windows.** An Authenticode certificate in the name of a person or a
+  company. Three routes: Azure Trusted Signing (a monthly fee, no hardware
+  token, signs from the workflow; check who is eligible), a certificate from
+  a certificate authority (the key must be on a hardware token or in a cloud
+  key store), or SignPath Foundation (free, for open-source projects with a
+  public repository and a public build). Sign `polysacc.exe` and
+  `polysacc-studio.exe` in the bundle before Inno Setup packs them, then the
+  installer; Inno Setup does the second with a `SignTool` line in
+  `windows/polysacc.iss`. The SmartScreen warning fades as a signed
+  installer collects downloads.
+- **macOS.** Membership of the Apple Developer Program, which gives a
+  "Developer ID Application" certificate. Sign the application with
+  `codesign --options runtime`, send the disk image to the notary service
+  with `xcrun notarytool submit --wait`, and attach the ticket with
+  `xcrun stapler staple`. All three run on the macOS runner with the
+  certificate and an app-specific password as secrets.
+- **Linux.** Nothing is required; the checksums are the usual practice.
+
 ## Not done
 
-- The installers are not code-signed. Windows shows "Windows protected your
-  PC" (More info > Run anyway) and macOS asks for right click > Open. Signing
-  needs a certificate (Windows) and an Apple Developer ID with notarization
-  (macOS).
+- The macOS disk image has not been tried on a Mac by a person; the workflow
+  runs the tutorials with it on a macOS runner.
 - The macOS application is built for the processor of the runner (Apple
   silicon on `macos-latest`); an Intel build needs an Intel runner.

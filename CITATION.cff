@@ -5,7 +5,8 @@ message: >-
   lists the ones that apply.
 title: "PolySacc Studio"
 type: software
-version: 0.1.0.dev0
+version: 0.1.0
+date-released: "2026-12-21"
 license: MIT
 repository-code: "https://github.com/kuroonai/PolySacc-Studio"
 abstract: >-

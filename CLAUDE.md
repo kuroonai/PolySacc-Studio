@@ -6,7 +6,8 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Phases 9 and 10 in progress** (see the end of this section). Phase 6
+**Version 0.1.0 was tagged on 2026-12-21; Phase 9 is approved, Phase 10 is
+open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
 form in pages, menus and toolbar, the live display, the 3D view with picking,
@@ -49,6 +50,21 @@ release before that is recorded); Phase 9 was taken as far as the profile
 justifies (`docs/PERFORMANCE.md`: no stage dominates, no GPU path).
 On 2026-12-19 the user also closed Phase 6 as it stands (general builder done,
 other polysaccharides deferred) and had `phase-6-builder` merged to `main`.
+On 2026-12-21 the user approved Phase 9 as CPU only; decided that no
+permission is needed for the CHARMM36-derived definitions (this lifts the
+release block of 2026-12-19) and that the old PDFs behind GitHub's
+pull-request references stay; and asked for the first release. Version 0.1.0
+was tagged that day after the clean-system runs (`CHANGELOG.md`, "Checked
+before the release"; `packaging/install_test.sh`; the Linux bundle needs
+glibc 2.38 or newer and must be built with the Qt display libraries present).
+Open in Phase 10: the macOS disk image has not been tried by a person;
+installers are unsigned (`packaging/README.md`, "Signing"). The repository is
+private and `gh` is not installed here, so the result of the release workflow
+and the draft release are checked and published by the user.
+Next work, by the user's instruction of 2026-12-21: the builder gaps listed
+in `docs/BUILDER.md` under "Not yet done" (chains of other polysaccharides
+from a sequence). Crystals and surfaces stay cellulose-only. GROMOS
+56A6_CARBO stays unsupported.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

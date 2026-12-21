@@ -1414,11 +1414,14 @@ def _golden_texts(charmm_case, amber_case, tmp_path) -> dict[str, str]:
     found["charmm_family.in.min"] = files["input"].read_text(encoding="utf-8")
     files = write_amber(*amber_case, tmp_path / "d")
     found["amber_family.prmtop"] = files["prmtop"].read_text(encoding="utf-8")
-    # the tool version and the checksums of the temporary test files vary
-    return {
-        name: re.sub(r"SHA-1 [0-9a-f]{40}", "SHA-1 <checksum>", text).replace(__version__, "<v>")
-        for name, text in found.items()
-    }
+    # the tool version and the checksums of the temporary test files vary; so
+    # does the padding of a fixed-width title line that holds the version
+    texts = {}
+    for name, text in found.items():
+        text = re.sub(r"SHA-1 [0-9a-f]{40}", "SHA-1 <checksum>", text)
+        text = text.replace(__version__, "<v>")
+        texts[name] = re.sub(r"^(.*<v>.*?) +$", r"\1", text, flags=re.MULTILINE)
+    return texts
 
 
 def test_exported_files_do_not_change_unintentionally(charmm_case, amber_case, tmp_path):

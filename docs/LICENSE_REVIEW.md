@@ -21,7 +21,8 @@ PolySacc Studio itself is under the MIT license (`LICENSE`).
   methods, which are standard crystallography and geometry.
 - **No force-field file, program or paper is distributed** with the package.
   The user downloads the force fields and installs the simulation programs.
-- **Four points need your decision or action.** They are listed under
+- **Four points needed the owner's decision or action,** and all four are
+  decided (2026-12-19 and 2026-12-21). They are listed under
   "Open points" at the end: data derived from the CHARMM36 topology file that
   is in the repository; five publisher PDFs in the git history; an
   acknowledgement file; and the terms that apply when installers bundle Qt.
@@ -205,7 +206,14 @@ reference code's implementation.
    --toppar DIR --output DIR` writes the same definitions on any computer
    from the user's own copy of the files (the output for toppar_c36_feb26 is
    identical, byte for byte, to the files in the repository).
-   **Do not make a general release before the permission is recorded here.**
+   **Decided by the owner on 2026-12-21:** no permission will be asked. The
+   lab distributes the files freely and asks for citation only, and the
+   owner takes that as enough for definitions derived from them; the
+   citation goes with every run (the log) and is in `CITATION.cff`. This
+   replaces the condition of 2026-12-19: a release no longer waits for an
+   answer from the lab. The file still has no license text, so the point is
+   settled by the owner's judgment, not by a grant; route (b) stays
+   available if the lab should ever object.
 2. **Five publisher PDFs are in the git history.** Commit `0a8cd9a`
    ("Add files via upload", 2026-12-16) added the five cellulose structure
    papers (ACS) to `reference/`. They were moved out of git afterwards, but
@@ -224,6 +232,11 @@ reference code's implementation.
    unreachable objects, or the repository can be deleted and created anew
    from the rewritten history. (ii) Any other clone made before this date
    still holds them and must be cloned again, not pulled.
+   **Decided by the owner on 2026-12-21:** the old commits that GitHub keeps
+   behind the two pull-request references are left as they are; GitHub
+   Support will not be asked. The repository is private. Before it is made
+   public, this point should be looked at again, because those references
+   become readable by everyone then.
 3. **Acknowledgements.** MIT asks for its notice only when code is copied,
    and none was. Naming the tools whose published ideas were used is still
    right: `CITATION.cff` and the manual list them.

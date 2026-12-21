@@ -14,6 +14,11 @@ INSTALL_HINT = (
     "the graphical interface needs PySide6, which is not installed: "
     "install it with  pip install polysacc[gui]"
 )
+LOAD_HINT = (
+    "the graphical interface could not load Qt: {error}. A library of the system is "
+    "missing; on Linux install the one named (a desktop has them: glib, libGL, libEGL, "
+    "libxkbcommon, D-Bus, fontconfig). The command line works without it."
+)
 
 
 def launch(recipe: Path | str | None = None, argv: Sequence[str] = ()) -> int:
@@ -21,8 +26,11 @@ def launch(recipe: Path | str | None = None, argv: Sequence[str] = ()) -> int:
     exit status. Raises ``RuntimeError`` when the optional packages are missing."""
     try:
         from PySide6.QtWidgets import QApplication
-    except ImportError as error:
+    except ModuleNotFoundError as error:
         raise RuntimeError(INSTALL_HINT) from error
+    except ImportError as error:
+        # PySide6 is there but Qt did not load: a library of the system is missing
+        raise RuntimeError(LOAD_HINT.format(error=error)) from error
     from polysacc.gui.window import MainWindow
 
     application = QApplication.instance() or QApplication(["polysacc studio", *argv])
@@ -33,4 +41,4 @@ def launch(recipe: Path | str | None = None, argv: Sequence[str] = ()) -> int:
     return int(application.exec())
 
 
-__all__ = ["INSTALL_HINT", "launch"]
+__all__ = ["INSTALL_HINT", "LOAD_HINT", "launch"]

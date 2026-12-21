@@ -606,7 +606,8 @@ def test_studio_command_without_the_optional_packages(monkeypatch, capsys):
 
     def refuse(name, *args, **kwargs):
         if name.startswith("PySide6"):
-            raise ImportError(name)
+            # what Python raises for a package that is not installed
+            raise ModuleNotFoundError(f"No module named {name!r}", name=name)
         return real(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", refuse)

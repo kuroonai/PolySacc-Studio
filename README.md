@@ -81,7 +81,7 @@ Python:
 | System | File | Notes |
 |---|---|---|
 | Windows | `polysacc-studio-<version>-windows-x86_64-setup.exe` | Start-menu entry, optional `polysacc` on the search path, uninstaller. Also a `.zip` of the same directory. |
-| Linux | `polysacc-studio-<version>-linux-x86_64.AppImage` | One file; make it executable and run it. `--cli` as first argument gives the command line. Needs a C library (glibc) of version 2.39 or newer, for example Ubuntu 24.04, Debian 13, Fedora 40. Also a `.tar.gz`. |
+| Linux | `polysacc-studio-<version>-linux-x86_64.AppImage` | One file; make it executable and run it. `--cli` as first argument gives the command line. Needs a C library (glibc) of version 2.38 or newer: Ubuntu 24.04, Debian 13 and Fedora 43 were tried; Ubuntu 22.04 is too old. Also a `.tar.gz`. |
 | macOS | `polysacc-studio-<version>-macos-arm64.dmg` | Apple silicon. Not yet tried on a Mac by a person. |
 
 The installers are not code-signed. Windows shows "Windows protected your

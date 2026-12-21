@@ -2,7 +2,8 @@
 
 Phase 9 of the roadmap: profile realistic large builds, record the results,
 optimize the CPU path first, and add GPU code only where profiling shows a
-clear gain. This file is the record. It was started on 2026-12-19.
+clear gain. This file is the record. It was started on 2026-12-19. The owner
+approved the phase on 2026-12-21 as it stands here: CPU only, no GPU path.
 
 ## How it is measured
 
