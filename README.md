@@ -1,10 +1,14 @@
 # PolySacc Studio
 
-Polysaccharide structure and simulation-input builder. The goal is to build
-polysaccharide structures, functionalize them chemically, and write complete,
-ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
+Polysaccharide structure and simulation-input builder. It builds
+polysaccharide structures, functionalizes them chemically, and writes complete,
+ready-to-run input files for GROMACS, CHARMM, NAMD, AMBER, and LAMMPS.
 
-**Status: early development (Phase 5 of 10).** What works today:
+**Status: version 0.1.0 (2026-12-21), the first release.** It is validated
+for cellulose: crystals, nanocrystals, surfaces, fibrils and chains. Other
+polysaccharides can be built as single chains from a sequence; they are not
+validated, and there are no crystal packings for them yet. `CHANGELOG.md`
+lists what each version holds. What works:
 
 - cellulose Iα, Iβ, II and III_I crystals of any size, from published crystal
   structures
@@ -14,7 +18,8 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 - surface slabs: any face parallel to the chains as the surface, periodic
   along it and at right angles to z; or any crystal turned so that a chosen
   face looks along +z (`--slab`, `--up`; see `docs/CLI.md`)
-- single chains of any length
+- single chains of any length, straight or as a random coil that avoids
+  itself (`--coil`; `docs/BUILDER.md`, "Random coils")
 - PDB, mmCIF, GRO, and XYZ files
 - a general builder for linear and branched oligo- and polysaccharides from
   a sequence such as `DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH`, with
@@ -33,10 +38,11 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
   anything missing
   (see `docs/FORCEFIELDS.md`; the force-field files are downloaded separately)
 
-- export to GROMACS, CHARMM/NAMD, AMBER and LAMMPS files (in progress: the
-  files are checked by energy against an independent reader; GROMACS, LAMMPS,
-  AMBER, CHARMM and NAMD have minimized the reference systems, and their
-  single-point energies agree within the tolerance stated there; see `docs/EXPORT.md`)
+- export to GROMACS, CHARMM/NAMD, AMBER and LAMMPS files, with starter inputs
+  for minimization and equilibration (the files are checked by energy against
+  an independent reader; GROMACS, LAMMPS, AMBER, CHARMM and NAMD have
+  minimized the reference systems, and their single-point energies agree
+  within the tolerance stated in `docs/EXPORT.md`)
 - solvation with water at a density you set: the number of molecules is the
   density times the box volume less the solvent-excluded volume of the
   structure (`docs/EXPORT.md`, "Adding water") (CHARMM36: TIP3P by default; SPC, SPC/E and TIP3P-PME
@@ -52,22 +58,48 @@ ready-to-run input files for GROMACS, CHARMM, AMBER, and LAMMPS.
 - the `polysacc` command line, recipe files and batch runs (`docs/CLI.md`)
 - the graphical interface, `polysacc studio`: a form, live counts and a 3D view
   with atom picking (`docs/GUI.md`)
+- running the starter minimization in an installed simulation program
+  (`polysacc minimize`, or Build > Run the minimization in the window)
+
+Not included: GROMOS 56A6_CARBO (it has no parameters for the functional
+groups, and its files carry no license), a GPU path (a build of 418,000 atoms
+takes under a minute on one core; `docs/PERFORMANCE.md`), and signed
+installers.
 
 Start with the tutorials in `docs/tutorials/`: nine worked examples with
 recipes, command lines and the steps in the window, among them a sulfated
 (110) surface under water.
 
-See the roadmap in `CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
+See the manual (`docs/manual/polysacc_manual.pdf`), the roadmap in
+`CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
 
 ## Install
 
-Releases carry installers for Windows, macOS and Linux that need nothing else
-installed; see the manual, section "The program". They are built from this
-source with `python packaging/build_installer.py` (PyInstaller, and Inno
-Setup on Windows); `packaging/README.md` describes that and how a release is
-published. The manual (`docs/manual/polysacc_manual.pdf`) also explains how
-to install GROMACS, LAMMPS, AmberTools, NAMD, CHARMM and Packmol on each
-system and how to link them.
+Each release carries installers that need nothing else installed, not even
+Python:
+
+| System | File | Notes |
+|---|---|---|
+| Windows | `polysacc-studio-<version>-windows-x86_64-setup.exe` | Start-menu entry, optional `polysacc` on the search path, uninstaller. Also a `.zip` of the same directory. |
+| Linux | `polysacc-studio-<version>-linux-x86_64.AppImage` | One file; make it executable and run it. `--cli` as first argument gives the command line. Needs a C library (glibc) of version 2.39 or newer, for example Ubuntu 24.04, Debian 13, Fedora 40. Also a `.tar.gz`. |
+| macOS | `polysacc-studio-<version>-macos-arm64.dmg` | Apple silicon. Not yet tried on a Mac by a person. |
+
+The installers are not code-signed. Windows shows "Windows protected your
+PC": choose More info > Run anyway. macOS asks for right click > Open. Each
+release has `SHA256SUMS.txt` to check a download against.
+
+The force-field files are not part of the program. Download them once and say
+where they are (`polysacc config`, or Tools > Settings in the window); the
+tutorials start with these steps. The Windows installer and the Linux files
+of 0.1.0 were tried on systems with nothing else installed: all nine tutorials
+ran (`CHANGELOG.md`).
+
+The installers are built from this source with
+`python packaging/build_installer.py` (PyInstaller, and Inno Setup on
+Windows); `packaging/README.md` describes that, how a release is published,
+and what signing would need. The manual also explains how to install GROMACS,
+LAMMPS, AmberTools, NAMD, CHARMM and Packmol on each system and how to link
+them.
 
 ## Install from source
 
@@ -204,8 +236,10 @@ src/polysacc/
   cli/        the `polysacc` command: argument parsing only
   gui/        the `polysacc studio` window: widgets only (optional install)
 tests/        test suite
-tools/        development scripts (regenerate data files from the CIFs)
-docs/         architecture, force-field guide, export guide, builder, command line
+tools/        development scripts (regenerate data files, engine comparison, profiling)
+docs/         manual, tutorials, architecture, force fields, export, builder, command line,
+              window, performance, developer guide, license review
+packaging/    installer build and the install test
 reference/    inventory of the codes, papers and force fields this work builds on
 ```
 
