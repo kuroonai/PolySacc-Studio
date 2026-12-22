@@ -3,7 +3,16 @@
 from polysacc.build.cell import place_in_cell
 from polysacc.build.chain import build_chain
 from polysacc.build.crystal import Face, Faces, Supercell, build_crystal, slab
-from polysacc.build.glycan import Coil, CoilError, Unit, build_glycan, find_linkage, parse_sequence
+from polysacc.build.glycan import (
+    Coil,
+    CoilError,
+    TorsionSearch,
+    TorsionSearchError,
+    Unit,
+    build_glycan,
+    find_linkage,
+    parse_sequence,
+)
 from polysacc.build.solvate import Packing, solvate
 
 __all__ = [
@@ -13,6 +22,8 @@ __all__ = [
     "Faces",
     "Packing",
     "Supercell",
+    "TorsionSearch",
+    "TorsionSearchError",
     "Unit",
     "build_chain",
     "build_crystal",

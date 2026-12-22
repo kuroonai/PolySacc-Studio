@@ -42,6 +42,9 @@ COIL_NEIGHBOUR = 2.5
 COIL_HYDROGEN = 1.5
 # Tries for one residue of a coil before earlier residues are taken back.
 COIL_TRIES = 40
+# A torsion search is repeated at most this often with the turns it found as
+# the first choice of every linkage of the same kind.
+SEARCH_PASSES = 6
 
 
 class SequenceError(ValueError):
@@ -58,6 +61,39 @@ class OverlapError(ValueError):
 
 class CoilError(ValueError):
     """No coil without contacts was found for the sequence."""
+
+
+class TorsionSearchError(ValueError):
+    """No torsions without contacts were found for the sequence."""
+
+
+@dataclass(frozen=True)
+class TorsionSearch:
+    """A search for starting torsions without contacts.
+
+    Every linkage first gets the torsions phi and psi of its definition. A
+    residue that comes too close to the residues placed before it is turned:
+    phi and psi are changed in steps of ``step`` degrees, the smallest change
+    first, and when no turn of a residue fits, the residue before it is
+    turned further. "Too close" is as in a coil: a heavy atom nearer than
+    ``clearance`` angstrom to a heavy atom of a residue it is not linked to,
+    or nearer than ``COIL_NEIGHBOUR`` to one of the residue it is linked to.
+
+    The turn found for one linkage is then tried first for every linkage of
+    the same kind (same definition, same two residues), so that a repeating
+    chain stays regular where it can. Nothing is random: the same sequence
+    gives the same structure. The result is a starting geometry without
+    contacts, not a conformation of lowest energy.
+    """
+
+    step: float = 30.0
+    clearance: float = 3.0
+
+    def __post_init__(self) -> None:
+        if not 0.0 < self.step <= 180.0:
+            raise ValueError("the step of a torsion search is above 0 and at most 180 degrees")
+        if self.clearance <= 0.0:
+            raise ValueError("the clearance of a torsion search is positive")
 
 
 @dataclass(frozen=True)
@@ -276,6 +312,7 @@ def build_glycan(
     *,
     allow_overlap: bool = False,
     coil: Coil | None = None,
+    search: TorsionSearch | None = None,
 ) -> System:
     """Build one molecule from a sequence text (``parse_sequence``) or a list
     of ``Unit``.
@@ -290,7 +327,12 @@ def build_glycan(
 
     With ``coil`` the torsions of every linkage are drawn at random about
     those of its definition, and the molecule avoids itself (see ``Coil``).
+    With ``search`` the torsions of the definitions are kept where the
+    residues do not come too close, and changed by the smallest turn that
+    fits where they do (see ``TorsionSearch``). One of the two can be given.
     """
+    if coil is not None and search is not None:
+        raise ValueError("give a coil or a torsion search, not both")
     registry = registry or Registry.default()
     text = sequence if isinstance(sequence, str) else None
     units = parse_sequence(sequence, registry) if isinstance(sequence, str) else list(sequence)
@@ -353,7 +395,10 @@ def build_glycan(
         raise SequenceError("the sequence is not connected: a residue is attached in a loop")
     coords: dict[int, dict[str, Array]] = {roots[0]: _template(residues[roots[0]])}
     tries = 0
-    if coil is None:
+    searched: dict[str, object] = {}
+    if search is not None:
+        searched = _place_search(search, order, roots[0], units, residues, links, removed, coords)
+    elif coil is None:
         for child in order:
             link, parent = links[child], units[child].parent
             assert link is not None and parent is not None
@@ -366,14 +411,16 @@ def build_glycan(
     if contact < OVERLAP and not allow_overlap:
         raise OverlapError(
             f"heavy atoms of different residues are {contact:.2f} A apart: with the starting "
-            "torsions of its linkages this sequence folds onto itself. Name a linkage "
+            "torsions of its linkages this sequence folds onto itself. Search for torsions "
+            "without contacts (search=TorsionSearch(); --torsion-search), name a linkage "
             "definition with torsions that suit it (Unit.linkage), or pass allow_overlap=True "
             "to get the structure as it is"
         )
     if contact < CLOSE_CONTACT:
         warnings.warn(
             f"heavy atoms of different residues are {contact:.2f} A apart: the default "
-            "torsions make parts of this structure overlap. Minimize it before use",
+            "torsions make parts of this structure overlap. Search for torsions without "
+            "contacts (search=TorsionSearch(); --torsion-search), or minimize it before use",
             CloseContactWarning,
             stacklevel=2,
         )
@@ -397,6 +444,7 @@ def build_glycan(
             "linkages": [link.id if link is not None else None for link in links],
             "closest_contact": None if np.isinf(contact) else round(contact, 3),
             **({"coil": _coil_record(coil, tries, residues, placed, removed)} if coil else {}),
+            **({"torsion_search": searched} if search else {}),
             "sources": _sources(residues, [link for link in links if link is not None]),
         },
     )
@@ -407,6 +455,82 @@ def _heavy(residue: ResidueDef, gone: set[str]) -> list[str]:
     return [
         name for name in residue.template.coordinates if name not in gone and elements[name] != "H"
     ]
+
+
+class _Placed:
+    """The residues placed so far, and the test whether one more fits."""
+
+    def __init__(
+        self,
+        clearance: float,
+        order: Sequence[int],
+        root: int,
+        units: Sequence[Unit],
+        residues: Sequence[ResidueDef],
+        links: Sequence[LinkageDef | None],
+        removed: Sequence[set[str]],
+        coords: dict[int, dict[str, Array]],
+    ) -> None:
+        self.clearance = clearance
+        self.order, self.root, self.units = order, root, units
+        self.residues, self.links, self.coords = residues, links, coords
+        self.atoms = [
+            [name for name in residue.template.coordinates if name not in gone]
+            for residue, gone in zip(residues, removed)
+        ]  # with the hydrogen atoms of the templates
+        self.light = [
+            np.array([dict(residue.atoms)[name] == "H" for name in names])
+            for residue, names in zip(residues, self.atoms)
+        ]
+        self.count = len(order) + 1
+        self.centres = np.zeros((self.count, 3))
+        self.radii = np.zeros(self.count)
+        self.points: list[Array] = [np.zeros((0, 3))] * self.count
+        self.where = {root: 0, **{k: i + 1 for i, k in enumerate(order)}}
+        self.register(root)
+
+    def register(self, k: int) -> None:
+        xyz = np.array([self.coords[k][name] for name in self.atoms[k]])
+        centre = xyz.mean(axis=0)
+        slot = self.where[k]
+        self.centres[slot], self.points[slot] = centre, xyz
+        self.radii[slot] = float(np.linalg.norm(xyz - centre, axis=1).max())
+
+    def place(self, k: int, turn: tuple[float, float]) -> dict[str, Array]:
+        link, above = self.links[k], self.units[k].parent
+        assert link is not None and above is not None
+        return _place_donor(self.residues[k], self.residues[above], self.coords[above], link, turn)
+
+    def fits(self, k: int, trial: dict[str, Array], filled: int) -> bool:
+        """Whether residue ``k`` at ``trial`` keeps its distance from the
+        first ``filled`` residues placed."""
+        link, above = self.links[k], self.units[k].parent
+        assert link is not None and above is not None
+        xyz = np.array([trial[name] for name in self.atoms[k]])
+        centre = xyz.mean(axis=0)
+        reach = float(np.linalg.norm(xyz - centre, axis=1).max())
+        near = np.linalg.norm(self.centres[:filled] - centre, axis=1) < (
+            self.radii[:filled] + reach + self.clearance
+        )
+        for slot in np.nonzero(near)[0]:
+            other = self.points[int(slot)]
+            gaps = np.linalg.norm(xyz[:, None, :] - other[None, :, :], axis=2)
+            limit = self.clearance
+            partner = self.order[int(slot) - 1] if slot else self.root
+            hydrogen = self.light[k][:, None] | self.light[partner][None, :]
+            if int(slot) == self.where[above]:
+                # The linking oxygen stands where the oxygen of the donor's own
+                # template stood: its distances to the donor do not depend on
+                # the torsions. Its carbon is two bonds from the anomeric carbon.
+                limit = COIL_NEIGHBOUR
+                site = self.residues[above].sites[link.acceptor.site]
+                gaps[:, self.atoms[above].index(site.oxygen)] = np.inf
+                gaps[self.atoms[k].index(link.donor.atom), self.atoms[above].index(site.carbon)] = (
+                    np.inf
+                )
+            if bool((gaps < np.where(hydrogen, COIL_HYDROGEN, limit)).any()):
+                return False
+        return True
 
 
 def _place_coil(
@@ -427,77 +551,19 @@ def _place_coil(
     from there with other angles.
     """
     rng = np.random.default_rng(coil.seed)
-    heavy = [
-        [name for name in residue.template.coordinates if name not in gone]
-        for residue, gone in zip(residues, removed)
-    ]  # here with the hydrogen atoms of the templates
-    light = [
-        np.array([dict(residue.atoms)[name] == "H" for name in names])
-        for residue, names in zip(residues, heavy)
-    ]
-    count = len(order) + 1
-    centres = np.zeros((count, 3))
-    radii = np.zeros(count)
-    points: list[Array] = [np.zeros((0, 3))] * count
-    where = {root: 0, **{k: i + 1 for i, k in enumerate(order)}}
-
-    def register(k: int) -> None:
-        xyz = np.array([coords[k][name] for name in heavy[k]])
-        centre = xyz.mean(axis=0)
-        slot = where[k]
-        centres[slot], points[slot] = centre, xyz
-        radii[slot] = float(np.linalg.norm(xyz - centre, axis=1).max())
-
-    def fits(k: int, trial: dict[str, Array], filled: int) -> bool:
-        link, above = links[k], units[k].parent
-        assert link is not None and above is not None
-        xyz = np.array([trial[name] for name in heavy[k]])
-        centre = xyz.mean(axis=0)
-        reach = float(np.linalg.norm(xyz - centre, axis=1).max())
-        near = np.linalg.norm(centres[:filled] - centre, axis=1) < (
-            radii[:filled] + reach + coil.clearance
-        )
-        for slot in np.nonzero(near)[0]:
-            other = points[int(slot)]
-            gaps = np.linalg.norm(xyz[:, None, :] - other[None, :, :], axis=2)
-            limit = coil.clearance
-            partner = order[int(slot) - 1] if slot else root
-            hydrogen = light[k][:, None] | light[partner][None, :]
-            if int(slot) == where[above]:
-                # pairs one or two bonds apart over the linkage do not count
-                limit = COIL_NEIGHBOUR
-                site = residues[above].sites[link.acceptor.site]
-                anomeric = link.donor.atom
-                bonded = {
-                    a if b == anomeric else b for a, b in residues[k].bonds if anomeric in (a, b)
-                }
-                for row, mine in enumerate(heavy[k]):
-                    for column, theirs in enumerate(heavy[above]):
-                        if (theirs == site.oxygen and (mine == anomeric or mine in bonded)) or (
-                            mine == anomeric and theirs == site.carbon
-                        ):
-                            gaps[row, column] = np.inf
-            if bool((gaps < np.where(hydrogen, COIL_HYDROGEN, limit)).any()):
-                return False
-        return True
-
-    register(root)
-    budget = 200 * count + 20000
+    placed = _Placed(coil.clearance, order, root, units, residues, links, removed, coords)
+    budget = 200 * placed.count + 20000
     tries = failures = 0
     i = 0
     while i < len(order):
         k = order[i]
-        link, above = links[k], units[k].parent
-        assert link is not None and above is not None
         for _ in range(COIL_TRIES):
             tries += 1
             turn = rng.uniform(-coil.spread, coil.spread, size=2)
-            trial = _place_donor(
-                residues[k], residues[above], coords[above], link, (float(turn[0]), float(turn[1]))
-            )
-            if fits(k, trial, i + 1):
+            trial = placed.place(k, (float(turn[0]), float(turn[1])))
+            if placed.fits(k, trial, i + 1):
                 coords[k] = trial
-                register(k)
+                placed.register(k)
                 i += 1
                 break
         else:
@@ -513,6 +579,118 @@ def _place_coil(
                 del coords[gone]
             i -= back
     return tries
+
+
+def _turns(step: float) -> list[tuple[float, float]]:
+    """The changes of (phi, psi) a search tries, the smallest first."""
+    most = int(180.0 / step + 1e-9)
+    values = [n * step for n in range(-most, most + 1) if n * step > -180.0 + 1e-9]
+    pairs = [(phi, psi) for phi in values for psi in values]
+    return sorted(pairs, key=lambda t: (t[0] ** 2 + t[1] ** 2, abs(t[0]), -t[0], -t[1]))
+
+
+def _place_search(
+    search: TorsionSearch,
+    order: Sequence[int],
+    root: int,
+    units: Sequence[Unit],
+    residues: Sequence[ResidueDef],
+    links: Sequence[LinkageDef | None],
+    removed: Sequence[set[str]],
+    coords: dict[int, dict[str, Array]],
+) -> dict[str, object]:
+    """Place the residues of ``order`` with the smallest turns of their
+    linkages that keep them apart (``TorsionSearch``); fills ``coords`` and
+    returns the record of the search."""
+    turns = _turns(search.step)
+    kinds: list[tuple[str, str, str]] = []
+    for k in order:
+        link, above = links[k], units[k].parent
+        assert link is not None and above is not None
+        kinds.append((link.id, residues[k].id, residues[above].id))
+    start = dict(coords)
+    budget = 200 * (len(order) + 1) + 20000
+    first: dict[tuple[str, str, str], tuple[float, float]] = dict.fromkeys(kinds, (0.0, 0.0))
+    best: tuple[int, dict[int, dict[str, Array]], list[tuple[float, float]]] | None = None
+    tries = passes = 0
+    seen = []
+    while passes < SEARCH_PASSES and first not in seen:
+        seen.append(dict(first))
+        passes += 1
+        coords.clear()
+        coords.update(start)
+        placed = _Placed(search.clearance, order, root, units, residues, links, removed, coords)
+        choices = [[first[kind], *(t for t in turns if t != first[kind])] for kind in kinds]
+        at = [0] * len(order)
+        chosen: list[tuple[float, float]] = [(0.0, 0.0)] * len(order)
+        i = 0
+        while i < len(order):
+            k = order[i]
+            while at[i] < len(choices[i]):
+                turn = choices[i][at[i]]
+                at[i] += 1
+                tries += 1
+                if tries > budget:
+                    raise TorsionSearchError(
+                        f"no torsions without contacts were found in {tries} tries (step "
+                        f"{search.step:g} degrees, clearance {search.clearance:g} A). Use a "
+                        "smaller step or a smaller clearance"
+                    )
+                trial = placed.place(k, turn)
+                if placed.fits(k, trial, i + 1):
+                    coords[k] = trial
+                    placed.register(k)
+                    chosen[i] = turn
+                    i += 1
+                    if i < len(order):
+                        at[i] = 0
+                    break
+            else:
+                if i == 0:
+                    raise TorsionSearchError(
+                        f"no torsions without contacts exist on a grid of {search.step:g} "
+                        f"degrees with a clearance of {search.clearance:g} A. Use a smaller "
+                        "step or a smaller clearance"
+                    )
+                i -= 1
+                del coords[order[i]]
+        irregular = sum(turn != first[kind] for turn, kind in zip(chosen, kinds))
+        if best is None or irregular < best[0]:
+            best = (irregular, dict(coords), list(chosen))
+        if irregular == 0:
+            break
+        # the first turn that differs becomes the first choice of its kind
+        for kind in dict.fromkeys(kinds):
+            first[kind] = next(
+                (t for t, other in zip(chosen, kinds) if other == kind and t != first[kind]),
+                first[kind],
+            )
+    assert best is not None
+    coords.clear()
+    coords.update(best[1])
+    counted: dict[tuple[tuple[str, str, str], tuple[float, float]], int] = {}
+    for turn, kind in zip(best[2], kinds):
+        if turn != (0.0, 0.0):
+            counted[(kind, turn)] = counted.get((kind, turn), 0) + 1
+    return {
+        "step": search.step,
+        "clearance": search.clearance,
+        "tries": tries,
+        "passes": passes,
+        "linkages": len(order),
+        "linkages_turned": sum(counted.values()),
+        "turned": [
+            {
+                "linkage": kind[0],
+                "donor": kind[1],
+                "acceptor": kind[2],
+                "phi": turn[0],
+                "psi": turn[1],
+                "count": count,
+            }
+            for (kind, turn), count in counted.items()
+        ],
+    }
 
 
 def _coil_record(

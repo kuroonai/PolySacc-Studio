@@ -294,7 +294,21 @@ class StructurePanel(QGroupBox):
         chain_form.addRow("Spread of the torsions", self.coil_spread)
         chain_form.addRow("Clearance", self.coil_clearance)
         chain_form.addRow(self.coil_note)
+        self.search = QCheckBox("search for torsions without contacts")
+        self.search.setToolTip(
+            "Where residues come too close with the torsions of the linkage definitions, "
+            "they are turned about their linkages in steps, the smallest turn first, until "
+            "they are apart. Nothing is random. Not together with a random coil."
+        )
+        self.search_step = _real(1.0, 180.0, 30.0)
+        self.search_step.setSuffix(" degrees")
+        self.search_clearance = _real(0.1, 20.0, 3.0)
+        self.search_clearance.setSuffix(" A")
+        chain_form.addRow("Contacts", self.search)
+        chain_form.addRow("Step of the search", self.search_step)
+        chain_form.addRow("Clearance of the search", self.search_clearance)
         self.coil.toggled.connect(self._coil_changed)
+        self.search.toggled.connect(self._coil_changed)
         self._coil_changed()
 
         self.pages = QStackedWidget()
@@ -337,14 +351,23 @@ class StructurePanel(QGroupBox):
             self.coil.toggled,
             self.coil_spread.valueChanged,
             self.coil_clearance.valueChanged,
+            self.search.toggled,
+            self.search_step.valueChanged,
+            self.search_clearance.valueChanged,
         ):
             signal.connect(self.changed)
 
     def _coil_changed(self) -> None:
+        if self.coil.isChecked() and self.search.isChecked():
+            # one of the two: the box ticked last stays
+            (self.search if self.sender() is self.coil else self.coil).setChecked(False)
+            return
         on = self.coil.isChecked()
         self.coil_spread.setEnabled(on)
         self.coil_clearance.setEnabled(on)
         self.coil_note.setVisible(on)
+        self.search_step.setEnabled(self.search.isChecked())
+        self.search_clearance.setEnabled(self.search.isChecked())
 
     def known_faces(self) -> list[dict[str, Any]]:
         """The faces the definition of the chosen crystal describes."""
@@ -431,6 +454,11 @@ class StructurePanel(QGroupBox):
                     "spread": self.coil_spread.value(),
                     "clearance": self.coil_clearance.value(),
                 }
+            if self.search.isChecked():
+                chain["torsion_search"] = {
+                    "step": self.search_step.value(),
+                    "clearance": self.search_clearance.value(),
+                }
             return chain
         structure: dict[str, Any] = {
             **self._extra,
@@ -472,6 +500,11 @@ class StructurePanel(QGroupBox):
         if coil is not None:
             self.coil_spread.setValue(coil["spread"])
             self.coil_clearance.setValue(coil.get("clearance", 3.5))
+        search = structure.get("torsion_search")
+        self.search.setChecked(search is not None)
+        if search is not None:
+            self.search_step.setValue(search.get("step", 30.0))
+            self.search_clearance.setValue(search.get("clearance", 3.0))
         if structure["type"] == "chain":
             return
         if structure.get("center") not in (None, [0.0, 0.0]):

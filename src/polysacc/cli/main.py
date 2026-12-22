@@ -156,6 +156,23 @@ def _parser() -> argparse.ArgumentParser:
         help="smallest distance between heavy atoms of residues of a coil that are not "
         "linked, angstrom (default: 3.5)",
     )
+    chain.add_argument(
+        "--torsion-search",
+        type=float,
+        nargs="?",
+        const=30.0,
+        metavar="DEGREES",
+        help="where residues come too close with the torsions of the linkage definitions, "
+        "turn them about their linkages in steps of DEGREES (default: 30), the smallest turn "
+        "first, until they are apart. Nothing is random. Not together with --coil",
+    )
+    chain.add_argument(
+        "--torsion-clearance",
+        type=float,
+        metavar="A",
+        help="smallest distance between heavy atoms of residues that are not linked, in a "
+        "torsion search, angstrom (default: 3.0)",
+    )
     for sub in (crystal, chain):
         sub.add_argument("--name", help="name of the files written (default: system)")
         sub.add_argument("--seed", type=int, help="random seed of the project (default: 0)")
@@ -437,6 +454,11 @@ def _build(args: argparse.Namespace) -> Recipe:
             _set(structure["coil"], "clearance", args.coil_clearance)
         elif args.coil_clearance is not None:
             raise ValueError("--coil-clearance needs --coil")
+        if args.torsion_search is not None:
+            structure["torsion_search"] = {"step": args.torsion_search}
+            _set(structure["torsion_search"], "clearance", args.torsion_clearance)
+        elif args.torsion_clearance is not None:
+            raise ValueError("--torsion-clearance needs --torsion-search")
     data: dict[str, Any] = {"structure": structure}
     _set(data, "name", args.name)
     _set(data, "seed", args.seed)

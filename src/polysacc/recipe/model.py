@@ -98,6 +98,16 @@ class CoilSpec(_Model):
     clearance: float = Field(default=3.5, gt=0.0)
 
 
+class TorsionSearchSpec(_Model):
+    """A search for starting torsions without contacts: a residue that comes
+    too close to another is turned about its linkage in steps of ``step``
+    degrees, the smallest turn first; residues that are not linked stay
+    ``clearance`` angstrom apart. Nothing is random."""
+
+    step: float = Field(default=30.0, gt=0.0, le=180.0)
+    clearance: float = Field(default=3.0, gt=0.0)
+
+
 class ChainSpec(_Model):
     """A single molecule from a sequence in condensed notation."""
 
@@ -105,6 +115,13 @@ class ChainSpec(_Model):
     sequence: str
     allow_overlap: bool = False
     coil: CoilSpec | None = None
+    torsion_search: TorsionSearchSpec | None = None
+
+    @model_validator(mode="after")
+    def _one_shape(self) -> ChainSpec:
+        if self.coil is not None and self.torsion_search is not None:
+            raise ValueError("give coil or torsion_search, not both")
+        return self
 
 
 class StepSpec(_Model):

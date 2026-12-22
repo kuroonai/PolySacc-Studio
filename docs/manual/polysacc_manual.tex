@@ -1257,6 +1257,39 @@ torsions}.
   spread, a smaller clearance or another seed.
 \end{itemize}
 
+\subsubsection*{When residues start too close: the torsion search}\label{sec:torsionsearch}
+
+The torsions of the linkage definitions do not suit every sequence. If the program
+warns that heavy atoms of different residues are closer than 2\A, or refuses to build
+because they are closer than 1\A, add \code{--torsion-search} after the sequence:
+
+\begin{lstlisting}
+polysacc build chain "{DGlcpAb1-3DGalpNAcb1-4}9DGlcpAb1-3DGalpNAcb1-OH" --torsion-search -p chondroitin
+\end{lstlisting}
+
+In a recipe this is \code{torsion\_search: \{\}} under \code{structure}; in the window,
+tick \menu{search for torsions without contacts} on the Structure page.
+
+\begin{itemize}
+\item \textbf{What is changed.} Every residue is first placed with the torsions of
+  its linkage definition. Only where it comes too close to another residue are phi
+  and psi changed, in steps of 30 degrees (or the number you give after
+  \code{--torsion-search}; \code{step} in a recipe), the smallest change first.
+\item \textbf{A repeating chain stays regular.} The turn found for one linkage is
+  used for every linkage of the same kind. In the chondroitin chain above, every
+  N-acetylgalactosamine on a glucuronate is turned by the same two angles and no
+  other linkage is changed.
+\item \textbf{Nothing is random.} The seed plays no part, and a sequence without
+  contacts is built exactly as without the search.
+\item \textbf{The log says what was turned}: which kind of linkage, by how many
+  degrees, and how often.
+\item \textbf{It is a start without contacts, not the conformation of lowest
+  energy.} Minimize and equilibrate before measuring anything.
+\item A coil and a torsion search cannot be used together. \code{--torsion-clearance}
+  (\code{clearance} in a recipe, default 3\A) sets how far heavy atoms of residues
+  that are not linked stay apart.
+\end{itemize}
+
 These are single chains with starting torsions, not crystal packings. A uronate
 residue carries a charge of $-1$ as built, and counterions are placed for it as for an
 added group. Mannuronate and guluronate (alginate) have parameters in CHARMM36 only.
@@ -1925,6 +1958,11 @@ Option & Meaning \\
   changed by a random angle of at most DEGREES (Section~\ref{sec:coil}) \\
 \code{--coil-clearance X} & smallest distance in \AA{} between heavy atoms of residues
   of a coil that are not linked (default 3.5) \\
+\code{--torsion-search [DEGREES]} & for \code{build chain}: turn linkages in steps of
+  DEGREES (default 30) where residues come too close
+  (Section~\ref{sec:torsionsearch}) \\
+\code{--torsion-clearance X} & smallest distance in \AA{} between heavy atoms of
+  residues that are not linked, in a torsion search (default 3.0) \\
 \code{--dp N} & residues per chain (finite chains) \\
 \code{--repeats N}, \code{--periodic-chain} & unit cells along the chain axis;
   infinite chains \\
@@ -2062,6 +2100,9 @@ Key & Meaning and default \\
   change of a linkage torsion in degrees (above 0, at most 180), and \code{clearance},
   the smallest distance between heavy atoms of residues that are not linked
   (default 3.5\A) \\
+\code{torsion\_search} & a search for torsions without contacts
+  (Section~\ref{sec:torsionsearch}): \code{step} in degrees (default 30) and
+  \code{clearance} (default 3.0\A); not together with \code{coil} \\
 \code{allow\_overlap} & build even if atoms come too close (default no) \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{functionalize}} \\

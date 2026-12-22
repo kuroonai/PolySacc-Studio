@@ -112,6 +112,8 @@ a sequence in condensed notation, for example `"{DGlcpb1-4}9DGlcpb1-OH"`
 | --- | --- |
 | `--coil DEGREES` | build a random coil instead of a straight chain: each linkage torsion (phi, psi) is that of the linkage definition changed by a random angle of at most DEGREES (above 0, at most 180); the chain avoids itself; `--seed` decides the coil |
 | `--coil-clearance A` | smallest distance between heavy atoms of residues of a coil that are not linked (default 3.5 A) |
+| `--torsion-search [DEGREES]` | where residues come too close with the torsions of the linkage definitions, turn them about their linkages in steps of DEGREES (default 30), the smallest turn first, until they are apart; nothing is random; not together with `--coil`. Put it after the sequence |
+| `--torsion-clearance A` | smallest distance between heavy atoms of residues that are not linked, in a torsion search (default 3.0 A) |
 | `--allow-overlap` | build even if atoms come too close |
 
 A larger spread gives a more compact coil; the log gives its radius of
@@ -427,7 +429,9 @@ files, marked as user-supplied in the log); per export `allow_incomplete`
 and `allow_periodic_bonds`. A single molecule is
 `structure: {type: chain, sequence: "DGlcpb1-4DGlcpb1-OH"}`; add
 `coil: {spread: 40}` (and `clearance`, default 3.5) for a random coil, decided
-by the `seed` of the recipe.
+by the `seed` of the recipe, or `torsion_search: {}` (with `step`, default 30
+degrees, and `clearance`, default 3.0) for a search for torsions without
+contacts (`BUILDER.md`, "Torsion search"); not both.
 
 Relative paths in a recipe are taken from the directory of the recipe file. A
 key that is not known is an error, with its place in the file.

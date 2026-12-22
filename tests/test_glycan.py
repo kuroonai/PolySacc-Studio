@@ -14,6 +14,8 @@ from scipy.spatial import cKDTree
 from polysacc.build import (
     Coil,
     CoilError,
+    TorsionSearch,
+    TorsionSearchError,
     Unit,
     build_chain,
     build_glycan,
@@ -461,6 +463,115 @@ def test_newer_sequences_that_start_too_close_say_so(registry):
         build_glycan("LFucpa1-2DGalpb1-4DGlcpb1-OH", registry)
     with pytest.raises(OverlapError):
         build_glycan("LIdopAa1-3DGalpNAcb1-4LIdopAa1-3DGalpNAcb1-OH", registry)
+
+
+def test_templates_have_sound_bonds_and_no_contacts(registry):
+    """Every residue template: bond lengths in the range of covalent bonds,
+    and no two atoms three or more bonds apart on top of each other. (The IC
+    table of alpha-GlcNAc holds placeholders of 1.0 A for its acetyl group.)"""
+    for key, residue in registry.residues.items():
+        xyz = {name: np.array(v) for name, v in residue.template.coordinates.items()}
+        elements = dict(residue.atoms)
+        bonds = [(a, b) for a, b in residue.bonds if a in xyz and b in xyz]
+        partners = {name: set() for name in xyz}
+        for a, b in bonds:
+            length = float(np.linalg.norm(xyz[a] - xyz[b]))
+            low, high = (0.9, 1.2) if "H" in (elements[a], elements[b]) else (1.05, 1.65)
+            assert low < length < high, (key, a, b, length)
+            partners[a].add(b)
+            partners[b].add(a)
+        for a, b in itertools.combinations(xyz, 2):
+            if b in partners[a] or partners[a] & partners[b]:
+                continue
+            light = "H" in (elements[a], elements[b])
+            gap = float(np.linalg.norm(xyz[a] - xyz[b]))
+            assert gap > (1.3 if light else 2.3), (key, a, b, gap)
+    acetyl = registry.residue("aDGlcpNAc").template.coordinates
+    assert np.linalg.norm(np.array(acetyl["N"]) - np.array(acetyl["C"])) == pytest.approx(
+        1.3365, abs=1e-3
+    )
+
+
+SEARCHED = [
+    # sequence, residues whose linkage is turned
+    ("{DGlcpAb1-3DGalpNAcb1-4}4DGlcpAb1-3DGalpNAcb1-OH", {"bDGalpNAc"}),  # chondroitin
+    ("{LIdopAa1-3DGalpNAcb1-4}4LIdopAa1-3DGalpNAcb1-OH", {"bDGalpNAc"}),  # dermatan
+    ("LFucpa1-2DGalpb1-4DGlcpb1-OH", {"aLFucp", "bDGalp"}),  # 2'-fucosyllactose
+    ("{DGalpb1-4}19DGalpb1-OH", {"bDGalp"}),  # a helix that runs into itself
+]
+
+
+@pytest.mark.parametrize("sequence, turned", SEARCHED)
+def test_torsion_search_clears_the_contacts(registry, sequence, turned):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", CloseContactWarning)
+        plain = build_glycan(sequence, registry, allow_overlap=True)
+    assert plain.provenance["closest_contact"] < 2.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no contact is left to warn about
+        found = build_glycan(sequence, registry, search=TorsionSearch())
+    again = build_glycan(sequence, registry, search=TorsionSearch())
+    assert np.array_equal(found.xyz, again.xyz)  # nothing is random
+    assert found.names.tolist() == plain.names.tolist()
+    assert np.array_equal(found.bonds, plain.bonds)
+    assert found.provenance["closest_contact"] >= 2.0
+    assert len(cKDTree(found.xyz).query_pairs(0.9)) == 0
+    record = found.provenance["torsion_search"]
+    assert {entry["donor"] for entry in record["turned"]} == turned
+    assert record["linkages_turned"] == sum(entry["count"] for entry in record["turned"])
+    # a repeating chain stays regular: one turn for each kind of linkage
+    assert len(record["turned"]) == len(turned)
+    for entry in record["turned"]:
+        assert max(abs(entry["phi"]), abs(entry["psi"])) <= 90.0
+
+
+@pytest.mark.parametrize(
+    "sequence",
+    [
+        "{DGlcpb1-4}19DGlcpb1-OH",
+        "{DGlcpa1-4}19DGlcpa1-OH",
+        "{DGlcpNAcb1-4}9DGlcpNAcb1-OH",
+        "{DGlcpAb1-3DGlcpNAcb1-4}4DGlcpAb1-3DGlcpNAcb1-OH",
+        "DManpa1-6[DManpa1-3]DManpb1-OH",
+    ],
+)
+def test_torsion_search_leaves_a_sound_structure_as_it_is(registry, sequence):
+    plain = build_glycan(sequence, registry)
+    found = build_glycan(sequence, registry, search=TorsionSearch())
+    assert np.array_equal(found.xyz, plain.xyz)
+    record = found.provenance["torsion_search"]
+    assert record["linkages_turned"] == 0 and record["turned"] == [] and record["passes"] == 1
+
+
+def test_torsion_search_limits(registry):
+    with pytest.raises(ValueError, match="step"):
+        TorsionSearch(step=0.0)
+    with pytest.raises(ValueError, match="clearance"):
+        TorsionSearch(clearance=0.0)
+    with pytest.raises(ValueError, match="not both"):
+        build_glycan("DGlcpb1-4DGlcpb1-OH", registry, coil=Coil(30.0), search=TorsionSearch())
+    with pytest.raises(TorsionSearchError, match="no torsions without contacts"):
+        build_glycan("{DGlcpb1-4}9DGlcpb1-OH", registry, search=TorsionSearch(clearance=40.0))
+    with pytest.raises(OverlapError, match="--torsion-search"):
+        build_glycan("LIdopAa1-3DGalpNAcb1-4LIdopAa1-3DGalpNAcb1-OH", registry)
+
+
+@pytest.mark.parametrize("ff_id", ["charmm36", "glycam06"])
+def test_torsion_search_lowers_the_starting_energy(registry, ff_id):
+    """Chondroitin, whose plain start has a contact of 1.55 A: the searched
+    start has a far lower energy in both force fields."""
+    if not REAL[ff_id].is_dir():
+        pytest.skip("the force-field files are not here")
+    forcefield = load_forcefield(ff_id, REAL[ff_id])
+    sequence = "{DGlcpAb1-3DGalpNAcb1-4}2DGlcpAb1-3DGalpNAcb1-OH"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", CloseContactWarning)
+        plain = build_glycan(sequence, registry, allow_overlap=True)
+    found = build_glycan(sequence, registry, search=TorsionSearch())
+    before = single_point_energy(*assign(plain, forcefield, registry=registry))
+    after = single_point_energy(*assign(found, forcefield, registry=registry))
+    assert after["total"] < before["total"] - 1000.0  # kcal/mol
+    assert after["lj"] < 0.1 * before["lj"]
 
 
 COIL_SEQUENCE = "{DGlcpb1-4}59DGlcpb1-OH"

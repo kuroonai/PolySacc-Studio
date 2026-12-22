@@ -8,9 +8,20 @@ All notable changes to PolySacc Studio. Versions follow
 - Seven more residues for molecules built from a sequence, each with complete
   topologies in CHARMM36 and GLYCAM06j-1: alpha- and beta-L-fucose, alpha- and
   beta-L-rhamnose, N-acetyl-alpha- and -beta-D-galactosamine, and
-  alpha-L-iduronate (`docs/BUILDER.md`). Some sequences with them start with
-  overlapping atoms and are reported or refused as before; a search for
-  starting torsions is not done yet.
+  alpha-L-iduronate (`docs/BUILDER.md`).
+- Torsion search for molecules built from a sequence
+  (`TorsionSearch`, `structure.torsion_search`, `--torsion-search`, and a box
+  on the Structure page): where the torsions of the linkage definitions bring
+  residues too close, the linkages are turned by the smallest step that
+  separates them, the same turn for every linkage of the same kind. Chondroitin,
+  dermatan, 2'-fucosyllactose and beta-(1->4)-galactan, which started with
+  contacts of 0.5 to 1.6 A, are built without contacts. Nothing is random, and
+  sequences without contacts are built as before.
+- Fixed: the template of N-acetyl-alpha-D-glucosamine (`aDGlcpNAc`) had bonds
+  of 1.0 A in its acetyl group and its carbonyl oxygen 1.62 A from O3, from
+  placeholders in the internal-coordinate table of the CHARMM36 residue. The
+  placeholders are now filled from the table of the beta anomer. Topologies
+  were not affected; a minimization corrected the geometry.
 
 ## 0.1.0 (2026-12-21)
 

@@ -157,14 +157,58 @@ carry the names.
 Known case: the patch for an equatorial C1 on an axial O4 (`l14_eq_ax`, as in
 beta-(1->4)-galactan) has starting torsions that bring O2 and O3 of the two
 residues to 1.88 A, and a chain of such linkages folds onto itself (0.49 A).
-A linkage definition with torsions from a published structure of that
-polysaccharide is needed; none is included yet. The same holds for longer
-pieces of chondroitin and dermatan (a residue on O3 and another on the axial
-O4 of N-acetylgalactosamine): `{DGlcpAb1-3DGalpNAcb1-4}2...` starts with
-atoms 1.55 A apart, the dermatan sequence with iduronate is refused at
-0.84 A, and a fucose on O2 of a (1->4)-linked galactose starts at 1.46 A. A
-coil (`--coil`) finds a start without contacts for some of these and not for
-others.
+No linkage definition with torsions from a published structure of that
+polysaccharide is included. The same holds for chondroitin and dermatan
+(N-acetylgalactosamine on O4 of a uronate): `{DGlcpAb1-3DGalpNAcb1-4}2...`
+starts with atoms 1.55 A apart, the dermatan sequence with iduronate is
+refused at 0.84 A, and a fucose on O2 of a (1->4)-linked galactose starts at
+1.46 A. The torsion search of the next section builds all of these without
+contacts.
+
+## Torsion search
+
+`build_glycan(sequence, search=TorsionSearch(step, clearance))` keeps the
+torsions of the linkage definitions where the residues do not come too close,
+and turns the linkages where they do. In a recipe:
+`structure.torsion_search: {}` (with `step` and `clearance` if the defaults
+do not suit); on the command line: `--torsion-search`.
+
+- Residues are placed one after the other. Each is first tried with phi and
+  psi of its linkage definition. If it comes too close to a residue already
+  placed, phi and psi are changed in steps of `step` degrees (default 30),
+  the smallest change first, until it fits. If no turn of a residue fits, the
+  residue before it is turned further.
+- "Too close" is as in a coil: a heavy atom nearer than `clearance` (default
+  3.0 A) to a heavy atom of a residue it is not linked to, nearer than 2.5 A
+  to one of the residue it is linked to, or a hydrogen atom bonded to carbon
+  nearer than 1.5 A to an atom of another residue. Distances to the linking
+  oxygen are left out: they are set by the template of the residue, not by
+  the torsions.
+- The turn found for one linkage is then the first choice for every linkage
+  of the same kind (same definition, same two residues), and the molecule is
+  built again, so that a repeating chain stays regular: in chondroitin every
+  N-acetylgalactosamine on O4 of a glucuronate is turned by phi +30, psi -30
+  degrees, and no other linkage is changed.
+- Nothing is random; the same sequence gives the same structure. A sequence
+  that has no contacts is built exactly as without the search.
+- `system.provenance["torsion_search"]` and the log list every kind of
+  linkage that was turned, by how much, and how often. When the number of
+  tries passes 200 per residue plus 20,000, or no turn on the grid fits, the
+  build ends with an error that says so (`TorsionSearchError`).
+
+| Sequence | closest contact, plain | with the search | linkages turned |
+| --- | --- | --- | --- |
+| `{DGlcpAb1-3DGalpNAcb1-4}19DGlcpAb1-3DGalpNAcb1-OH` (chondroitin) | 1.55 A | 2.34 A | 19 of 39: GalNAc on GlcA, phi +30, psi -30 |
+| `{LIdopAa1-3DGalpNAcb1-4}9LIdopAa1-3DGalpNAcb1-OH` (dermatan) | 0.84 A | 2.34 A | 9 of 19: GalNAc on IdoA, phi +90 |
+| `LFucpa1-2DGalpb1-4DGlcpb1-OH` (2'-fucosyllactose) | 1.46 A | 2.17 A | 2 of 2: Gal psi -30; Fuc phi +60, psi -30 |
+| `{DGalpb1-4}39DGalpb1-OH` (galactan) | 0.49 A | 2.17 A | 39 of 39: phi +30 |
+
+What it is not: the turned torsions are the nearest ones on the grid without
+contacts, not those of lowest energy and not those of a published structure.
+The result is a start that a minimizer can take (the chondroitin hexamer:
+9,531 kcal/mol as built, 786 with the search, CHARMM36, single molecule
+without water); minimize and equilibrate it before use. A coil and a torsion
+search cannot be combined.
 
 ## Adding a residue or a linkage
 
@@ -173,7 +217,10 @@ others.
   and GLYCAM code) and run the tool; residues of
   `stream/carb/toppar_all36_carb_imlab.str` are found as well. N-acetyl and
   carboxylate groups are handled; their GLYCAM atom names are listed in
-  `GLYCAM_NAMES`. Other kinds of atoms (amines, sulfates as part of the
+  `GLYCAM_NAMES`. An internal-coordinate table that holds placeholders
+  (lengths of 1.0000, angles of 120.00; alpha-GlcNAc has them for its acetyl
+  group) is refused until `PLACEHOLDERS_FROM` names the residue whose table
+  fills them. Other kinds of atoms (amines, sulfates as part of the
   residue) need the tool extended first.
 - Any other residue or linkage: write a definition file by hand, as described
   in `docs/ARCHITECTURE.md`; give its source.
@@ -219,8 +266,12 @@ straight, 279 A with a spread of 15 degrees, 165 A with 30, 155 A with 60
   charge of +1; GLYCAM06j-1 has no unit in these files), beta-L-iduronate,
   arabinose and the other furanoses (the tool and the builder assume a
   six-membered ring).
-- A search for starting torsions without contacts when those of a linkage
-  definition overlap (the cases named under "Close contacts and overlaps").
+- Linkage definitions with torsions from published structures for the
+  linkages that the torsion search has to turn.
+- The carboxylate groups of the uronate templates have the bond lengths of
+  the CHARMM36 internal-coordinate tables, which are those of a hydroxymethyl
+  group (C6-O61 1.416 A, C6-O62 1.094 A) and not of a carboxylate (1.26 A).
+  A minimization corrects them; the templates are not corrected yet.
 - Linkages from a position other than 1 (ketoses, sialic acids) and 1<->1.
 - Ends other than `-OH` (for example a methyl glycoside, `-OME`).
 - Crystal packings of polysaccharides other than cellulose.

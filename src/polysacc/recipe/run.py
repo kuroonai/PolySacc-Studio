@@ -25,6 +25,7 @@ from polysacc.build import (
     Face,
     Faces,
     Supercell,
+    TorsionSearch,
     build_crystal,
     build_glycan,
     parse_sequence,
@@ -274,12 +275,13 @@ def check(recipe: Recipe, registry: Registry) -> list[str]:
 def _build(recipe: Recipe, registry: Registry) -> System:
     structure = recipe.structure
     if isinstance(structure, ChainSpec):
-        coil = structure.coil
+        coil, search = structure.coil, structure.torsion_search
         return build_glycan(
             structure.sequence,
             registry,
             allow_overlap=structure.allow_overlap,
             coil=None if coil is None else Coil(coil.spread, recipe.seed, coil.clearance),
+            search=None if search is None else TorsionSearch(search.step, search.clearance),
         )
     cross_section: Supercell | Faces
     if structure.supercell is not None:
@@ -518,6 +520,25 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 "  note: a coil is a starting shape drawn at random, not an equilibrium "
                 "conformation; minimize and equilibrate it before use",
             ]
+        searched = system.provenance.get("torsion_search")
+        if searched:
+            log += [
+                f"torsion search: {searched['linkages_turned']} of {searched['linkages']} "
+                f"linkages are turned away from the torsions of their definitions (steps of "
+                f"{searched['step']:g} degrees; residues that are not linked are at least "
+                f"{searched['clearance']:g} A apart, heavy atoms; {searched['tries']} "
+                "placements tried)",
+                *(
+                    f"  {entry['donor']} on {entry['acceptor']} ({entry['linkage']}): phi "
+                    f"{entry['phi']:+g}, psi {entry['psi']:+g} degrees, {entry['count']} times"
+                    for entry in searched["turned"]
+                ),
+            ]
+            if searched["linkages_turned"]:
+                log.append(
+                    "  note: the turned torsions give a start without contacts, not a "
+                    "conformation of lowest energy; minimize and equilibrate it before use"
+                )
         turned = system.provenance.get("orientation")
         if turned:
             h, k, l = turned["up"]  # noqa: E741

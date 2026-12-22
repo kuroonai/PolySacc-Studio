@@ -246,6 +246,16 @@ def test_chain_recipe_and_catalog(tmp_path):
     assert "not an equilibrium conformation" in log
     with pytest.raises(RecipeError, match=r"structure\.chain\.coil\.spread|coil\.spread"):
         parse_recipe({"structure": {**coiled, "coil": {"spread": 0}}})
+    # a torsion search: said in the log, and not together with a coil
+    chondroitin = {"type": "chain", "sequence": "{DGlcpAb1-3DGalpNAcb1-4}2DGlcpAb1-3DGalpNAcb1-OH"}
+    searched = {**chondroitin, "torsion_search": {}}
+    run(parse_recipe({"structure": searched, "name": "s"}), tmp_path / "s1")
+    log = (tmp_path / "s1/s.log").read_text()
+    assert "torsion search: 2 of 5 linkages are turned" in log
+    assert "bDGalpNAc on bDGlcpA (l14_eq_eq): phi +30, psi -30 degrees, 2 times" in log
+    assert "warnings:\n  none" in log
+    with pytest.raises(RecipeError, match="not both"):
+        parse_recipe({"structure": {**searched, "coil": {"spread": 30}}})
     listing = catalog()
     assert "cellulose_Ibeta: cellulose I-beta" in listing["crystals"]
     assert any(entry.startswith("sulfate:") for entry in listing["modifications"])
@@ -487,6 +497,15 @@ def test_command_line_errors(tmp_path, capsys):
                 "--seed", 2, "-p", coil) == 0  # fmt: skip
     capsys.readouterr()
     assert "random angle of at most 45 degrees" in (coil / "system.log").read_text()
+    search = tmp_path.parent / (tmp_path.name + "_search")
+    galactan = "{DGalpb1-4}7DGalpb1-OH"
+    assert _cli("build", "chain", galactan, "--torsion-clearance", 3, "-p", search) == 2
+    assert "--torsion-clearance needs --torsion-search" in capsys.readouterr().err
+    assert _cli("build", "chain", galactan, "-p", search) == 2
+    assert "--torsion-search" in capsys.readouterr().err  # the refusal names the way out
+    assert _cli("build", "chain", galactan, "--torsion-search", "-p", search) == 0
+    capsys.readouterr()
+    assert "torsion search: 7 of 7 linkages are turned" in (search / "system.log").read_text()
     assert _cli("export", "gromacs", "-p", tmp_path) == 2
     assert "--forcefield" in capsys.readouterr().err
     assert _cli("run", tmp_path / "none.yaml") == 2

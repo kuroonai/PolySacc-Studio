@@ -962,3 +962,21 @@ def test_coil_in_the_form(window):
     panel.coil.setChecked(False)
     assert window.recipe().structure.coil is None
     assert panel.coil_note.isHidden() and not panel.coil_spread.isEnabled()
+
+
+def test_torsion_search_in_the_form(window):
+    chain = {"type": "chain", "sequence": "{DGalpb1-4}7DGalpb1-OH"}
+    searched = parse_recipe(
+        {"structure": {**chain, "torsion_search": {"step": 20.0, "clearance": 2.8}}}
+    )
+    window.set_recipe(searched)
+    panel = window.structure
+    assert panel.search.isChecked() and panel.search_step.value() == 20.0
+    assert panel.search_clearance.value() == 2.8 and panel.search_step.isEnabled()
+    assert window.recipe() == searched
+    # a coil and a search are not given together: the box ticked last stays
+    panel.coil.setChecked(True)
+    assert not panel.search.isChecked() and not panel.search_step.isEnabled()
+    assert window.recipe().structure.torsion_search is None
+    panel.search.setChecked(True)
+    assert not panel.coil.isChecked() and window.recipe().structure.coil is None
