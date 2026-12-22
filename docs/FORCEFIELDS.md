@@ -30,7 +30,7 @@ field of the same release (Vanommeslaeghe et al., J. Comput. Chem. 2010, 31,
 types, for the amine and ammonium groups of glucosamine among others, and
 leave their parameters to it; this is one force-field family, as the CHARMM
 programs read the files together. It is read before the stream file, so
-where both give a term the carbohydrate value is used. It is needed in versions after 0.2.0,
+where both give a term the carbohydrate value is used. It is needed since version 0.3.0,
 for every structure.
 
 The last file holds the standard water model and the ions. With

@@ -5,6 +5,8 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+## 0.3.0 (2026-12-21)
+
 - Polymer generator: a polysaccharide is described by the units of its
   backbone (with shares, placed at random, in blocks or in turn), the number
   of units, and its side chains (a fraction of the residues, a number, or

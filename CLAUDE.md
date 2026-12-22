@@ -6,7 +6,7 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Version 0.2.0 was tagged on 2026-12-21 (0.1.0 the same day); Phase 9 is approved, Phase 10 is
+**Version 0.3.0 was tagged on 2026-12-21 (0.1.0 and 0.2.0 the same day); Phase 9 is approved, Phase 10 is
 open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
@@ -74,7 +74,7 @@ alpha-GlcNAc and the uronates (`tools/make_carbohydrate_data.py`:
 user wants it there and uploads it with their own account
 (`packaging/README.md`, "The Python package on PyPI"). The paper is outside
 the repository, in `D:\OneDrive\BACKUP\ACADEMICS\papers\Polysacc-studio-paper`.
-After 0.2.0 (2026-12-21, not released, by the user's instruction of that day):
+Version 0.3.0 was tagged on 2026-12-21 at the user's request:
 the methyl glycoside ending `-OME`; the polymer generator (`docs/POLYMERS.md`:
 recipe type `polymer`, `polysacc build polymer`, a third structure type in
 the window, named polysaccharides in `data/polysaccharides/`, written by
