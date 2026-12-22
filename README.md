@@ -25,7 +25,8 @@ lists what each version holds. What works:
   a sequence such as `DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH`, with
   alpha/beta glucose, galactose, mannose and xylose, N-acetylglucosamine and
   the uronates of glucose, galactose, mannose and gulose (chitin, hyaluronan,
-  pectin and alginate chains), and (1->2), (1->3),
+  pectin and alginate chains); after 0.1.0 also L-fucose, L-rhamnose,
+  N-acetylgalactosamine and L-iduronate; and (1->2), (1->3),
   (1->4) and (1->6) linkages (see `docs/BUILDER.md`)
 - functionalization: sulfate half-ester, carboxylate (oxidized C6), phosphate
   (three protonation states), amine (C6), acetyl and methyl groups, placed by

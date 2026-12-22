@@ -5,7 +5,12 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
-Nothing yet.
+- Seven more residues for molecules built from a sequence, each with complete
+  topologies in CHARMM36 and GLYCAM06j-1: alpha- and beta-L-fucose, alpha- and
+  beta-L-rhamnose, N-acetyl-alpha- and -beta-D-galactosamine, and
+  alpha-L-iduronate (`docs/BUILDER.md`). Some sequences with them start with
+  overlapping atoms and are reported or refused as before; a search for
+  starting torsions is not done yet.
 
 ## 0.1.0 (2026-12-21)
 

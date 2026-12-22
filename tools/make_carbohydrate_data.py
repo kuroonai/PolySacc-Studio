@@ -75,6 +75,15 @@ RESIDUES: dict[str, tuple[str, str, str, str]] = {
     "bDGlcpA": ("BGLCA", "beta-D-glucuronate", "BDP", "ZB"),
     "aDGlcpA": ("AGLCA", "alpha-D-glucuronate", "GCU", "ZA"),
     "aDGalpA": ("AGALA", "alpha-D-galacturonate", "ADA", "OA"),
+    # N-acetylgalactosamine (GLYCAM letter V) and alpha-L-iduronate (u: lower case for L)
+    "aDGalpNAc": ("AGALNA", "N-acetyl-alpha-D-galactosamine", "A2G", "VA"),
+    "bDGalpNAc": ("BGALNA", "N-acetyl-beta-D-galactosamine", "NGA", "VB"),
+    "aLIdopA": ("AIDOA", "alpha-L-iduronate", "IDR", "uA"),
+    # 6-deoxy sugars: L-fucose (f) and L-rhamnose (h); C6 is a methyl group
+    "aLFucp": ("AFUC", "alpha-L-fucopyranose", "FUC", "fA"),
+    "bLFucp": ("BFUC", "beta-L-fucopyranose", "FUL", "fB"),
+    "aLRhap": ("ARHM", "alpha-L-rhamnopyranose", "RAM", "hA"),
+    "bLRhap": ("BRHM", "beta-L-rhamnopyranose", "RM4", "hB"),
     # GLYCAM06j-1 has no unit for these two: no entry is written for it
     "bDManpA": ("BMANA", "beta-D-mannuronate", "BEM", ""),
     "aLGulpA": ("ALGULA", "alpha-L-guluronate", "LGU", ""),
@@ -90,6 +99,12 @@ GLYCAM_NAMES: dict[str, dict[str, str]] = {
             "HT1": "H1M", "HT2": "H2M", "HT3": "H3M"},
     "A": {"O61": "O6A", "O62": "O6B"},
 }  # fmt: skip
+# The same, for single residues. The units of beta-L-rhamnose (0hB, 2hB, ...)
+# name the methyl group C6M with H1M-H3M; those of alpha-L-rhamnose and of
+# fucose name it C6 with H61-H63, as CHARMM36 does.
+GLYCAM_NAMES_OF: dict[str, dict[str, str]] = {
+    "bLRhap": {"C6": "C6M", "H61": "H1M", "H62": "H2M", "H63": "H3M"},
+}
 
 # id: (CHARMM patch, acceptor position, orientation at C1, orientation at the acceptor carbon)
 LINKAGES: dict[str, tuple[str, int, str, str]] = {
@@ -267,6 +282,7 @@ def residue_body(
     for suffix, names in GLYCAM_NAMES.items():
         if key.endswith(suffix):
             glycam_names.update({a: b for a, b in names.items() if a in atoms})
+    glycam_names.update(GLYCAM_NAMES_OF.get(key, {}))
     file_name = "top_all36_carb.rtf" if from_rtf else "stream/carb/" + STREAM.name
     source = {
         **SOURCE,

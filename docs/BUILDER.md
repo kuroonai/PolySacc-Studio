@@ -63,6 +63,10 @@ units = [
 | `aDGalpA` | alpha-D-galacturonate (charge -1) | `AGALA` | `OA` |
 | `bDManpA` | beta-D-mannuronate (charge -1) | `BMANA` | none in GLYCAM06j-1 |
 | `aLGulpA` | alpha-L-guluronate (charge -1) | `ALGULA` | none in GLYCAM06j-1 |
+| `aDGalpNAc`, `bDGalpNAc` | N-acetyl-alpha-, -beta-D-galactosamine | `AGALNA`, `BGALNA` | `VA`, `VB` |
+| `aLIdopA` | alpha-L-iduronate (charge -1) | `AIDOA` | `uA` |
+| `aLFucp`, `bLFucp` | alpha-, beta-L-fucopyranose (6-deoxy) | `AFUC`, `BFUC` | `fA`, `fB` |
+| `aLRhap`, `bLRhap` | alpha-, beta-L-rhamnopyranose (6-deoxy) | `ARHM`, `BRHM` | `hA`, `hB` |
 
 In a sequence the part after the ring letter names the variant: `DGlcpNAcb1-4`,
 `DGalpAa1-4`, `LGulpAa1-4`. With these residues the builder makes chains of
@@ -74,6 +78,8 @@ In a sequence the part after the ring letter names the variant: `DGlcpNAcb1-4`,
 | homogalacturonan (pectin) | `{DGalpAa1-4}5DGalpAa1-OH` | CHARMM36, GLYCAM06 |
 | alginate | `{DManpAb1-4LGulpAa1-4}2DManpAb1-4LGulpAa1-OH` | CHARMM36 only |
 | glucuronoxylan branch | `DGlcpAa1-2DXylpb1-4DXylpb1-OH` | CHARMM36, GLYCAM06 |
+| chondroitin repeat | `DGlcpAb1-3DGalpNAcb1-OH` | CHARMM36, GLYCAM06 |
+| rhamnan piece | `LRhapa1-2LRhapa1-3LRhapa1-OH` | CHARMM36, GLYCAM06 |
 
 These are single chains with starting torsions, not crystal packings. The
 uronate residues carry a charge of -1 as built; counterions (`counterions` in
@@ -143,11 +149,22 @@ different residues is computed (glycosidic bonds left out) and stored in
 - Below 1.0 A: an `OverlapError`; the structure is not returned unless
   `allow_overlap=True` is passed.
 
+Fucose and rhamnose have a methyl group at C6 and no hydroxyl there, so
+they take no linkage or group at position 6. GLYCAM06j-1 names that methyl
+group `C6M` in beta-L-rhamnose and `C6` in the other three; the definitions
+carry the names.
+
 Known case: the patch for an equatorial C1 on an axial O4 (`l14_eq_ax`, as in
 beta-(1->4)-galactan) has starting torsions that bring O2 and O3 of the two
 residues to 1.88 A, and a chain of such linkages folds onto itself (0.49 A).
 A linkage definition with torsions from a published structure of that
-polysaccharide is needed; none is included yet.
+polysaccharide is needed; none is included yet. The same holds for longer
+pieces of chondroitin and dermatan (a residue on O3 and another on the axial
+O4 of N-acetylgalactosamine): `{DGlcpAb1-3DGalpNAcb1-4}2...` starts with
+atoms 1.55 A apart, the dermatan sequence with iduronate is refused at
+0.84 A, and a fucose on O2 of a (1->4)-linked galactose starts at 1.46 A. A
+coil (`--coil`) finds a start without contacts for some of these and not for
+others.
 
 ## Adding a residue or a linkage
 
@@ -198,9 +215,12 @@ straight, 279 A with a spread of 15 degrees, 165 A with 30, 155 A with 60
 - Coils with torsions drawn from published energy maps of the linkages; a
   coil with a set radius of gyration or inside a given box.
 
-- Residues other than those above (glucosamine, N-acetylgalactosamine,
-  iduronate, fucose, rhamnose, arabinose, furanoses).
+- Residues other than those above: glucosamine (CHARMM36 has it, with a
+  charge of +1; GLYCAM06j-1 has no unit in these files), beta-L-iduronate,
+  arabinose and the other furanoses (the tool and the builder assume a
+  six-membered ring).
+- A search for starting torsions without contacts when those of a linkage
+  definition overlap (the cases named under "Close contacts and overlaps").
 - Linkages from a position other than 1 (ketoses, sialic acids) and 1<->1.
 - Ends other than `-OH` (for example a methyl glycoside, `-OME`).
-- Torsions for sequences that overlap with the starting values (see above).
 - Crystal packings of polysaccharides other than cellulose.

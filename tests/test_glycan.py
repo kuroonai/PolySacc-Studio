@@ -382,6 +382,87 @@ def test_amino_sugars_and_uronates_get_a_complete_topology(registry, forcefield_
             assign(alginate, forcefield, registry=registry)
 
 
+def test_deoxy_sugars_galactosamine_and_iduronate(registry):
+    """The residues added after 0.1.0: L-fucose and L-rhamnose (C6 is a
+    methyl group), N-acetylgalactosamine and alpha-L-iduronate."""
+    glucose = registry.residue("bDGlcp")
+    for key, charmm, glycam in (
+        ("aLFucp", "AFUC", "fA"),
+        ("bLFucp", "BFUC", "fB"),
+        ("aLRhap", "ARHM", "hA"),
+        ("bLRhap", "BRHM", "hB"),
+    ):
+        sugar = registry.residue(key)
+        assert set(sugar.sites) == {"O1", "O2", "O3", "O4"}, key  # no hydroxyl on C6
+        assert {"C6", "H61", "H62", "H63"} <= set(sugar.atom_names) and sugar.charge == 0, key
+        assert "O6" not in sugar.atom_names, key
+        assert sugar.forcefields["charmm36"].residue == charmm
+        assert sugar.forcefields["glycam06"].residue == glycam
+        # an L sugar: every ring carbon is the mirror image of the D sugar of the same name
+        assert _handedness(sugar, "C5") != _handedness(glucose, "C5"), key
+    # fucose has the galacto configuration (O4 axial), rhamnose the manno one (O2 axial)
+    assert site_orientation(registry.residue("aLFucp"), "O4") == "axial"
+    assert site_orientation(registry.residue("aLFucp"), "O2") == "equatorial"
+    assert site_orientation(registry.residue("aLRhap"), "O2") == "axial"
+    assert site_orientation(registry.residue("aLRhap"), "O4") == "equatorial"
+    assert site_orientation(registry.residue("aLFucp"), "O1") == "axial"
+    assert site_orientation(registry.residue("bLRhap"), "O1") == "equatorial"
+    # GLYCAM06j-1 names the methyl group of beta-L-rhamnose differently from the others
+    assert registry.residue("bLRhap").forcefields["glycam06"].atoms["C6"] == "C6M"
+    assert "C6" not in registry.residue("aLRhap").forcefields["glycam06"].atoms
+
+    for key, charmm, glycam in (("aDGalpNAc", "AGALNA", "VA"), ("bDGalpNAc", "BGALNA", "VB")):
+        sugar = registry.residue(key)
+        assert set(sugar.sites) == {"O1", "O3", "O4", "O6"} and sugar.charge == 0, key
+        assert sugar.forcefields["charmm36"].residue == charmm
+        assert sugar.forcefields["glycam06"].residue == glycam
+        assert sugar.forcefields["glycam06"].atoms["CT"] == "CME"
+        assert site_orientation(sugar, "O4") == "axial", key  # galacto
+        assert _handedness(sugar, "C4") != _handedness(registry.residue("bDGlcpNAc"), "C4")
+    iduronate = registry.residue("aLIdopA")
+    assert iduronate.charge == -1 and iduronate.charged_atoms == ["C6", "O61", "O62"]
+    assert iduronate.forcefields["charmm36"].residue == "AIDOA"
+    assert iduronate.forcefields["glycam06"].residue == "uA"
+
+
+NEWER = [  # sequence, net charge
+    ("DGalpNAca1-3DGalpb1-OH", 0),
+    ("DGlcpAb1-3DGalpNAcb1-OH", -1),  # the repeat of chondroitin
+    ("DGlcpb1-4LIdopAa1-OH", -1),
+    ("LFucpb1-4DGlcpb1-OH", 0),
+    ("DGlcpb1-3LFucpa1-OH", 0),
+    ("LRhapa1-2LRhapa1-3LRhapa1-OH", 0),
+    ("LRhapb1-4DGlcpb1-OH", 0),
+]
+
+
+@pytest.mark.parametrize("forcefield_id", ["charmm36", "glycam06"])
+def test_newer_residues_get_a_complete_topology(registry, forcefield_id):
+    directory = forcefield_directory(forcefield_id) or REAL[forcefield_id]
+    if not directory.is_dir():
+        pytest.skip(f"the files of {forcefield_id} are not available")
+    forcefield = load_forcefield(forcefield_id, directory, registry=registry)
+    for text, charge in NEWER:
+        try:
+            system, topology = assign(build_glycan(text, registry), forcefield, registry=registry)
+        except IncompleteTopologyError as error:
+            pytest.fail(f"{text}: {error}")
+        assert topology.complete, text
+        assert topology.net_charge == pytest.approx(charge, abs=1e-6), text
+        whole = np.round(topology.residue_charges)
+        assert np.allclose(topology.residue_charges, whole, atol=0.25), text
+        assert single_point_energy(system, topology)["total"] < 400.0 * system.n_residues, text
+
+
+def test_newer_sequences_that_start_too_close_say_so(registry):
+    """The starting torsions do not suit every sequence: these are reported,
+    not built silently."""
+    with pytest.warns(CloseContactWarning):
+        build_glycan("LFucpa1-2DGalpb1-4DGlcpb1-OH", registry)
+    with pytest.raises(OverlapError):
+        build_glycan("LIdopAa1-3DGalpNAcb1-4LIdopAa1-3DGalpNAcb1-OH", registry)
+
+
 COIL_SEQUENCE = "{DGlcpb1-4}59DGlcpb1-OH"
 
 
