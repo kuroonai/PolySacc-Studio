@@ -476,7 +476,7 @@ def test_templates_have_sound_bonds_and_no_contacts(registry):
         partners = {name: set() for name in xyz}
         for a, b in bonds:
             length = float(np.linalg.norm(xyz[a] - xyz[b]))
-            low, high = (0.9, 1.2) if "H" in (elements[a], elements[b]) else (1.05, 1.65)
+            low, high = (0.9, 1.2) if "H" in (elements[a], elements[b]) else (1.15, 1.65)
             assert low < length < high, (key, a, b, length)
             partners[a].add(b)
             partners[b].add(a)
@@ -558,7 +558,7 @@ def test_torsion_search_limits(registry):
 
 @pytest.mark.parametrize("ff_id", ["charmm36", "glycam06"])
 def test_torsion_search_lowers_the_starting_energy(registry, ff_id):
-    """Chondroitin, whose plain start has a contact of 1.55 A: the searched
+    """Chondroitin, whose plain start has a contact of 1.56 A: the searched
     start has a far lower energy in both force fields."""
     if not REAL[ff_id].is_dir():
         pytest.skip("the force-field files are not here")

@@ -160,8 +160,8 @@ residues to 1.88 A, and a chain of such linkages folds onto itself (0.49 A).
 No linkage definition with torsions from a published structure of that
 polysaccharide is included. The same holds for chondroitin and dermatan
 (N-acetylgalactosamine on O4 of a uronate): `{DGlcpAb1-3DGalpNAcb1-4}2...`
-starts with atoms 1.55 A apart, the dermatan sequence with iduronate is
-refused at 0.84 A, and a fucose on O2 of a (1->4)-linked galactose starts at
+starts with atoms 1.56 A apart, the dermatan sequence with iduronate is
+refused at 0.83 A, and a fucose on O2 of a (1->4)-linked galactose starts at
 1.46 A. The torsion search of the next section builds all of these without
 contacts.
 
@@ -198,15 +198,15 @@ do not suit); on the command line: `--torsion-search`.
 
 | Sequence | closest contact, plain | with the search | linkages turned |
 | --- | --- | --- | --- |
-| `{DGlcpAb1-3DGalpNAcb1-4}19DGlcpAb1-3DGalpNAcb1-OH` (chondroitin) | 1.55 A | 2.34 A | 19 of 39: GalNAc on GlcA, phi +30, psi -30 |
-| `{LIdopAa1-3DGalpNAcb1-4}9LIdopAa1-3DGalpNAcb1-OH` (dermatan) | 0.84 A | 2.34 A | 9 of 19: GalNAc on IdoA, phi +90 |
+| `{DGlcpAb1-3DGalpNAcb1-4}19DGlcpAb1-3DGalpNAcb1-OH` (chondroitin) | 1.56 A | 2.34 A | 19 of 39: GalNAc on GlcA, phi +30, psi -30 |
+| `{LIdopAa1-3DGalpNAcb1-4}9LIdopAa1-3DGalpNAcb1-OH` (dermatan) | 0.83 A | 2.34 A | 9 of 19: GalNAc on IdoA, phi +90 |
 | `LFucpa1-2DGalpb1-4DGlcpb1-OH` (2'-fucosyllactose) | 1.46 A | 2.17 A | 2 of 2: Gal psi -30; Fuc phi +60, psi -30 |
 | `{DGalpb1-4}39DGalpb1-OH` (galactan) | 0.49 A | 2.17 A | 39 of 39: phi +30 |
 
 What it is not: the turned torsions are the nearest ones on the grid without
 contacts, not those of lowest energy and not those of a published structure.
 The result is a start that a minimizer can take (the chondroitin hexamer:
-9,531 kcal/mol as built, 786 with the search, CHARMM36, single molecule
+10,338 kcal/mol as built, 684 with the search, CHARMM36, single molecule
 without water); minimize and equilibrate it before use. A coil and a torsion
 search cannot be combined.
 
@@ -220,7 +220,13 @@ search cannot be combined.
   `GLYCAM_NAMES`. An internal-coordinate table that holds placeholders
   (lengths of 1.0000, angles of 120.00; alpha-GlcNAc has them for its acetyl
   group) is refused until `PLACEHOLDERS_FROM` names the residue whose table
-  fills them. Other kinds of atoms (amines, sulfates as part of the
+  fills them. The internal-coordinate tables of the uronates give the
+  carboxylate group the lengths and angles of a hydroxymethyl group (C6-O61
+  1.416 A, C6-O62 1.094 A); for a carboxylate carbon (type `CC2O2`) the tool
+  takes the lengths of its bonds and the angles at it from the equilibrium
+  values of `par_all36_carb.prm` instead (C-O 1.260 A, C5-C6 1.480 A,
+  C5-C6-O 114 and O-C-O 132 degrees), as IC PARAMETERS does in CHARMM. Other
+  kinds of atoms (amines, sulfates as part of the
   residue) need the tool extended first.
 - Any other residue or linkage: write a definition file by hand, as described
   in `docs/ARCHITECTURE.md`; give its source.
@@ -268,10 +274,6 @@ straight, 279 A with a spread of 15 degrees, 165 A with 30, 155 A with 60
   six-membered ring).
 - Linkage definitions with torsions from published structures for the
   linkages that the torsion search has to turn.
-- The carboxylate groups of the uronate templates have the bond lengths of
-  the CHARMM36 internal-coordinate tables, which are those of a hydroxymethyl
-  group (C6-O61 1.416 A, C6-O62 1.094 A) and not of a carboxylate (1.26 A).
-  A minimization corrects them; the templates are not corrected yet.
 - Linkages from a position other than 1 (ketoses, sialic acids) and 1<->1.
 - Ends other than `-OH` (for example a methyl glycoside, `-OME`).
 - Crystal packings of polysaccharides other than cellulose.

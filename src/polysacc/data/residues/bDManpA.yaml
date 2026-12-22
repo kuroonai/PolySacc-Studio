@@ -76,7 +76,8 @@ template:
       (CHARMM36, Feb 2026)', url: 'https://mackerell.umaryland.edu/charmm_ff.shtml', license: 'no explicit
       license; freely distributed by the MacKerell lab, citation required', note: 'built from the internal-coordinate
       table of residue BMANA; Cartesian angstrom, ring centroid at the origin; a starting geometry, not
-      an experimental structure'}
+      an experimental structure; the bonds of the carboxylate carbon and the angles at it (4 entries of
+      the table) are the equilibrium values of par_all36_carb.prm'}
   coordinates:
     C1: [0.7067, -1.0384, -0.6033]
     H1: [1.1902, -0.5013, -1.4643]
@@ -97,6 +98,6 @@ template:
     H4: [-1.0933, 0.7042, 1.4765]
     O4: [-0.9273, 2.5438, 0.5174]
     HO4: [-1.8193, 2.8356, 0.2622]
-    C6: [1.4287, 1.5469, 1.9349]
-    O61: [2.4096, 2.5253, 1.6407]
-    O62: [0.9471, 1.0789, 2.7989]
+    C6: [1.4079, 1.5252, 1.8894]
+    O61: [2.2874, 2.4035, 1.683]
+    O62: [0.9197, 1.0541, 2.9511]

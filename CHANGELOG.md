@@ -22,6 +22,15 @@ All notable changes to PolySacc Studio. Versions follow
   placeholders in the internal-coordinate table of the CHARMM36 residue. The
   placeholders are now filled from the table of the beta anomer. Topologies
   were not affected; a minimization corrected the geometry.
+- Fixed: the carboxylate groups of the six uronate templates (glucuronate,
+  galacturonate, iduronate, mannuronate, guluronate) had the bond lengths of
+  the internal-coordinate tables of the CHARMM36 residues, which are those of
+  a hydroxymethyl group (C6-O61 1.416 A, C6-O62 1.094 A). They now have the
+  equilibrium values of the CHARMM36 parameter file (C-O 1.260 A, O-C-O 132
+  degrees). The bond energy of a glucuronate as built falls from 29 to 2
+  kcal/mol in CHARMM36 and from 36 to 2 in GLYCAM06j-1. Topologies were not
+  affected. The carboxylate group added to cellulose by functionalization is
+  a separate definition and is unchanged.
 
 ## 0.1.0 (2026-12-21)
 
