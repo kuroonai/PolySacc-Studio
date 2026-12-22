@@ -75,6 +75,16 @@ A linkage is the same: `l1n_*` files come from the tool; others are written
 by hand. A linkage takes part in the automatic choice when its
 `donor.orientation` and `acceptor.orientation` are set (`docs/BUILDER.md`).
 
+## Adding a named polysaccharide
+
+A file in `src/polysacc/data/polysaccharides/` (or in a directory given with
+`--definitions`), `kind: polysaccharide`: the backbone units with their
+shares, a default length, the side chains and at least one source for the
+numbers. No code changes. The keys, an example and the rule for sources
+(only numbers read in the cited work; say in `note` what the model leaves
+out) are in `docs/POLYMERS.md`, "Adding a definition". `tests/test_polymer.py`
+builds every shipped definition and checks that it gets a complete topology.
+
 ## Adding a modification
 
 The files under `src/polysacc/data/modifications/` are written by hand.
@@ -147,7 +157,7 @@ A force field is a definition file plus a reader for its file format.
 |---|---|
 | crystal and cellulose residue files | `tools/make_cellulose_data.py`, from the CIF files in `reference/structures/` |
 | other residues, `l1n_*` linkages | `tools/make_carbohydrate_data.py`, from the CHARMM36 topology file (`--toppar DIR --output DIR` to make them elsewhere from another copy) |
-| modifications, ions, solvents, force fields | by hand; every number cites its source |
+| modifications, ions, solvents, force fields, named polysaccharides | by hand; every number cites its source |
 
 Installers and releases: `packaging/README.md`.
 

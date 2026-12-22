@@ -291,6 +291,7 @@ class MainWindow(QMainWindow):
         self.check_button.clicked.connect(lambda: self.start(dry_run=True))
         self.export_button.clicked.connect(lambda: self.start(dry_run=False))
         self.structure.changed.connect(self._structure_changed)
+        self.seed.valueChanged.connect(self.structure.polymer.set_seed)
         for signal in (
             self.name.textChanged,
             self.seed.valueChanged,

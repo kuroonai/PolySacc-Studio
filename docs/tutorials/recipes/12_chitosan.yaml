@@ -1,0 +1,19 @@
+# Tutorial 12: a chitosan chain with charged, neutral and N-acetylated residues, in water.
+kind: recipe
+name: chitosan
+seed: 12                     # decides the order of the three kinds of residue
+structure:
+  type: polymer
+  backbone:
+  - {unit: DGlcpNb1-4, share: 2}     # glucosamine, ammonium form (+1)
+  - {unit: DGlcpN0b1-4, share: 3}    # glucosamine, neutral amine
+  - {unit: DGlcpNAcb1-4, share: 1}   # N-acetylglucosamine
+  length: 18
+functionalize:
+  counterions: {ion: chloride}       # one chloride for each ammonium group
+solvate: {padding: 12.0}
+forcefield: {id: charmm36}           # GLYCAM06j-1 has no glucosamine
+export:
+- {engine: gromacs}
+- {engine: namd}
+output: out/12_chitosan

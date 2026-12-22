@@ -188,6 +188,8 @@ _RESIDUE = re.compile(
     + r"|[A-Za-z]+$)"
 )
 _REPEAT = re.compile(r"\{([^{}]*)\}(\d+)")
+# the same residue with the same linkage several times in a row: written as {...}n
+_RUN = re.compile(r"([DL][A-Z][a-z]{2}[pf][A-Za-z0-9]*?[ab]\d-\d)\1+")
 
 
 def parse_sequence(text: str, registry: Registry | None = None) -> list[Unit]:
@@ -205,10 +207,74 @@ def parse_sequence(text: str, registry: Registry | None = None) -> list[Unit]:
     The residues of the result are in the order written.
     """
     registry = registry or Registry.default()
+    return _tree(_tokens(text, registry))
+
+
+def parse_fragment(text: str, registry: Registry | None = None) -> list[Unit]:
+    """Read a part of a sequence that has no ending, as ``DGlcpa1-4DGlcpa1-6``.
+
+    The last residue of the result has no parent and names in ``site`` the
+    position of the residue that the part is to be bonded to.
+    """
+    registry = registry or Registry.default()
+    tokens = _tokens(text, registry)
+    if not tokens or tokens[-1][0] != "residue" or not tokens[-1][2].isdigit():
+        raise SequenceError(
+            f"{text!r}: a part of a sequence ends with a residue and the position it is "
+            "bonded to, as in DGlcpa1-6"
+        )
+    last = tokens[-1]
+    units = _tree([*tokens[:-1], (last[0], last[1], "OH")])
+    units[-1] = Unit(last[1], site=f"O{last[2]}")
+    return units
+
+
+def format_sequence(units: Sequence[Unit]) -> str:
+    """The sequence text of ``units``: what ``parse_sequence`` reads.
+
+    Read again, the text gives the same molecule; the residues are then in
+    the order written, which can differ from the order in ``units``.
+    """
+    children: dict[int, list[int]] = {n: [] for n in range(len(units))}
+    roots = []
+    for n, unit in enumerate(units):
+        if unit.parent is None:
+            roots.append(n)
+        else:
+            children[unit.parent].append(n)
+    if len(roots) != 1:
+        raise SequenceError(f"a sequence has one reducing end; this one has {len(roots)}")
+    text: dict[int, str] = {}
+    # children before parents: an explicit order, long chains would exhaust recursion
+    order, stack = [], [roots[0]]
+    while stack:
+        n = stack.pop()
+        order.append(n)
+        stack.extend(children[n])
+    for n in reversed(order):
+        unit = units[n]
+        key = unit.residue
+        match = re.fullmatch(r"([ab])([DL])([A-Z][a-z]{2})([pf])([A-Za-z0-9]*)", key)
+        if match is None:
+            raise SequenceError(f"residue id {key!r} cannot be written in the condensed notation")
+        anomer, form, name, ring, suffix = match.groups()
+        to = unit.end if unit.parent is None else (unit.site or "")[1:]
+        below = children[n]
+        text[n] = (
+            (text[below[0]] if below else "")
+            + "".join(f"[{text[k]}]" for k in below[1:])
+            + f"{form}{name}{ring}{suffix}{anomer}1-{to}"
+        )
+    return _RUN.sub(lambda run: f"{{{run[1]}}}{len(run[0]) // len(run[1])}", text[roots[0]])
+
+
+def _tokens(text: str, registry: Registry) -> list[tuple[str, str, str]]:
+    """The brackets and residues of a sequence text: (kind, residue id,
+    position linked to)."""
     expanded = "".join(text.split())
     while match := _REPEAT.search(expanded):
         expanded = expanded[: match.start()] + match[1] * int(match[2]) + expanded[match.end() :]
-    tokens: list[tuple[str, str, str]] = []  # (kind, residue id, position linked to)
+    tokens: list[tuple[str, str, str]] = []
     at = 0
     while at < len(expanded):
         if expanded[at] in "[]":
@@ -231,6 +297,10 @@ def parse_sequence(text: str, registry: Registry | None = None) -> list[Unit]:
             raise SequenceError(f"{match[0]}: only linkages from position 1 are supported")
         tokens.append(("residue", key, to))
         at = match.end()
+    return tokens
+
+
+def _tree(tokens: Sequence[tuple[str, str, str]]) -> list[Unit]:
     residues = [k for k, token in enumerate(tokens) if token[0] == "residue"]
     if not residues or tokens[-1][0] != "residue" or tokens[-1][2].isdigit():
         raise SequenceError("the sequence must end with the reducing-end residue, as in DGlcpb1-OH")
@@ -261,18 +331,32 @@ def parse_sequence(text: str, registry: Registry | None = None) -> list[Unit]:
 
 
 def _ring_sense(residue: ResidueDef) -> float:
-    """+1 or -1: the handedness of the ring, from the sign of the torsion over
-    its last and first three atoms (O5-C1-C2-C3 in a pyranose).
+    """+1 or -1: the handedness of the ring.
 
     The torsions of a linkage definition are those of rings of positive sense
-    (D sugars in the 4C1 chair). A ring of negative sense with the same axial
-    or equatorial bonds is their mirror image, as an L sugar in the 1C4 chair
-    is, and a mirror image has the same torsions with the opposite sign.
+    (D sugars). A ring of negative sense with the same arrangement of its
+    bonds is their mirror image, and a mirror image has the same torsions
+    with the opposite sign.
+
+    Six-membered ring: the sign of the torsion over its last and first three
+    atoms (O5-C1-C2-C3; positive in the 4C1 chair of a D sugar, negative in
+    the 1C4 chair of an L sugar). A five-membered ring is too flat for that:
+    its sense is the configuration of its last carbon, which carries the
+    carbon outside the ring (C4 of a pentofuranose), positive as in the D
+    series.
     """
     ring = residue.ring
     if len(ring) < 4:
         return 1.0
     xyz = _template(residue)
+    if len(ring) == 5:
+        last = ring[-2]
+        outside = [a for a in residue.partners(last) if a not in ring and a[0] == "C"]
+        if len(outside) != 1:
+            return 1.0
+        arms = np.array([xyz[n] - xyz[last] for n in (ring[-1], ring[-3], outside[0])])
+        # ring oxygen, ring carbon, outside carbon: negative for a D sugar
+        return 1.0 if float(np.linalg.det(arms)) < 0.0 else -1.0
     torsion = dihedral(xyz[ring[-1]], xyz[ring[0]], xyz[ring[1]], xyz[ring[2]])
     return -1.0 if torsion < 0.0 else 1.0
 

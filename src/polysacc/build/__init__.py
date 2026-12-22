@@ -12,8 +12,11 @@ from polysacc.build.glycan import (
     Unit,
     build_glycan,
     find_linkage,
+    format_sequence,
+    parse_fragment,
     parse_sequence,
 )
+from polysacc.build.polymer import Generated, Polymer, PolymerError, generate
 from polysacc.build.solvate import Packing, solvate
 
 __all__ = [
@@ -22,7 +25,10 @@ __all__ = [
     "EndGroupWarning",
     "Face",
     "Faces",
+    "Generated",
     "Packing",
+    "Polymer",
+    "PolymerError",
     "Supercell",
     "TorsionSearch",
     "TorsionSearchError",
@@ -31,6 +37,9 @@ __all__ = [
     "build_crystal",
     "build_glycan",
     "find_linkage",
+    "format_sequence",
+    "generate",
+    "parse_fragment",
     "parse_sequence",
     "place_in_cell",
     "slab",

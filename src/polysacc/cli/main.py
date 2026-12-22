@@ -24,6 +24,7 @@ from polysacc.recipe import (
     catalog,
     find_program,
     format_installation,
+    generate_sequence,
     installation,
     load_recipe,
     load_settings,
@@ -31,6 +32,7 @@ from polysacc.recipe import (
     minimize,
     parse_recipe,
     parse_variation,
+    polymer_lines,
     run,
     save_recipe,
     save_settings,
@@ -137,43 +139,55 @@ def _parser() -> argparse.ArgumentParser:
         "notation (see docs/BUILDER.md).",
     )
     chain.add_argument("sequence", metavar="SEQUENCE", help="the sequence, in quotes")
-    chain.add_argument(
-        "--allow-overlap", action="store_true", help="build even if atoms come too close"
+    polymer = kinds.add_parser(
+        "polymer",
+        help="one molecule whose sequence is written from a description",
+        description="Build a polysaccharide from the units of its backbone, their number, "
+        "and its side chains. The sequence is written first (the same --seed gives the same "
+        "one) and is in the log; see docs/BUILDER.md. Name a polysaccharide from 'polysacc "
+        "list polysaccharides', give --unit and --length, or both: what is given replaces "
+        "the value of the named polysaccharide.",
     )
-    chain.add_argument(
-        "--coil",
-        type=float,
-        metavar="DEGREES",
-        help="build a random coil: each linkage torsion (phi, psi) is that of the linkage "
-        "definition changed by a random angle of at most DEGREES (above 0, at most 180); "
-        "the chain avoids itself. The same --seed gives the same coil. A starting shape, "
-        "not an equilibrium conformation",
+    polymer.add_argument(
+        "polysaccharide", nargs="?", metavar="POLYSACCHARIDE", help="a named polysaccharide"
     )
-    chain.add_argument(
-        "--coil-clearance",
-        type=float,
-        metavar="A",
-        help="smallest distance between heavy atoms of residues of a coil that are not "
-        "linked, angstrom (default: 3.5)",
+    polymer.add_argument("--length", type=int, help="number of backbone units")
+    polymer.add_argument(
+        "--unit",
+        action="append",
+        metavar="UNIT[:SHARE]",
+        help="a repeating unit of the backbone, a part of a sequence such as DGlcpa1-6 or "
+        "'[DXylpa1-6]DGlcpb1-4', with its share where units are mixed (default 1); repeat",
     )
-    chain.add_argument(
-        "--torsion-search",
-        type=float,
-        nargs="?",
-        const=30.0,
-        metavar="DEGREES",
-        help="where residues come too close with the torsions of the linkage definitions, "
-        "turn them about their linkages in steps of DEGREES (default: 30), the smallest turn "
-        "first, until they are apart. Nothing is random. Not together with --coil",
+    polymer.add_argument(
+        "--arrangement",
+        choices=("random", "blocks", "alternating"),
+        help="how mixed units are placed: at random in the ratio of the shares (default), "
+        "in blocks of --block-length, or in turn",
     )
-    chain.add_argument(
-        "--torsion-clearance",
-        type=float,
-        metavar="A",
-        help="smallest distance between heavy atoms of residues that are not linked, in a "
-        "torsion search, angstrom (default: 3.0)",
+    polymer.add_argument("--block-length", type=int, help="units per block (default: 4)")
+    polymer.add_argument(
+        "--branch",
+        action="append",
+        metavar="KEY=VALUE,...",
+        help="a kind of side chain, as link=DGlcpa1-3 (the unit bonded to the chain, here "
+        "to position 3) with one of fraction=0.05, count=4 or positions=3+9, and optionally "
+        "extension=DGlcpa1-6 (the unit repeated in front of the link), length=3 or "
+        "length=1-4 (units per side chain), generations=2 (side chains on side chains), "
+        "spacing=2 (residues between branch points), pattern=uniform, on=aDManp+bDManp "
+        "(residues that may carry it); repeat",
     )
-    for sub in (crystal, chain):
+    polymer.add_argument(
+        "--end", choices=("OH", "OME"), help="the reducing end: free (default) or methyl glycoside"
+    )
+    polymer.add_argument(
+        "--sequence-only",
+        action="store_true",
+        help="print the sequence and what was placed, and stop: nothing is built or written",
+    )
+    for sub in (chain, polymer):
+        _shape(sub)
+    for sub in (crystal, chain, polymer):
         sub.add_argument("--name", help="name of the files written (default: system)")
         sub.add_argument("--seed", type=int, help="random seed of the project (default: 0)")
         sub.add_argument(
@@ -417,9 +431,97 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _shape(sub: argparse.ArgumentParser) -> None:
+    """The options for the shape of a molecule built from a sequence."""
+    sub.add_argument(
+        "--allow-overlap", action="store_true", help="build even if atoms come too close"
+    )
+    sub.add_argument(
+        "--counterion",
+        metavar="ION",
+        help="neutralize the charge of the residues with this ion (for a molecule of "
+        "charged residues, such as uronates with sodium or glucosamine with chloride)",
+    )
+    sub.add_argument(
+        "--coil",
+        type=float,
+        metavar="DEGREES",
+        help="build a random coil: each linkage torsion (phi, psi) is that of the linkage "
+        "definition changed by a random angle of at most DEGREES (above 0, at most 180); "
+        "the chain avoids itself. The same --seed gives the same coil. A starting shape, "
+        "not an equilibrium conformation",
+    )
+    sub.add_argument(
+        "--coil-clearance",
+        type=float,
+        metavar="A",
+        help="smallest distance between heavy atoms of residues of a coil that are not "
+        "linked, angstrom (default: 3.5)",
+    )
+    sub.add_argument(
+        "--torsion-search",
+        type=float,
+        nargs="?",
+        const=30.0,
+        metavar="DEGREES",
+        help="where residues come too close with the torsions of the linkage definitions, "
+        "turn them about their linkages in steps of DEGREES (default: 30), the smallest turn "
+        "first, until they are apart. Nothing is random. Not together with --coil",
+    )
+    sub.add_argument(
+        "--torsion-clearance",
+        type=float,
+        metavar="A",
+        help="smallest distance between heavy atoms of residues that are not linked, in a "
+        "torsion search, angstrom (default: 3.0)",
+    )
+
+
 def _set(data: dict[str, Any], key: str, value: Any) -> None:
     if value is not None:
         data[key] = value
+
+
+def _unit(text: str) -> dict[str, Any]:
+    unit, colon, share = text.rpartition(":")
+    if not colon:
+        return {"unit": text}
+    try:
+        return {"unit": unit, "share": float(share)}
+    except ValueError:
+        raise ValueError(f"--unit {text}: the share after ':' is a number") from None
+
+
+def _branch(text: str) -> dict[str, Any]:
+    branch: dict[str, Any] = {}
+    for part in text.split(","):
+        key, equals, value = part.strip().partition("=")
+        if not equals or not value:
+            raise ValueError(f"--branch {text}: {part!r} is not KEY=VALUE")
+        try:
+            if key in ("link", "extension", "pattern"):
+                branch[key] = value
+            elif key == "fraction":
+                branch[key] = float(value)
+            elif key in ("count", "generations", "spacing"):
+                branch[key] = int(value)
+            elif key == "length":
+                low, dash, high = value.partition("-")
+                branch[key] = [int(low), int(high)] if dash else int(low)
+            elif key == "positions":
+                branch[key] = [int(number) for number in value.split("+")]
+            elif key == "on":
+                branch[key] = value.split("+")
+            else:
+                raise ValueError(
+                    f"--branch {text}: no key {key!r}; the keys are link, extension, length, "
+                    "fraction, count, positions, pattern, on, spacing, generations"
+                )
+        except ValueError as error:
+            if str(error).startswith("--branch"):
+                raise
+            raise ValueError(f"--branch {text}: {value!r} is not a value for {key}") from None
+    return branch
 
 
 def _build(args: argparse.Namespace) -> Recipe:
@@ -444,11 +546,23 @@ def _build(args: argparse.Namespace) -> Recipe:
         _set(structure, "padding", args.padding)
         structure["periodic_chain"] = args.periodic_chain
     else:
-        structure = {
-            "type": "chain",
-            "sequence": args.sequence,
-            "allow_overlap": args.allow_overlap,
-        }
+        if args.kind == "polymer":
+            structure = {"type": "polymer", "allow_overlap": args.allow_overlap}
+            _set(structure, "polysaccharide", args.polysaccharide)
+            _set(structure, "length", args.length)
+            _set(structure, "arrangement", args.arrangement)
+            _set(structure, "block_length", args.block_length)
+            _set(structure, "end", args.end)
+            if args.unit:
+                structure["backbone"] = [_unit(text) for text in args.unit]
+            if args.branch:
+                structure["branches"] = [_branch(text) for text in args.branch]
+        else:
+            structure = {
+                "type": "chain",
+                "sequence": args.sequence,
+                "allow_overlap": args.allow_overlap,
+            }
         if args.coil is not None:
             structure["coil"] = {"spread": args.coil}
             _set(structure["coil"], "clearance", args.coil_clearance)
@@ -460,6 +574,8 @@ def _build(args: argparse.Namespace) -> Recipe:
         elif args.torsion_clearance is not None:
             raise ValueError("--torsion-clearance needs --torsion-search")
     data: dict[str, Any] = {"structure": structure}
+    if getattr(args, "counterion", None) is not None:
+        data["functionalize"] = {"counterions": {"ion": args.counterion}}
     _set(data, "name", args.name)
     _set(data, "seed", args.seed)
     _set(data, "structure_files", args.format)
@@ -571,6 +687,11 @@ def _report(result: Any, out: Any, err: Any) -> None:
 def _staged(args: argparse.Namespace, recipe: Recipe, out: Any, err: Any) -> None:
     project: Path = args.project
     path = project / RECIPE_FILE
+    if getattr(args, "sequence_only", False):
+        made = generate_sequence(recipe, base=project).record
+        made = {"polysaccharide": getattr(recipe.structure, "polysaccharide", None), **made}
+        print("\n".join(polymer_lines(made)), file=out)
+        return
     if args.command == "build" and path.exists() and not args.dry_run:
         raise RecipeError(
             f"{path} exists already: use another project directory (-p), or remove the file"

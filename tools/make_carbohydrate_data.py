@@ -93,6 +93,16 @@ RESIDUES: dict[str, tuple[str, str, str, str]] = {
     # GLYCAM06j-1 has no unit for these two: no entry is written for it
     "bDManpA": ("BMANA", "beta-D-mannuronate", "BEM", ""),
     "aLGulpA": ("ALGULA", "alpha-L-guluronate", "LGU", ""),
+    # glucosamine: the ammonium form (charge +1) and, for beta, the neutral amine.
+    # Their nitrogen and its hydrogens have CGenFF atom types, whose bond and
+    # non-bonded parameters are in par_all36_cgenff.prm. No GLYCAM06j-1 unit.
+    "bDGlcpN": ("BGLCN", "beta-D-glucosamine, ammonium form", "GCS", ""),
+    "aDGlcpN": ("AGLCN", "alpha-D-glucosamine, ammonium form", "PA1", ""),
+    "bDGlcpN0": ("2AGLC0", "beta-D-glucosamine, neutral amine", "GCS", ""),
+    # L-arabinofuranose: a five-membered ring (C1 to C4 and O4), C5 outside it.
+    # GLYCAM06j-1 names furanose units D (alpha) and U (beta); "a" is L-arabinose.
+    "aLAraf": ("ALARB", "alpha-L-arabinofuranose", "AHR", "aD"),
+    "bLAraf": ("BLARB", "beta-L-arabinofuranose", "FUB", "aU"),
 }
 
 # Atoms that GLYCAM06j-1 names differently from CHARMM36, beyond the hydroxyl
@@ -116,6 +126,12 @@ GLYCAM_NAMES_OF: dict[str, dict[str, str]] = {
 # entries are taken from the table of the residue named here, which has the
 # same atoms with the same atom types (the other anomer).
 PLACEHOLDERS_FROM: dict[str, str] = {"aDGlcpNAc": "BGLCNA"}
+# Residues whose placeholders are filled as CHARMM fills them (IC PARAMETERS):
+# a bond or an angle that another entry of the table gives is taken from
+# there, the others are the equilibrium values of the parameter files. The
+# torsions of the entries are kept.
+PLACEHOLDERS_FROM_PARAMETERS = ("bDGlcpN", "aDGlcpN", "bDGlcpN0")
+CGENFF = RTF.parent / "par_all36_cgenff.prm"
 
 # id: (CHARMM patch, acceptor position, orientation at C1, orientation at the acceptor carbon)
 LINKAGES: dict[str, tuple[str, int, str, str]] = {
@@ -135,6 +151,31 @@ LINKAGES: dict[str, tuple[str, int, str, str]] = {
         ("14bb", 4, "equatorial", "equatorial"),
         ("16AT", 6, "axial", "exocyclic"),
         ("16BT", 6, "equatorial", "exocyclic"),
+    ]
+}
+# Linkages from the anomeric carbon of a furanose (a five-membered ring), from
+# the patches of the stream file. The donor is "trans" or "cis" (its leaving
+# oxygen against the carbon outside the ring; see polysacc.defs.orientation):
+# the third letter of the patch name, A or B, which the tool checks against
+# the improper torsion at C1 in the IC table of the patch. The fourth letter
+# is the acceptor as in the pyranose patches (A axial, B equatorial, T on a
+# carbon outside the ring). The comments of these patches name the
+# orientations differently in places; the names and tables are followed.
+# Patches to a ring carbon of a furanose (FF12.., FF13..) are not listed: the
+# files do not say which arrangement at that carbon each is for.
+FURANOSE_LINKAGES: dict[str, tuple[str, int, str, str]] = {
+    f"f1{position}_{c1[:2]}_{other[:2]}": (patch, position, c1, other)
+    for patch, position, c1, other in [
+        ("FP12AB", 2, "trans", "equatorial"),
+        ("FP13AA", 3, "trans", "axial"),
+        ("FP13AB", 3, "trans", "equatorial"),
+        ("FP13BA", 3, "cis", "axial"),
+        ("FP13BB", 3, "cis", "equatorial"),
+        ("FP14AA", 4, "trans", "axial"),
+        ("FP14BA", 4, "cis", "axial"),
+        ("FP14BB", 4, "cis", "equatorial"),
+        ("FF15AT", 5, "trans", "exocyclic"),
+        ("FP16BT", 6, "cis", "exocyclic"),
     ]
 }
 
@@ -209,7 +250,8 @@ def build(table: list[tuple[list[str], bool, list[float]]], atoms: list[str]) ->
 
 
 def orientation(xyz: dict[str, Any], ring: list[str], carbon: str, oxygen: str) -> str:
-    """Axial, equatorial or exocyclic, from the angle to the mean ring plane."""
+    """Axial, equatorial or exocyclic, from the angle to the mean ring plane
+    (six-membered rings; used for the names of ring hydrogens and the report)."""
     if carbon not in ring:
         return "exocyclic"
     points = np.array([xyz[n] for n in ring])
@@ -280,6 +322,74 @@ def with_equilibrium_values(
     return result, changed
 
 
+def parameter_sections(text: str) -> str:
+    """The parameter sections of a stream file (between ``read param`` and ``END``)."""
+    kept: list[str] = []
+    inside = False
+    for line in text.splitlines():
+        words = line.split("!")[0].lower().split()
+        if words[:2] == ["read", "param"] or words[:2] == ["read", "para"]:
+            inside = True
+        elif words[:1] == ["end"]:
+            inside = False
+        elif inside:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def with_parameters_for_placeholders(
+    key: str,
+    table: list[tuple[list[str], bool, list[float]]],
+    held: list[int],
+    types: dict[str, str],
+    known: Equilibrium,
+) -> list[tuple[list[str], bool, list[float]]]:
+    """The IC table with its placeholder lengths and angles filled in."""
+    lengths, angles = known
+    bond: dict[frozenset[str], float] = {}
+    bend: dict[tuple[str, frozenset[str]], float] = {}
+    for n, ((i, j, k, m), improper, (r1, t1, _, t2, r2)) in enumerate(table):
+        if n in held:
+            continue
+        bond[frozenset((k, m))] = r2
+        bend[(k, frozenset((j, m)))] = t2
+        if improper:
+            bond[frozenset((i, k))] = r1
+            bend[(k, frozenset((i, j)))] = t1
+        else:
+            bond[frozenset((i, j))] = r1
+            bend[(j, frozenset((i, k)))] = t1
+
+    def length(a: str, b: str) -> float:
+        pair = frozenset((a, b))
+        if pair in bond:
+            return bond[pair]
+        by_type = frozenset((types[a], types[b]))
+        if by_type not in lengths:
+            raise SystemExit(f"{key}: no bond parameter {types[a]}-{types[b]} for {a}-{b}")
+        return lengths[by_type]
+
+    def bent(a: str, apex: str, c: str) -> float:
+        if (apex, frozenset((a, c))) in bend:
+            return bend[(apex, frozenset((a, c)))]
+        by_type = (types[apex], frozenset((types[a], types[c])))
+        if by_type not in angles:
+            raise SystemExit(
+                f"{key}: no angle parameter {types[a]}-{types[apex]}-{types[c]} for {a}-{apex}-{c}"
+            )
+        return angles[by_type]
+
+    result = list(table)
+    for n in held:
+        (i, j, k, m), improper, values = table[n]
+        if improper:
+            r1, t1 = length(i, k), bent(i, k, j)
+        else:
+            r1, t1 = length(i, j), bent(i, j, k)
+        result[n] = ([i, j, k, m], improper, [r1, t1, values[2], bent(j, k, m), length(k, m)])
+    return result
+
+
 def filled_from_table(lines: list[str]) -> list[tuple[list[str], bool, list[float]]]:
     """The IC table that fills the placeholders of another one; it holds none."""
     table = internal_coordinates(lines)
@@ -311,7 +421,13 @@ def residue_body(
     table = internal_coordinates(lines)
     placeholder = [1.0, 120.0, 120.0, 1.0]
     held = [n for n, (_, _, v) in enumerate(table) if [v[0], v[1], v[3], v[4]] == placeholder]
-    if held and filled_from is None:
+    types = {w[1]: w[2] for w in (line.split() for line in lines) if w[0].upper() == "ATOM"}
+    from_parameters = held and key in PLACEHOLDERS_FROM_PARAMETERS
+    if from_parameters:
+        if known is None:
+            raise SystemExit(f"{key}: placeholders need the parameter files")
+        table = with_parameters_for_placeholders(key, table, held, types, known)
+    elif held and filled_from is None:
         raise SystemExit(f"{key}: the IC table of {charmm} holds placeholders (PLACEHOLDERS_FROM)")
     if filled_from is not None:
         other = {
@@ -320,14 +436,43 @@ def residue_body(
         for n in held:
             names, improper, _ = table[n]
             table[n] = (names, improper, other[(tuple(names), improper)])
-    types = {w[1]: w[2] for w in (line.split() for line in lines) if w[0].upper() == "ATOM"}
     reset = 0
     if CARBOXYLATE_CARBON in types.values():
         if known is None:
             raise SystemExit(f"{key}: a carboxylate needs the parameter file {PARAMETERS.name}")
         table, reset = with_equilibrium_values(table, types, known)
     xyz = build(table, atoms)
-    ring = ["C1", "C2", "C3", "C4", "C5", "O5"]
+    if from_parameters:
+        # The torsions of the placeholder entries put a hydrogen of the nitrogen
+        # almost on the one that the table places (HN1). They are set to the
+        # two other three-fold positions about the C-N bond instead.
+        turn = 0.0
+        for n in held:
+            (i, j, k, m), improper, (r1, t1, _, _, _) = table[n]
+            if improper:
+                continue
+            placed = [
+                h for h in atoms if h.startswith("H") and h != i and [j, h] in bonds and h in xyz
+            ]
+            first = [h for h in placed if h not in {table[x][0][0] for x in held}]
+            if len(first) != 1:
+                raise SystemExit(f"{key}: no single hydrogen of {j} is placed by the table")
+            turn += 120.0
+            start = dihedral(xyz[m], xyz[k], xyz[j], xyz[first[0]])
+            xyz[i] = place_atom(xyz[m], xyz[k], xyz[j], r1, t1, start + turn)
+    # the ring oxygen: bonded to C1 and to one other carbon, with no hydrogen
+    closing = [
+        a
+        for a in atoms
+        if a.startswith("O")
+        and ["C1", a] in [sorted(bond) for bond in bonds]
+        and sum(a in bond for bond in bonds) == 2
+        and f"H{a}" not in atoms
+    ]
+    if len(closing) != 1 or closing[0] not in ("O4", "O5"):
+        raise SystemExit(f"{key}: no ring oxygen O4 or O5 was found")
+    ring_oxygen = closing[0]
+    ring = [f"C{n}" for n in range(1, int(ring_oxygen[1]) + 1)] + [ring_oxygen]
     for a, b in bonds:  # the ring closes: no bond was stretched by the IC build
         length = float(np.linalg.norm(xyz[a] - xyz[b]))
         low = 0.9 if "H" in (a[0], b[0]) else 1.15
@@ -337,7 +482,7 @@ def residue_body(
     elements = {a: a[0] for a in atoms}
     sites, orientations = {}, {}
     partners = {a: {y if x == a else x for x, y in bonds if a in (x, y)} for a in atoms}
-    for oxygen in (a for a in atoms if a.startswith("O") and a != "O5"):
+    for oxygen in (a for a in atoms if a.startswith("O") and a != ring_oxygen):
         hydrogen = f"H{oxygen}"
         carbons = [p for p in partners[oxygen] if p.startswith("C")]
         if hydrogen not in atoms and len(partners[oxygen]) == 1:
@@ -350,7 +495,8 @@ def residue_body(
             "oxygen": oxygen,
             "hydrogen": hydrogen,
         }
-        orientations[oxygen] = orientation(xyz, ring, carbons[0], oxygen)
+        if len(ring) == 6 or carbons[0] not in ring:
+            orientations[oxygen] = orientation(xyz, ring, carbons[0], oxygen)
     hydroxyl_h = {s["hydrogen"] for s in sites.values()}
     # a carboxylate: a carbon with two oxygens that are bonded to nothing else
     charged: list[str] = []
@@ -358,14 +504,19 @@ def residue_body(
         ends = sorted(p for p in partners[carbon] if p.startswith("O") and len(partners[p]) == 1)
         if len(ends) == 2:
             charged = [carbon, *ends]
-    if charge and not (charge == -1 and charged):
-        raise SystemExit(f"{key}: charge {charge:+d}, but no single carboxylate was found")
+    # an ammonium group: a nitrogen with three hydrogens
+    for nitrogen in (a for a in atoms if a.startswith("N")):
+        hydrogens = sorted(p for p in partners[nitrogen] if p.startswith("H"))
+        if len(hydrogens) == 3 and charge == 1:
+            charged = [nitrogen, *hydrogens]
+    if charge and not (charge in (-1, 1) and charged):
+        raise SystemExit(f"{key}: charge {charge:+d}, but no single charged group was found")
     # GLYCAM names hydroxyl hydrogens H2O, H3O, ... and the two hydrogens of a
     # ring CH2 by how they stand on the ring: H5A (axial), H5E (equatorial)
     glycam_names = {h: f"H{h[2:]}O" for h in sorted(hydroxyl_h) if h != "HO1"}
     for carbon in ring:
         pair = sorted(p for p in partners[carbon] if p.startswith("H"))
-        if len(pair) == 2:
+        if len(pair) == 2 and len(ring) == 6:
             for hydrogen in pair:
                 stands = orientation(xyz, ring, carbon, hydrogen)
                 glycam_names[hydrogen] = f"H{carbon[1:]}{stands[0].upper()}"
@@ -395,7 +546,16 @@ def residue_body(
             f"; the bonds of the carboxylate carbon and the angles at it ({reset} entries of "
             f"the table) are the equilibrium values of {PARAMETERS.name}"
         )
-    if held:
+    if from_parameters:
+        note += (
+            f"; the {len(held)} entries of the table that hold placeholders (hydrogens of the "
+            "nitrogen) have their lengths and angles from the other entries of the table and "
+            f"from the equilibrium values of {CGENFF.name} and {STREAM.name}; these "
+            "hydrogens are placed 120 and 240 degrees about the C-N bond from the hydrogen "
+            "that the table places, because the torsions of the placeholder entries put one "
+            "of them almost on it"
+        )
+    elif held:
         note += (
             f"; the {len(held)} entries of the table that hold placeholders (the acetyl group) "
             f"are those of residue {PLACEHOLDERS_FROM[key]}"
@@ -429,37 +589,57 @@ def residue_body(
     return body, orientations
 
 
-def linkage_body(key: str, lines: list[str]) -> dict[str, Any]:
-    patch, position, c1, other = LINKAGES[key]
+def linkage_body(key: str, lines: list[str], furanose: bool = False) -> dict[str, Any]:
+    patch, position, c1, other = (FURANOSE_LINKAGES if furanose else LINKAGES)[key]
     oxygen, carbon = f"1O{position}", f"1C{position}"
-    phi = psi = bend = None
+    closing = "O4" if furanose else "O5"  # the ring oxygen of the donor
+    phi = psi = bend = side = None
     psi_ref = ""
     for names, improper, (_, _, torsion, t2, _) in internal_coordinates(lines):
         if improper:
+            if names == [oxygen, f"2{closing}", "2C1", "2C2"]:
+                side = torsion
+            elif names == [f"2{closing}", oxygen, "2C1", "2C2"]:
+                side = -torsion  # the first two atoms the other way round: the mirror image
             continue
         if names[1:] == [carbon, oxygen, "2C1"]:  # X-Cn-On-C1: psi
             psi, psi_ref, bend = torsion, names[0][1:], t2
-        elif names == [carbon, oxygen, "2C1", "2O5"]:  # Cn-On-C1-O5: phi
+        elif names == [carbon, oxygen, "2C1", f"2{closing}"]:  # Cn-On-C1-O(ring): phi
             phi = torsion
     if phi is None or psi is None or bend is None:
         raise SystemExit(f"patch {patch}: no phi and psi in its IC table")
+    source = SOURCE
+    name = f"(1->{position}) glycosidic linkage, {c1} at C1, {other} at C{position}"
+    if furanose:
+        # the improper torsion O(link)-O4-C1-C2 is negative for an alpha-D-furanose
+        # (residue AARB: C2-O4-C1-O1 is +122), whose O1 is trans to C5
+        if side is None or (side < 0) != (c1 == "trans"):
+            raise SystemExit(f"patch {patch}: its IC table does not fit a {c1} donor")
+        file_name = "stream/carb/" + STREAM.name
+        source = {**SOURCE, "citation": CITATION.replace("top_all36_carb.rtf", file_name)}
+        name = (
+            f"(1->{position}) glycosidic linkage from a furanose, C1-O {c1} to the carbon "
+            f"outside its ring, {other} at C{position}"
+        )
     geometry_note = (
         f"angle at the linking oxygen and torsions of the IC table of patch {patch}: "
-        f"phi = O5-C1-O{position}-C{position}, psi = C1-O{position}-C{position}-{psi_ref}; "
-        "a starting geometry"
+        f"phi = {closing}-C1-O{position}-C{position}, psi = "
+        f"C1-O{position}-C{position}-{psi_ref}; a starting geometry"
     )
+    if furanose:
+        geometry_note += ", for a D-furanose; an L-furanose takes the opposite signs"
     return {
         "kind": "linkage",
         "id": key,
-        "name": f"(1->{position}) glycosidic linkage, {c1} at C1, {other} at C{position}",
-        "source": {**SOURCE, "note": f"patch {patch}"},
+        "name": name,
+        "source": {**source, "note": f"patch {patch}"},
         "donor": {"atom": "C1", "leaving_site": "O1", "orientation": c1},
         "acceptor": {"site": f"O{position}", "orientation": other},
         "forcefields": {"charmm36": {"patch": patch, "first": "acceptor"}, "glycam06": {}},
         "geometry": {
-            "source": {**SOURCE, "note": geometry_note},
+            "source": {**source, "note": geometry_note},
             "angle": round(bend, 2),
-            "phi_ref": "O5",
+            "phi_ref": closing,
             "phi": round(phi, 2),
             "psi_ref": psi_ref,
             "psi": round(psi, 2),
@@ -483,8 +663,21 @@ def main() -> None:
         (data / kind).mkdir(parents=True, exist_ok=True)
     text = rtf.read_text(encoding="utf-8", errors="replace")
     residues, patches = blocks(text, "RESI"), blocks(text, "PRES")
-    streamed = blocks(stream.read_text(encoding="utf-8", errors="replace"), "RESI")
-    known = equilibrium_values(parameters.read_text(encoding="utf-8", errors="replace"))
+    stream_text = stream.read_text(encoding="utf-8", errors="replace")
+    cgenff = toppar / CGENFF.name
+    if not cgenff.is_file():
+        raise SystemExit(f"{cgenff} not found: give the toppar directory with --toppar")
+    # read in the order of the force-field definition: later files replace earlier values
+    streamed = blocks(stream_text, "RESI")
+    known = equilibrium_values(
+        "\n".join(
+            [
+                parameters.read_text(encoding="utf-8", errors="replace"),
+                cgenff.read_text(encoding="utf-8", errors="replace"),
+                parameter_sections(stream_text),
+            ]
+        )
+    )
     for key, (charmm, *_rest) in RESIDUES.items():
         from_rtf = charmm in residues
         lines = residues[charmm] if from_rtf else streamed[charmm]
@@ -498,11 +691,16 @@ def main() -> None:
         )
         dump(data / "residues" / f"{key}.yaml", HEADER, body)
         xyz = {a: np.array(v) for a, v in body["template"]["coordinates"].items()}
-        ring = dihedral(xyz["O5"], xyz["C1"], xyz["C2"], xyz["C3"])
-        bend = angle(xyz["C5"], xyz["O5"], xyz["C1"])
-        print(f"  {key}: {orientations}; O5-C1-C2-C3 {ring:.1f}, C5-O5-C1 {bend:.1f}")
+        last = body["ring"][-1]
+        ring = dihedral(xyz[last], xyz["C1"], xyz["C2"], xyz["C3"])
+        bend = angle(xyz[body["ring"][-2]], xyz[last], xyz["C1"])
+        print(f"  {key}: {orientations}; {last}-C1-C2-C3 {ring:.1f}, C-{last}-C1 {bend:.1f}")
     for key, (patch, *_rest) in LINKAGES.items():
         dump(data / "linkages" / f"{key}.yaml", HEADER, linkage_body(key, patches[patch]))
+    streamed_patches = blocks(stream_text, "PRES")
+    for key, (patch, *_rest) in FURANOSE_LINKAGES.items():
+        body = linkage_body(key, streamed_patches[patch], furanose=True)
+        dump(data / "linkages" / f"{key}.yaml", HEADER, body)
 
 
 if __name__ == "__main__":

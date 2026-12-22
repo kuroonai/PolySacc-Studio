@@ -412,7 +412,7 @@ def test_force_field_files_are_checked_against_the_release(tmp_path, registry):
     with pytest.raises(ForceFieldFileError, match="is not the file of release"):
         load_forcefield("charmm36", tmp_path, registry=registry)
     unchecked = load_forcefield("charmm36", tmp_path, registry=registry, verify=False)
-    assert len(unchecked.files) == 4 and not unchecked.residues
+    assert len(unchecked.files) == 5 and not unchecked.residues
 
 
 def test_missing_files_explain_how_to_get_them(registry, monkeypatch):

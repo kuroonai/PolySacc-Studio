@@ -1,0 +1,32 @@
+# Dextran of Leuconostoc mesenteroides NRRL B-512F.
+# Numbers and where they are stated:
+#   95 % alpha-1,6 and 5 % alpha-1,3 (branching) linkages: Cifuente et al. 2024;
+#     Meng et al. 2016, table 1 (dextran of the dextransucrase DSRS of B-512F).
+#   40 % of the side chains have one glucose unit, 45 % two, the rest more:
+#     Cifuente et al. 2024, citing Larm, Lindberg and Svensson 1971 (not read).
+kind: polysaccharide
+id: dextran
+name: Dextran (Leuconostoc mesenteroides NRRL B-512F)
+description: >-
+  Alpha-1,6 glucan with side chains on position 3 of about 5 % of the residues;
+  the side chains are one or two residues long.
+sources:
+  - citation: "Cifuente JO, Colleoni C, Kalscheuer R, Guerin ME. Architecture, function, regulation, and evolution of alpha-glucans metabolic enzymes in prokaryotes. Chem Rev 124, 4863-4934 (2024)"
+    doi: 10.1021/acs.chemrev.3c00811
+    note: "95 % alpha-1,6 and 5 % alpha-1,3 branching linkages; 40 % of the side chains with one glucose unit, 45 % with two"
+  - citation: "Meng X, Gangoiti J, Bai Y, Pijning T, Van Leeuwen SS, Dijkhuizen L. Structure-function relationships of family GH70 glucansucrase and 4,6-alpha-glucanotransferase enzymes, and their evolutionary relationships with family GH13 enzymes. Cell Mol Life Sci 73, 2681-2706 (2016)"
+    doi: 10.1007/s00018-016-2245-7
+    note: "table 1: dextran of NRRL B-512F, 95 % alpha-1,6 and 5 % alpha-1,3"
+backbone:
+  - unit: DGlcpa1-6
+length: 100
+branches:
+  - link: DGlcpa1-3
+    extension: DGlcpa1-6
+    length: [1, 2]
+    fraction: 0.05
+torsion_search: {}
+note: >-
+  Side chains longer than two residues (about 15 % of them in the source) are
+  left out: the lengths one and two are drawn with equal chance. The fraction
+  is of the backbone residues.

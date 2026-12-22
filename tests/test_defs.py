@@ -21,8 +21,8 @@ def test_shipped_definitions_exist():
 def test_every_shipped_definition_loads_and_cites_a_source(path):
     definition = load_definition_file(path)
     assert definition.id == path.stem
-    source = definition.source
-    assert source.doi or source.url or source.citation
+    sources = getattr(definition, "sources", None) or [definition.source]
+    assert all(source.doi or source.url or source.citation for source in sources)
 
 
 def test_default_registry_is_cross_checked(registry):

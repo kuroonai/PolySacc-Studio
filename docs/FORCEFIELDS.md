@@ -14,14 +14,24 @@ CHARMM36; GLYCAM06 works the same way, and section 6 lists what differs.
 The force-field files are not shipped with PolySacc. Download the CHARMM
 toppar archive `toppar_c36_feb26.tgz` from the MacKerell group page
 (<https://mackerell.umaryland.edu/charmm_ff.shtml>) and unpack it. PolySacc
-reads four files from the `toppar` directory:
+reads five files from the `toppar` directory:
 
 ```
 top_all36_carb.rtf
 par_all36_carb.prm
+par_all36_cgenff.prm
 stream/carb/toppar_all36_carb_imlab.str
 toppar_water_ions.str
 ```
+
+`par_all36_cgenff.prm` is the parameter file of the CHARMM general force
+field of the same release (Vanommeslaeghe et al., J. Comput. Chem. 2010, 31,
+671, doi:10.1002/jcc.21367). The carbohydrate files use some of its atom
+types, for the amine and ammonium groups of glucosamine among others, and
+leave their parameters to it; this is one force-field family, as the CHARMM
+programs read the files together. It is read before the stream file, so
+where both give a term the carbohydrate value is used. It is needed in versions after 0.2.0,
+for every structure.
 
 The last file holds the standard water model and the ions. With
 `load_forcefield(..., water=...)` another water file of the release is read in
@@ -123,6 +133,9 @@ parameters within one force-field family.
 | Water: TIP3P (`TIP3`, the standard), SPC, SPC/E, TIP3P-PME B and F | yes; see `docs/EXPORT.md`, "Choosing the water model" |
 | Water with four or five sites (TIP4P and TIP5P families) | refused: massless sites are not written yet |
 | Chain ends: sulfate, methyl, phosphate at O1 of the reducing end (`1BSUF`, `1BOME`, `1BPH1`, `1BPH`, `1BPH0`); sulfate, methyl, acetyl at O4 of the non-reducing end (`4BSUF`, `4BOME`, `4BAC`) | yes; CHARMM36 only, but for the methyl group at O1 |
+| Glucosamine: ammonium form (`BGLCN`, `AGLCN`, charge +1) and neutral amine (`2AGLC0`, beta) | CHARMM36 only; GLYCAM06j-1 has no unit in the files read and assignment is refused |
+| L-arabinofuranose (`ALARB`, `BLARB`; GLYCAM06 units `aD`, `aU`) and linkages from it (`docs/BUILDER.md`) | yes, both force fields; unmodified only |
+| A modification on a residue whose ring is not six-membered | refused: the patches and units of the modification definitions are those of pyranoses |
 | Methyl glycoside (methyl at O1; the ending `-OME` of a sequence) | yes: CHARMM36 `1BOME` for an equatorial and `1AOME` for an axial O1; GLYCAM06 residue `OME` in place of `ROH` |
 
 GLYCAM06 covers the cellulose crystals and the sulfate, methyl, acetyl and carboxylate groups at

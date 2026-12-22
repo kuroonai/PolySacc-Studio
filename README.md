@@ -29,8 +29,17 @@ lists what each version holds. What works:
   alpha/beta glucose, galactose, mannose and xylose, N-acetylglucosamine and
   the uronates of glucose, galactose, mannose and gulose (chitin, hyaluronan,
   pectin and alginate chains), and since 0.2.0 L-fucose, L-rhamnose,
-  N-acetylgalactosamine and L-iduronate; and (1->2), (1->3),
+  N-acetylgalactosamine and L-iduronate, and after 0.2.0 glucosamine
+  (chitosan; CHARMM36) and L-arabinofuranose; and (1->2), (1->3),
   (1->4) and (1->6) linkages (see `docs/BUILDER.md`)
+- a polymer generator that writes the sequence of a polysaccharide from the
+  units of its backbone, their number and its side chains (share or number
+  of branch points, random or evenly spaced, branches on branches), with
+  thirteen named polysaccharides whose numbers come from the literature
+  (dextran, amylopectin, glycogen, galactomannans, pullulan, laminarin,
+  glucuronoxylan, alginates, homogalacturonan, konjac glucomannan, barley
+  beta-glucan): `polysacc build polymer dextran --length 200`
+  (see `docs/POLYMERS.md`)
 - functionalization: sulfate half-ester, carboxylate (oxidized C6), phosphate
   (three protonation states), amine (C6), acetyl and methyl groups, placed by
   hydroxyl position (O2, O3, O6; O1 and O4 on the chain ends), crystal face,
@@ -70,7 +79,7 @@ groups, and its files carry no license), a GPU path (a build of 418,000 atoms
 takes under a minute on one core; `docs/PERFORMANCE.md`), and signed
 installers.
 
-Start with the tutorials in `docs/tutorials/`: nine worked examples with
+Start with the tutorials in `docs/tutorials/`: twelve worked examples with
 recipes, command lines and the steps in the window, among them a sulfated
 (110) surface under water.
 

@@ -16,6 +16,7 @@ from polysacc.defs.models import (
     ForceFieldDef,
     LinkageDef,
     ModificationDef,
+    PolysaccharideDef,
     ResidueDef,
 )
 
@@ -25,13 +26,15 @@ _MODELS: dict[
     | type[LinkageDef]
     | type[CrystalDef]
     | type[ModificationDef]
-    | type[ForceFieldDef],
+    | type[ForceFieldDef]
+    | type[PolysaccharideDef],
 ] = {
     "forcefield": ForceFieldDef,
     "residue": ResidueDef,
     "linkage": LinkageDef,
     "crystal": CrystalDef,
     "modification": ModificationDef,
+    "polysaccharide": PolysaccharideDef,
 }
 
 
@@ -72,6 +75,7 @@ class Registry:
         self.crystals: dict[str, CrystalDef] = {}
         self.modifications: dict[str, ModificationDef] = {}
         self.forcefields: dict[str, ForceFieldDef] = {}
+        self.polysaccharides: dict[str, PolysaccharideDef] = {}
 
     @classmethod
     def default(cls) -> Registry:
@@ -100,6 +104,10 @@ class Registry:
             if definition.id in self.forcefields:
                 raise duplicate
             self.forcefields[definition.id] = definition
+        elif isinstance(definition, PolysaccharideDef):
+            if definition.id in self.polysaccharides:
+                raise duplicate
+            self.polysaccharides[definition.id] = definition
         else:
             if definition.id in self.modifications:
                 raise duplicate
@@ -138,6 +146,11 @@ class Registry:
         if key not in self.forcefields:
             raise self._unknown(self.forcefields, key, "force field")
         return self.forcefields[key]
+
+    def polysaccharide(self, key: str) -> PolysaccharideDef:
+        if key not in self.polysaccharides:
+            raise self._unknown(self.polysaccharides, key, "polysaccharide")
+        return self.polysaccharides[key]
 
     @staticmethod
     def _unknown(table: Mapping[str, object], key: str, kind: str) -> DefinitionError:

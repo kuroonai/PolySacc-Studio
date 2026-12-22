@@ -1063,6 +1063,7 @@ def _release_directory(tmp_path) -> Path:
     texts = {
         "top_all36_carb.rtf": SYNTHETIC_RTF,
         "par_all36_carb.prm": SYNTHETIC_PRM,
+        "par_all36_cgenff.prm": "* no parameters\n*\n",
         "stream/carb/toppar_all36_carb_imlab.str": USER_STR,
         "toppar_water_ions.str": SYNTHETIC_WATER,
         "non_charmm/toppar_water_ions_spc.str": SYNTHETIC_WATER.replace("RESI TIP3", "RESI SPC")

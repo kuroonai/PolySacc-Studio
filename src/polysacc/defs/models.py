@@ -322,8 +322,10 @@ class Donor(_Model):
     leaving_site: Identifier
     # Set for a linkage that is chosen from the stereochemistry of the two
     # residues (``polysacc.build.glycan.find_linkage``): how the leaving
-    # oxygen stands on the donor ring.
-    orientation: Literal["axial", "equatorial"] | None = None
+    # oxygen stands on the donor ring. On a five-membered ring it is "trans"
+    # or "cis": on the other or on the same side of the ring as the carbon
+    # outside the ring (see ``polysacc.defs.orientation``).
+    orientation: Literal["axial", "equatorial", "trans", "cis"] | None = None
 
 
 class Acceptor(_Model):
@@ -555,4 +557,100 @@ class ModificationDef(_Model):
         return gone
 
 
-Definition = ResidueDef | LinkageDef | CrystalDef | ModificationDef | ForceFieldDef
+class BackboneUnit(_Model):
+    """One kind of repeating unit of a backbone.
+
+    ``unit`` is a part of a sequence in the condensed notation, without an
+    ending: ``DGlcpa1-6`` (one residue), ``DGlcpa1-4DGlcpa1-4DGlcpa1-6`` (the
+    maltotriose unit of pullulan) or ``[DXylpa1-6]DGlcpb1-4`` (a residue that
+    always carries a side group). ``share`` is its part of the units of the
+    backbone, relative to the shares of the other kinds. ``block`` is the
+    number of units of this kind in one block, where the units are arranged
+    in blocks; without it the block length of the polymer is used.
+    """
+
+    unit: str = Field(min_length=1)
+    share: float = Field(default=1.0, gt=0.0)
+    block: int | None = Field(default=None, ge=1)
+
+
+class BranchDef(_Model):
+    """One kind of side chain and how many of them a polymer carries.
+
+    A side chain is ``link``, the unit bonded to the chain that carries it
+    (``DGlcpa1-3``: bonded to position 3), with ``extension`` repeated in
+    front of it: ``length`` units in all, one number or a smallest and a
+    largest one (drawn uniformly). The amount is one of ``fraction`` (of the
+    residues that can carry the side chain), ``count`` and ``positions``
+    (residue numbers of the chain without branches, as written).
+
+    The side chains go on residues of the backbone. ``on`` limits the
+    carrying residues to these residue ids, and then also allows residues of
+    side chains placed before (a second sugar on the side units of the
+    first kind). ``spacing`` is
+    the smallest number of residues between two branch points. With
+    ``generations`` above 1 the side chains of one generation carry those of
+    the next, in the same amount: a branch on a branch.
+    """
+
+    link: str = Field(min_length=1)
+    extension: str | None = None
+    length: int | tuple[int, int] = 1
+    fraction: float | None = Field(default=None, ge=0.0, le=1.0)
+    count: int | None = Field(default=None, ge=0)
+    positions: tuple[int, ...] | None = None
+    pattern: Literal["random", "uniform"] = "random"
+    on: tuple[Identifier, ...] | None = None
+    spacing: int = Field(default=0, ge=0)
+    generations: int = Field(default=1, ge=1)
+
+    @property
+    def lengths(self) -> tuple[int, int]:
+        return (self.length, self.length) if isinstance(self.length, int) else self.length
+
+    @model_validator(mode="after")
+    def _consistent(self) -> BranchDef:
+        if sum(v is not None for v in (self.fraction, self.count, self.positions)) != 1:
+            raise ValueError("a branch needs exactly one of: fraction, count, positions")
+        low, high = self.lengths
+        if low < 1 or high < low:
+            raise ValueError("the length of a branch is 1 or more, smallest before largest")
+        if high > 1 and not self.extension:
+            raise ValueError("a branch longer than 1 needs an extension (the repeated unit)")
+        if self.positions is not None and self.generations > 1:
+            raise ValueError("positions name residues of the backbone: generations must be 1")
+        return self
+
+
+class SearchDef(_Model):
+    """The step (degrees) and clearance (angstrom) of a torsion search."""
+
+    step: float = Field(default=30.0, gt=0.0, le=180.0)
+    clearance: float = Field(default=3.0, gt=0.0)
+
+
+class PolysaccharideDef(_Model):
+    """A named polysaccharide: the units of its backbone, how they are
+    arranged, and its side chains, with the numbers of a published analysis.
+    Every number is a default that a recipe can replace. ``torsion_search``
+    says that the starting torsions of the linkages make the molecule fold
+    onto itself, so that it is built with this torsion search unless a recipe
+    asks for a coil or gives its own search."""
+
+    kind: Literal["polysaccharide"]
+    id: Identifier
+    name: str
+    description: str
+    sources: list[Source] = Field(min_length=1)
+    backbone: tuple[BackboneUnit, ...] = Field(min_length=1)
+    arrangement: Literal["random", "blocks", "alternating"] = "random"
+    block_length: int = Field(default=4, ge=1)
+    length: int = Field(ge=1)
+    branches: tuple[BranchDef, ...] = ()
+    torsion_search: SearchDef | None = None
+    note: str | None = None
+
+
+Definition = (
+    ResidueDef | LinkageDef | CrystalDef | ModificationDef | ForceFieldDef | PolysaccharideDef
+)

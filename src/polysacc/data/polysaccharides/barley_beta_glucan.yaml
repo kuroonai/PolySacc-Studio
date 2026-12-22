@@ -1,0 +1,26 @@
+# Mixed-linkage beta-glucan of barley.
+# Cellotriosyl and cellotetraosyl units joined by beta-1,3 linkages; molar
+# ratio of the two in barley 2.3 to 3.4 (Lante et al. 2023, table 2).
+kind: polysaccharide
+id: barley_beta_glucan
+name: Mixed-linkage beta-glucan (barley)
+description: >-
+  Cellotriosyl and cellotetraosyl units (beta-1,4) joined by beta-1,3
+  linkages, about 2.8 to 1.
+sources:
+  - citation: "Lante A, Canazza E, Tessari P. Beta-glucans of cereals: functional and technological properties. Nutrients 15, 2124 (2023)"
+    doi: 10.3390/nu15092124
+    note: "table 2: molar ratio of cellotriosyl to cellotetraosyl units, barley 2.3-3.4, oats 1.5-2.3"
+  - citation: "Henrion M, Francey C, Le KA, Lamothe L. Cereal beta-glucans: the impact of processing and how it affects physiological responses. Nutrients 11, 1729 (2019)"
+    doi: 10.3390/nu11081729
+    note: "beta-1,3-linked cellotriosyl (58-72 %) and cellotetraosyl (20-34 %) units"
+backbone:
+  - unit: DGlcpb1-4DGlcpb1-4DGlcpb1-3
+    share: 2.8
+  - unit: DGlcpb1-4DGlcpb1-4DGlcpb1-4DGlcpb1-3
+    share: 1.0
+arrangement: random
+length: 30
+note: >-
+  The ratio is the middle of the range for barley; for oats use about 1.9.
+  The longer cellulose-like runs (5 to 10 % of the units) are left out.

@@ -1,0 +1,19 @@
+# Pullulan: maltotriose units joined by alpha-1,6 linkages (Naik et al. 2023).
+kind: polysaccharide
+id: pullulan
+name: Pullulan
+description: Maltotriose units (alpha-1,4) joined by alpha-1,6 linkages; linear.
+sources:
+  - citation: "Naik B, Kumar V, Goyal SK, et al. Pullulanase: unleashing the power of enzyme with a promising future in the food industry. Front Bioeng Biotechnol 11, 1139611 (2023)"
+    doi: 10.3389/fbioe.2023.1139611
+    note: "maltotriose units joined by alpha-1,6 bonds; alpha-1,4 to alpha-1,6 bonds 2:1"
+backbone:
+  - unit: DGlcpa1-4DGlcpa1-4DGlcpa1-6
+length: 30
+torsion_search: {clearance: 2.5}
+note: >-
+  The small share of maltotetraose units that pullulan also has is left out;
+  add a second backbone unit for it. With the starting torsions the chain
+  folds onto itself; the torsion search of this file uses a clearance of
+  2.5 A, because none of 3 A is found within its number of tries for chains
+  of 30 units.

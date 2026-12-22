@@ -27,13 +27,16 @@ from polysacc.build import (
     Faces,
     Supercell,
     TorsionSearch,
+    Unit,
     build_crystal,
     build_glycan,
+    format_sequence,
     parse_sequence,
     place_in_cell,
     slab,
     solvate,
 )
+from polysacc.build.polymer import Generated, Polymer, generate
 from polysacc.chem import (
     Counterions,
     Report,
@@ -63,9 +66,11 @@ from polysacc.recipe.model import (
     ChainSpec,
     CrystalSpec,
     ExportSpec,
+    PolymerSpec,
     Recipe,
     RecipeError,
     StepSpec,
+    TorsionSearchSpec,
     format_recipe,
 )
 from polysacc.recipe.packmol import pack
@@ -220,6 +225,11 @@ def check(recipe: Recipe, registry: Registry) -> list[str]:
     structure = recipe.structure
     if isinstance(structure, CrystalSpec):
         problems.append(_known(registry.crystals, structure.crystal, "crystal", "structure"))
+    elif isinstance(structure, PolymerSpec):
+        try:
+            generate_sequence(recipe, registry)
+        except ValueError as error:
+            problems.append(f"structure: {error}")
     else:
         try:
             parse_sequence(structure.sequence, registry)
@@ -274,20 +284,98 @@ def check(recipe: Recipe, registry: Registry) -> list[str]:
     return [p for p in problems if p is not None]
 
 
+def polymer_of(structure: PolymerSpec, registry: Registry, seed: int = 0) -> Polymer:
+    """The polymer a recipe describes: the values of the named polysaccharide,
+    each replaced by the one the recipe gives."""
+    named = None
+    if structure.polysaccharide is not None:
+        if structure.polysaccharide not in registry.polysaccharides:
+            known = ", ".join(sorted(registry.polysaccharides)) or "none"
+            raise RecipeError(
+                f"no polysaccharide {structure.polysaccharide!r} is defined (known: {known})"
+            )
+        named = registry.polysaccharide(structure.polysaccharide)
+
+    def value(key: str, default: Any = None) -> Any:
+        given = getattr(structure, key)
+        if given is not None:
+            return given
+        return default if named is None else getattr(named, key)
+
+    return Polymer(
+        backbone=value("backbone"),
+        length=value("length"),
+        arrangement=value("arrangement", "random"),
+        block_length=value("block_length", 4),
+        branches=value("branches", ()),
+        end=structure.end,
+        seed=seed,
+    )
+
+
+def polymer_values(recipe: Recipe, registry: Registry | None = None) -> dict[str, Any]:
+    """What the polymer of a recipe comes to, as plain data: the values of
+    the named polysaccharide with those of the recipe in their place. Two
+    recipes with the same values give the same sequence for the same seed."""
+    structure = recipe.structure
+    if not isinstance(structure, PolymerSpec):
+        raise RecipeError("only a structure of type polymer has these values")
+    polymer = polymer_of(structure, registry or _registry(recipe, Path(".")), recipe.seed)
+    return {
+        "backbone": [unit.model_dump() for unit in polymer.backbone],
+        "length": polymer.length,
+        "arrangement": polymer.arrangement,
+        "block_length": polymer.block_length,
+        "branches": [branch.model_dump() for branch in polymer.branches],
+    }
+
+
+def generate_sequence(
+    recipe: Recipe, registry: Registry | None = None, base: Path | str = "."
+) -> Generated:
+    """The sequence that the polymer of a recipe gives, without building it."""
+    structure = recipe.structure
+    if not isinstance(structure, PolymerSpec):
+        raise RecipeError("only a structure of type polymer has a generated sequence")
+    registry = registry or _registry(recipe, Path(base))
+    return generate(polymer_of(structure, registry, recipe.seed), registry)
+
+
 def _build(recipe: Recipe, registry: Registry) -> System:
     structure = recipe.structure
-    if isinstance(structure, ChainSpec):
+    if isinstance(structure, (ChainSpec, PolymerSpec)):
+        generated = None
+        if isinstance(structure, PolymerSpec):
+            generated = generate_sequence(recipe, registry)
+            sequence = generated.sequence
+        else:
+            sequence = structure.sequence
         coil, search = structure.coil, structure.torsion_search
+        if (
+            isinstance(structure, PolymerSpec)
+            and structure.polysaccharide is not None
+            and coil is None
+            and search is None
+        ):
+            # the starting torsions of its linkages make this polysaccharide fold onto itself
+            usual = registry.polysaccharide(structure.polysaccharide).torsion_search
+            if usual is not None:
+                search = TorsionSearchSpec(step=usual.step, clearance=usual.clearance)
         with warnings.catch_warnings():
             # the group a sequence ends in (-OME) is added here, right after the build
             warnings.simplefilter("ignore", EndGroupWarning)
             built = build_glycan(
-                structure.sequence,
+                sequence,
                 registry,
                 allow_overlap=structure.allow_overlap,
                 coil=None if coil is None else Coil(coil.spread, recipe.seed, coil.clearance),
                 search=None if search is None else TorsionSearch(search.step, search.clearance),
             )
+        if generated is not None and isinstance(structure, PolymerSpec):
+            built.provenance["polymer"] = {
+                "polysaccharide": structure.polysaccharide,
+                **generated.record,
+            }
         return add_end_group(built, registry)
     cross_section: Supercell | Faces
     if structure.supercell is not None:
@@ -356,6 +444,9 @@ def _citations(recipe: Recipe, registry: Registry, system: System | None) -> lis
     structure = recipe.structure
     if isinstance(structure, CrystalSpec):
         add(f"crystal {structure.crystal}", registry.crystal(structure.crystal).source)
+    if isinstance(structure, PolymerSpec) and structure.polysaccharide is not None:
+        for source in registry.polysaccharide(structure.polysaccharide).sources:
+            add(f"polysaccharide {structure.polysaccharide}", source)
     if system is not None:
         for doi in system.provenance.get("sources", []):
             lines.append(f"structure data: {doi}")
@@ -498,6 +589,10 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
 
     log = _header(recipe, dry_run)
     if dry_run:
+        if isinstance(recipe.structure, PolymerSpec):
+            made = generate_sequence(recipe, registry).record
+            made = {"polysaccharide": recipe.structure.polysaccharide, **made}
+            log += [*polymer_lines(made), ""]
         log += ["would write, in " + directory.as_posix() + ":"]
         log += [f"  {name}" for name in _planned(recipe)]
         log += ["", "citations:", *(f"  {c}" for c in _citations(recipe, registry, None)), ""]
@@ -526,6 +621,9 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 "  note: a coil is a starting shape drawn at random, not an equilibrium "
                 "conformation; minimize and equilibrate it before use",
             ]
+        generated = system.provenance.get("polymer")
+        if generated:
+            log += polymer_lines(generated)
         ended = system.provenance.get("end_group")
         if ended:
             log.append(
@@ -774,6 +872,41 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
     )
 
 
+def polymer_lines(made: dict[str, Any]) -> list[str]:
+    """The record of a generated sequence, as lines of a log."""
+    named = made.get("polysaccharide")
+    lines = [
+        "polymer: " + (f"{named}, " if named else "") + f"sequence written with seed "
+        f"{made['seed']}: {made['residues']} residues, {made['backbone_units']} backbone "
+        f"units ({made['backbone_residues']} residues), {made['branch_points']} branch points "
+        f"({made['degree_of_branching']:.3f} per residue)"
+    ]
+    if len(made["backbone"]) > 1:
+        lines.append(
+            f"  backbone units ({made['arrangement']}): "
+            + ", ".join(f"{entry['count']} x {entry['unit']}" for entry in made["backbone"])
+        )
+    for entry in made["branches"]:
+        if entry["lengths"] is None:
+            sizes = ""
+        elif entry["lengths"][0] == entry["lengths"][1]:
+            one = entry["lengths"][0]
+            sizes = f", {one} unit{'' if one == 1 else 's'} long"
+        else:
+            sizes = f", {entry['lengths'][0]} to {entry['lengths'][1]} units long"
+        lines.append(
+            f"  side chain {entry['link']}"
+            + (f" extended by {entry['extension']}" if entry["extension"] else "")
+            + f", generation {entry['generation']}: {entry['placed']} on {entry['can_carry']} "
+            f"residues that can carry it ({entry['fraction']:.3f}){sizes}"
+        )
+    lines.append(
+        "  composition: " + ", ".join(f"{n} {key}" for key, n in made["composition"].items())
+    )
+    lines.append(f"  sequence: {made['sequence']}")
+    return lines
+
+
 def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[str, Any]:
     """What a form can offer, as plain data: crystals with the positions that
     can be modified, modifications, ions, and force fields with their water
@@ -814,8 +947,35 @@ def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
                 e for e, (_, families) in ENGINES.items() if definition.family in families
             ),
         }
+    sugars = {}
+    for key, residue in sorted(registry.residues.items()):
+        if "O1" not in residue.sites:
+            continue  # ions and solvents
+        sugars[key] = {
+            "name": residue.name,
+            # how the residue is written in a sequence, without its linkage
+            "token": format_sequence([Unit(key)]).rsplit("1-", 1)[0],
+            "positions": [site[1:] for site in residue.sites if site != "O1"],
+        }
     return {
         "crystals": crystals,
+        "residues": sugars,
+        "polysaccharides": {
+            key: {
+                "name": entry.name,
+                "description": entry.description,
+                "note": entry.note,
+                "sources": [_cite(source) for source in entry.sources],
+                "torsion_search": (
+                    None if entry.torsion_search is None else entry.torsion_search.model_dump()
+                ),
+                "values": entry.model_dump(
+                    mode="json",
+                    include={"backbone", "arrangement", "block_length", "length", "branches"},
+                ),
+            }
+            for key, entry in sorted(registry.polysaccharides.items())
+        },
         "modifications": {
             key: {"name": m.name, "net_charge": m.net_charge}
             for key, m in sorted(registry.modifications.items())
@@ -842,6 +1002,7 @@ def catalog(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
         "linkages": registry.linkages,
         "modifications": registry.modifications,
         "forcefields": registry.forcefields,
+        "polysaccharides": registry.polysaccharides,
     }
     listing = {
         kind: [f"{key}: {table[key].name}" for key in sorted(table)]

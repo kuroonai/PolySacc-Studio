@@ -16,7 +16,7 @@ project directory) and running it, so a project can always be repeated,
 shared, or edited by hand and run again.
 
 Every command has `--help`. `polysacc list` shows the crystals, residues,
-modifications, force fields, water models and engines that can be named.
+named polysaccharides (`polysacc list polysaccharides`), modifications, force fields, water models and engines that can be named.
 
 ## Step by step
 
@@ -116,13 +116,38 @@ methyl glycoside.
 | `--torsion-search [DEGREES]` | where residues come too close with the torsions of the linkage definitions, turn them about their linkages in steps of DEGREES (default 30), the smallest turn first, until they are apart; nothing is random; not together with `--coil`. Put it after the sequence |
 | `--torsion-clearance A` | smallest distance between heavy atoms of residues that are not linked, in a torsion search (default 3.0 A) |
 | `--allow-overlap` | build even if atoms come too close |
+| `--counterion ION` | neutralize the charge that the residues carry themselves (uronates, protonated glucosamine) with this ion, for example `sodium` or `chloride`; no modification step is needed |
 
 A larger spread gives a more compact coil; the log gives its radius of
 gyration and the distance from the first to the last residue. A coil is a
 starting shape drawn at random, not an equilibrium conformation: minimize and
 equilibrate it (see `BUILDER.md`, "Random coils").
 
-Both take `--name` (name of the files, default `system`), `--seed`
+`polysacc build polymer [POLYSACCHARIDE]` writes the sequence itself, from
+the units of the backbone, their number and the side chains, and builds it
+(see `POLYMERS.md` for the rules and the named polysaccharides):
+
+```
+polysacc build polymer dextran --length 200 --seed 3 -p dextran
+polysacc build polymer --unit DXylpb1-4 --length 24 \
+    --branch link=LArafa1-3,fraction=0.25,pattern=uniform -p arabinoxylan
+polysacc build polymer guar_galactomannan --length 40 --sequence-only
+```
+
+| Option | Meaning |
+| --- | --- |
+| `POLYSACCHARIDE` | a named polysaccharide of `polysacc list polysaccharides`; the options below replace its values |
+| `--length N` | number of backbone units |
+| `--unit UNIT[:SHARE]` | a repeating unit of the backbone, a piece of a sequence such as `DGlcpa1-6` or `'[DXylpa1-6]DGlcpb1-4'`, with its share where units are mixed; repeat for each unit |
+| `--arrangement random\|blocks\|alternating` | how mixed units are placed: at random in the ratio of the shares, in blocks of `--block-length` units (default 4), or in turn |
+| `--branch KEY=VALUE,...` | a kind of side chain: `link=` the unit bonded to the chain with the position it bonds to, and one of `fraction=`, `count=` or `positions=3+9`; optionally `extension=`, `length=3` or `length=1-4`, `pattern=random\|uniform`, `spacing=`, `generations=`, `on=` (residues that may carry it, joined by `+`); repeat for each kind |
+| `--end OH\|OME` | free reducing end or methyl glycoside |
+| `--sequence-only` | print the sequence and what was placed, and build nothing |
+
+It takes the options of `build chain` for coils, torsion searches and
+overlaps as well. The same `--seed` gives the same sequence.
+
+All three take `--name` (name of the files, default `system`), `--seed`
 (default 0) and `--format pdb gro cif xyz` (structure files, default `pdb`).
 `build` refuses to overwrite the recipe of an existing project.
 
@@ -432,7 +457,12 @@ and `allow_periodic_bonds`. A single molecule is
 `coil: {spread: 40}` (and `clearance`, default 3.5) for a random coil, decided
 by the `seed` of the recipe, or `torsion_search: {}` (with `step`, default 30
 degrees, and `clearance`, default 3.0) for a search for torsions without
-contacts (`BUILDER.md`, "Torsion search"); not both.
+contacts (`BUILDER.md`, "Torsion search"); not both. A generated
+polysaccharide is `structure: {type: polymer, polysaccharide: dextran,
+length: 200}` or, without a named one, `{type: polymer, backbone: [{unit:
+DXylpb1-4}], length: 24, branches: [{link: LArafa1-3, fraction: 0.25}]}`;
+the keys are in `POLYMERS.md`. The log gives the sequence, so the same
+molecule can be kept as a `chain`.
 
 Relative paths in a recipe are taken from the directory of the recipe file. A
 key that is not known is an error, with its place in the file.

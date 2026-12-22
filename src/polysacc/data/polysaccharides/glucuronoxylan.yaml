@@ -1,0 +1,22 @@
+# Glucuronoxylan of hardwood (Linares-Pasten et al. 2018, table 2).
+kind: polysaccharide
+id: glucuronoxylan
+name: Glucuronoxylan (hardwood)
+description: >-
+  Beta-1,4 xylan with a glucuronic acid side unit on position 2 of one xylose
+  residue in ten.
+sources:
+  - citation: "Linares-Pasten JA, Aronsson A, Karlsson EN. Structural considerations on the use of endo-xylanases for the production of prebiotic xylooligosaccharides from biomass. Curr Protein Pept Sci 19, 48-67 (2018)"
+    doi: 10.2174/1389203717666160923155209
+    note: "table 2: hardwood O-acetyl-4-O-methylglucuronoxylan, beta-1,4, degree of polymerization 150-200, one 4-O-methylglucuronic acid per 10 xylose residues, linked at C2"
+backbone:
+  - unit: DXylpb1-4
+length: 50
+branches:
+  - link: DGlcpAa1-2
+    fraction: 0.1
+note: >-
+  The acid of the native polymer is 4-O-methylated and the xylan is acetylated
+  (5 to 7 acetyl groups per 10 xylose residues); the methyl group is not
+  modelled, and acetyl groups are added as a modification. The acid units
+  are placed at random.

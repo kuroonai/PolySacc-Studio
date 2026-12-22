@@ -10,7 +10,18 @@ from polysacc.recipe.model import (
     parse_recipe,
     save_recipe,
 )
-from polysacc.recipe.run import ENGINES, Result, catalog, check, options, preview, run
+from polysacc.recipe.run import (
+    ENGINES,
+    Result,
+    catalog,
+    check,
+    generate_sequence,
+    options,
+    polymer_lines,
+    polymer_values,
+    preview,
+    run,
+)
 from polysacc.recipe.scene import Scene
 from polysacc.recipe.settings import (
     PROGRAMS,
@@ -45,6 +56,7 @@ __all__ = [
     "find_program",
     "format_installation",
     "format_recipe",
+    "generate_sequence",
     "installation",
     "load_recipe",
     "load_settings",
@@ -54,6 +66,8 @@ __all__ = [
     "options",
     "parse_recipe",
     "parse_variation",
+    "polymer_lines",
+    "polymer_values",
     "preview",
     "run",
     "save_recipe",

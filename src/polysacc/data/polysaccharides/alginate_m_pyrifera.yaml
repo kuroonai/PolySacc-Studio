@@ -1,0 +1,27 @@
+# Alginate (Macrocystis pyrifera).
+# Aarstad et al. 2017, table 1: fraction of guluronate F_G = 0.41, average
+# length of the guluronate blocks N(G>1) = 5.
+kind: polysaccharide
+id: alginate_m_pyrifera
+name: Alginate (Macrocystis pyrifera)
+description: >-
+  Beta-D-mannuronate (M) and alpha-L-guluronate (G), 1,4-linked, in blocks;
+  fraction of G 0.41, G blocks of 5 residues on average.
+sources:
+  - citation: "Aarstad O, et al. Polymers 9, 378 (2017)"
+    doi: 10.3390/polym9080378
+    note: "table 1: F_G = 0.41, N(G>1) = 5"
+backbone:
+  - unit: LGulpAa1-4
+    share: 0.41
+    block: 5
+  - unit: DManpAb1-4
+    share: 0.59
+    block: 7
+arrangement: blocks
+length: 60
+note: >-
+  Every G block has the average length of the source, and the length of the
+  M blocks (7) follows from the composition; the alternating MG blocks of
+  alginate are not set apart. No GLYCAM06j-1 units exist for these residues:
+  CHARMM36 only.

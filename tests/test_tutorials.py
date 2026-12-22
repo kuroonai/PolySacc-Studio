@@ -13,8 +13,8 @@ RECIPES = sorted((Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
 
 
 def test_there_is_a_recipe_for_every_tutorial():
-    pages = sorted(p.name[:2] for p in RECIPES[0].parents[1].glob("0*.md"))
-    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 9
+    pages = sorted(p.name[:2] for p in RECIPES[0].parents[1].glob("[0-9][0-9]_*.md"))
+    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 12
 
 
 @pytest.mark.parametrize("path", RECIPES, ids=lambda p: p.stem)
@@ -42,3 +42,17 @@ def test_the_slab_tutorial_builds_what_its_page_says():
 def test_the_sweep_tutorial_stands_for_six_runs():
     recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("07")))
     assert len(expand(recipe)) == 6
+
+
+def test_the_generated_polysaccharides_build_what_their_pages_say():
+    """Tutorials 10 to 12, without the force field."""
+    expected = {"10": (717, 34, 0), "11": (547, 32, 0), "12": (426, 24, 6)}
+    for number, (atoms, residues, ions) in expected.items():
+        recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith(number)))
+        result = preview(
+            recipe.model_copy(update={"forcefield": None, "export": (), "solvate": None})
+        )
+        assert (result.system.n_atoms, result.system.n_residues) == (atoms, residues)
+        placed = result.report.counterions if result.report else {}
+        assert sum(placed.values()) == ions
+        assert result.formal_charge == 0

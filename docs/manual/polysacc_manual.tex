@@ -64,7 +64,7 @@
 \vspace{0.6cm}
 {\Large User manual\par}
 \vspace{0.4cm}
-{\large Version 0.2.0 (December 2026)\par}
+{\large Version 0.2.0 and later development (December 2026)\par}
 \vspace{1.2cm}
 \includegraphics[width=0.62\textwidth]{structure_end.png}\par
 \vspace{0.2cm}
@@ -160,7 +160,13 @@ other polysaccharides are partly in place.
   looks along $z$, for simulations of a surface.
 \item \textbf{Single molecules} from a sequence: linear or branched oligo- and
   polysaccharides of glucose, galactose, mannose and xylose, N-acetylglucosamine and
-  uronic acids (single chains of chitin, hyaluronan, pectin and alginate).
+  uronic acids (single chains of chitin, hyaluronan, pectin and alginate),
+  glucosamine (chitosan; CHARMM36) and L-arabinofuranose.
+\item \textbf{Polysaccharides from a description} (Section~\ref{sec:polymer}): the
+  program writes the sequence from the units of the backbone, their number and the
+  side chains, at random with a seed or evenly spaced. Thirteen named polysaccharides
+  (dextran, amylopectin, glycogen, galactomannans and others) carry numbers from the
+  literature.
 \item \textbf{Functionalization}: sulfate half-ester, carboxylate (oxidized C6),
   phosphate, amine, acetyl and methyl groups, placed by hydroxyl position, crystal
   face, surface or interior, chain end or exact site; to a degree of substitution or a surface degree
@@ -372,7 +378,9 @@ directory in which these files lie:
 Setting & The directory that contains \\
 \midrule
 \code{charmm36}, directory & \code{top\_all36\_carb.rtf}, \code{par\_all36\_carb.prm},
-  \code{toppar\_water\_ions.str} and the subdirectory \code{stream/carb}. After
+  \code{par\_all36\_cgenff.prm} (the parameter file of the CHARMM general force field,
+  needed in versions after 0.2.0 for the atom types the carbohydrate files take from
+  it), \code{toppar\_water\_ions.str} and the subdirectory \code{stream/carb}. After
   unpacking \code{toppar\_c36\_feb26.tgz} this is the directory \code{toppar}. \\
 \code{glycam06}, directory & \code{GLYCAM\_06j.dat}, \code{GLYCAM\_06j-1.prep} and
   \code{leaprc.GLYCAM\_06j-1}. After unpacking the release this is
@@ -1081,8 +1089,10 @@ Add \code{--dry-run} to any of the commands to see what it would do and write no
 % ---------------------------------------------------------------- 4
 \section{Building structures}\label{sec:build}
 
-There are two kinds of structure: a \emph{crystal}, cut from the published unit cell of
-a cellulose allomorph, and a \emph{chain}, one molecule written as a sequence. Most
+There are three kinds of structure: a \emph{crystal}, cut from the published unit cell
+of a cellulose allomorph; a \emph{chain}, one molecule written as a sequence; and a
+\emph{polymer}, one molecule whose sequence the program writes from a description of
+its backbone and side chains (Section~\ref{sec:polymer}). Most
 work on cellulose surfaces starts from one of four crystal models:
 
 \begin{tabularx}{\textwidth}{@{}P{3.3cm}P{5.6cm}L@{}}
@@ -1242,6 +1252,21 @@ $\beta$-D-mannuronate (\code{DManpA}) and $\alpha$-L-guluronate (\code{LGulpA}),
 (1$\to$2), (1$\to$3), (1$\to$4) and (1$\to$6) linkages. \code{polysacc list} shows the
 ids.
 
+\textbf{Glucosamine} comes in two forms, and you choose: \code{DGlcpN} is the
+protonated residue (an ammonium group, charge $+1$; $\alpha$ and $\beta$) and
+\code{DGlcpN0} the neutral amine ($\beta$ only). The amine of chitosan has a pK$_a$
+near 6.5, so both occur around neutral pH; a chitosan chain can mix them with
+\code{DGlcpNAc} in any ratio (tutorial 12). Glucosamine has parameters in CHARMM36
+only, and its charge is balanced with chloride ions.
+
+\textbf{L-arabinofuranose} (\code{LAraf}, $\alpha$ and $\beta$) is a five-membered
+ring. It can be bonded from its C1 to positions 2, 3, 4 and 6 of a pyranose, as in the
+side units of arabinoxylan (\code{DXylpb1-4[LArafa1-3]DXylpb1-OH}), and to O5 of another
+arabinofuranose, as in the backbone of arabinan. The force-field files do not define
+more than that: nothing can be bonded to O2 or O3 of a furanose, and no modification
+can be placed on one. The program refuses such a structure and says why. Both force
+fields have the residue.
+
 The last residue is the reducing end and is written with \code{-OH}. Write
 \code{-OME} instead for a \textbf{methyl glycoside}: a methyl group on O1 fixes the end
 as the anomer that is written, as in methyl $\beta$-cellobioside,
@@ -1339,6 +1364,171 @@ residue carries a charge of $-1$ as built, and counterions are placed for it as 
 added group. Mannuronate and guluronate (alginate) have parameters in CHARMM36 only.
 With GLYCAM06, export N-acetylated sugars to AMBER: the GROMACS and LAMMPS writers do
 not yet write the separate 1--4 scaling of the N-acetyl group and refuse.
+
+\subsection{A polysaccharide from backbone and side chains}\label{sec:polymer}
+
+Writing the sequence of a branched polysaccharide of a few hundred residues by hand
+is slow and easy to get wrong. The \emph{polymer generator} writes it for you from a
+description: which units make the backbone, how many there are, and what side chains
+there are and how often. It then builds the molecule as from any sequence, so
+everything in the section above (coils, the torsion search, functionalization, force
+fields, export) applies.
+
+\begin{lstlisting}
+polysacc list polysaccharides
+polysacc build polymer dextran --length 200 --seed 3 -p dextran
+polysacc build polymer --unit DXylpb1-4 --length 24 \
+    --branch link=LArafa1-3,fraction=0.25,pattern=uniform -p arabinoxylan
+\end{lstlisting}
+
+In a recipe:
+
+\begin{lstlisting}
+structure:
+  type: polymer
+  backbone:
+  - {unit: DManpb1-4}                 # one unit of the backbone
+  length: 60                          # how many units
+  branches:
+  - {link: DGalpa1-6, fraction: 0.6}  # a side unit on O6 of 60 % of the residues
+\end{lstlisting}
+
+\subsubsection*{The backbone}
+
+A \emph{unit} is a piece of a sequence: a residue with its anomer and the linkage to
+the next unit, such as \code{DGlcpa1-6}. A unit can hold several residues
+(\code{DGlcpAb1-3DGlcpNAcb1-4}, the repeat of hyaluronan) and side groups that every
+copy carries (\code{[DXylpa1-6]DGlcpb1-4}). \code{length} is the number of units.
+
+With several units, \code{share} gives their ratio and \code{arrangement} how they
+are placed: \code{random} (the default; the numbers of each kind are exact, their
+order is drawn with the seed), \code{blocks} (runs of \code{block\_length} units of
+one kind, default 4; a unit can have its own \code{block}) or \code{alternating}.
+This describes the M and G blocks of an alginate or the charged, neutral and
+N-acetylated residues of a chitosan.
+
+\subsubsection*{The side chains}
+
+Each kind of side chain is one entry under \code{branches}:
+
+\begin{tabularx}{\textwidth}{@{}P{3.3cm}L@{}}
+\toprule
+Key & Meaning \\
+\midrule
+\code{link} & the residue bonded to the chain and the position it bonds to:
+  \code{DGlcpa1-3} is an $\alpha$-glucose on O3 \\
+\code{fraction}, \code{count} or \code{positions} & how many: a fraction of the
+  residues that can carry it, a number, or exact residues of the backbone counted
+  from the non-reducing end \\
+\code{extension}, \code{length} & for side chains longer than one residue: the unit
+  repeated in front of \code{link}, and the number of units, one number or a range
+  such as \code{[1, 4]} from which each length is drawn \\
+\code{pattern} & \code{random} (with the seed) or \code{uniform} (evenly spaced) \\
+\code{spacing} & smallest number of residues between two branch points \\
+\code{generations} & above 1, the side chains carry side chains of the same kind in
+  the same amount: branches on branches, as in amylopectin and glycogen \\
+\code{on} & only these residues carry it, for example \code{[aDXylp]} for a
+  galactose on the xylose side units of a xyloglucan \\
+\bottomrule
+\end{tabularx}
+
+A residue can carry a side chain only where the position is free and a linkage of
+that kind is defined. A fraction is turned into a whole number of side chains, so a
+short chain cannot hold a small fraction exactly; the log gives what was reached.
+
+\subsubsection*{The same seed, the same molecule}
+
+Everything random is drawn with the seed of the project. The same recipe gives the
+same sequence on every computer; another seed gives another arrangement with the
+same numbers. The log holds the sequence that was written, the number of branch
+points, and the composition:
+
+\begin{lstlisting}
+polymer: dextran, sequence written with seed 10: 34 residues, 30 backbone units (30 residues), 2 branch points (0.059 per residue)
+  sequence: {DGlcpa1-6}7[DGlcpa1-6DGlcpa1-3]{DGlcpa1-6}10[DGlcpa1-6DGlcpa1-3]{DGlcpa1-6}12DGlcpa1-OH
+\end{lstlisting}
+
+That sequence can be built again as it is with \code{polysacc build chain}.
+\code{polysacc build polymer ... --sequence-only} prints it without building.
+
+\subsubsection*{Named polysaccharides}
+
+A named polysaccharide is a description that comes with the program, with the
+publication each number was read in. Name it and give what you want to change;
+usually that is the length.
+
+\begin{tabularx}{\textwidth}{@{}P{4.3cm}L@{}}
+\toprule
+Id & What it describes \\
+\midrule
+\code{dextran} & $\alpha$-1,6 glucan; side chains of one or two residues on O3 of
+  5\,\% of the residues \\
+\code{amylopectin} & $\alpha$-1,4 glucan with $\alpha$-1,6 branches on branches,
+  about 5\,\% branch points \\
+\code{glycogen} & the same linkages, more densely branched, in four tiers \\
+\code{guar\_galactomannan}, \code{locust\_bean\_galactomannan} & $\beta$-1,4 mannan
+  with single $\alpha$-galactose units on O6; mannose to galactose about 2:1 and
+  4:1 \\
+\code{pullulan} & maltotriose units joined by $\alpha$-1,6 linkages \\
+\code{laminarin} & $\beta$-1,3 glucan with single $\beta$-1,6 glucose branches \\
+\code{glucuronoxylan} & $\beta$-1,4 xylan with glucuronate side units on O2 \\
+\code{alginate\_l\_hyperborea}, \code{alginate\_m\_pyrifera} & mannuronate and
+  guluronate in blocks, in the ratios of two seaweeds; CHARMM36 only \\
+\code{homogalacturonan} & $\alpha$-1,4 galacturonan, the smooth region of pectin \\
+\code{konjac\_glucomannan} & $\beta$-1,4-linked mannose and glucose at random \\
+\code{barley\_beta\_glucan} & $\beta$-glucan of cellotriose and cellotetraose units
+  joined by $\beta$-1,3 linkages \\
+\bottomrule
+\end{tabularx}
+
+\code{polysacc list polysaccharides} shows them, and the log of a build cites the
+sources. Read three cautions before using one:
+
+\begin{itemize}
+\item The numbers describe one material as one publication reports it. Samples of
+  the same polysaccharide differ with the organism, the tissue and the extraction.
+  Put in the numbers of your own material where you have them.
+\item Most of the numbers were taken from review articles, not from the original
+  measurements. \code{docs/POLYMERS.md} lists the source of every number and what
+  each description leaves out (acetyl groups, rare longer side chains, the
+  distribution of molecular weights).
+\item A description fixes composition and connectivity, not shape. The molecule is
+  built with starting torsions, or as a random coil, and must be equilibrated.
+\end{itemize}
+
+Xyloglucan and arabinoxylan are not among the named ones, because no source with
+their numbers was read; both can be described with your own numbers (tutorial 11
+builds an arabinoxylan). Your own descriptions can be kept as files and used by
+name: see \code{docs/POLYMERS.md}, ``Adding a definition''.
+
+\subsubsection*{In the window}
+
+On the Structure page choose \menu{Polysaccharide from backbone and side chains}.
+Choose a named polysaccharide to fill the form, or \menu{(own description)}. Backbone
+units and side chains are kept in two lists with \menu{Add}, \menu{Change} and
+\menu{Remove}. In the dialog of a unit, pick a residue from the list of residues and
+a position from the list of positions and press \menu{Add residue}; \menu{[ side
+group} and \menu{]} put a side group on the unit, and \menu{Remove last} takes the
+last piece back. No sequence has to be typed. The dialog of a side chain has the
+first residue and its position, the amount as a fraction, a number or exact
+residues, the length, the pattern, the spacing and the generations. The line
+\menu{Sequence} under the form shows what will be built and follows every change;
+\menu{Copy the sequence} puts it on the clipboard.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.62\textwidth]{window_polymer.png}
+\caption{The Structure page for a polysaccharide from backbone and side chains, here
+the named dextran with 30 backbone units. The box \emph{About it} gives the
+description and the sources; \emph{Sequence} shows what will be built.}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{dialog_side_chain.png}
+\caption{The dialog of a side chain. Residue and position are chosen from lists and
+added with a button.}
+\end{figure}
 
 \begin{figure}[ht]
 \centering
@@ -1531,6 +1721,10 @@ sites, another seed another arrangement of the same amount.
 \subsection{Counterions and the report}
 
 Charged groups can be neutralized with sodium, potassium, calcium or chloride ions.
+The same holds for residues that carry a charge themselves, such as uronates and
+protonated glucosamine: choose the ion without adding a modification step
+(\code{functionalize: \{counterions: \{ion: chloride\}\}} in a recipe,
+\code{--counterion chloride} with \code{polysacc build chain} or \code{build polymer}).
 Each ion is placed near a charged group (5\A\ from it by default) where it is clear of
 other atoms; the number of ions is the one that brings the net charge to zero. With a
 divalent ion and an odd number of charges, zero cannot be reached, and the log says
@@ -1796,7 +1990,8 @@ to open a recipe. The four pages of the form follow the order of the work:
 Page & What you set there \\
 \midrule
 1 Project & name of the files, random seed, output directory \\
-2 Structure & crystal or chain; the allomorph; the cross-section by faces, unit cells
+2 Structure & crystal, chain, or polysaccharide from backbone and side chains
+  (Section~\ref{sec:polymer}); the allomorph; the cross-section by faces, unit cells
   or slab; the length; infinite chains; the face that looks along $+z$; padding \\
 3 Modifications & the steps (group, amount, positions, location, faces, pattern), the
   counterion, the area of the surface charge density \\
@@ -1959,6 +2154,8 @@ Command & Purpose \\
 \midrule
 \code{polysacc build crystal} & build a crystal from unit-cell data \\
 \code{polysacc build chain} & build one molecule from a sequence \\
+\code{polysacc build polymer} & write the sequence from backbone and side chains, and
+  build it (Section~\ref{sec:polymer}) \\
 \code{polysacc functionalize} & add a modification step to the project \\
 \code{polysacc export} & choose force field, solvent and engines, and write the files \\
 \code{polysacc run RECIPE} & run a recipe file from start to finish \\
@@ -2007,6 +2204,17 @@ Option & Meaning \\
   (Section~\ref{sec:torsionsearch}) \\
 \code{--torsion-clearance X} & smallest distance in \AA{} between heavy atoms of
   residues that are not linked, in a torsion search (default 3.0) \\
+\code{--counterion ION} & for \code{build chain} and \code{build polymer}: balance the
+  charge of charged residues with this ion \\
+\code{--length N}, \code{--unit UNIT[:SHARE]}, \code{--arrangement}, \code{--block-length N}
+  & for \code{build polymer}: number of backbone units, the units with their shares,
+  and how mixed units are placed \\
+\code{--branch KEY=VALUE,...} & for \code{build polymer}: one kind of side chain, with
+  the keys of Section~\ref{sec:polymer}, for example
+  \code{link=DGlcpa1-3,fraction=0.05}; several residues or positions are joined by
+  \code{+} \\
+\code{--end OH|OME}, \code{--sequence-only} & for \code{build polymer}: the end group;
+  print the sequence and build nothing \\
 \code{--dp N} & residues per chain (finite chains) \\
 \code{--repeats N}, \code{--periodic-chain} & unit cells along the chain axis;
   infinite chains \\
@@ -2149,6 +2357,18 @@ Key & Meaning and default \\
   \code{clearance} (default 3.0\A); not together with \code{coil} \\
 \code{allow\_overlap} & build even if atoms come too close (default no) \\
 \midrule
+\multicolumn{2}{@{}l}{\textbf{structure}, with \code{type: polymer}
+  (Section~\ref{sec:polymer})} \\
+\code{polysaccharide} & a named polysaccharide; the keys below replace its values \\
+\code{backbone} & the units: each with \code{unit}, and \code{share} and \code{block}
+  where units are mixed \\
+\code{length} & number of backbone units \\
+\code{arrangement}, \code{block\_length} & \code{random}, \code{blocks} or
+  \code{alternating}; units per block (default 4) \\
+\code{branches} & the kinds of side chain \\
+\code{end} & \code{OH} or \code{OME} \\
+\code{coil}, \code{torsion\_search}, \code{allow\_overlap} & as for a chain \\
+\midrule
 \multicolumn{2}{@{}l}{\textbf{functionalize}} \\
 \code{steps} & the list of steps; each has \code{modification}, one amount
   (\code{ds}, \code{surface\_ds}, \code{fraction}, \code{count} or \code{sites}) and
@@ -2264,17 +2484,21 @@ antiparallel chains displaced along the chain axis. Rebuild any such structure.
 
 \section{Where to read more}
 
-\textbf{Tutorials.} The directory \code{docs/tutorials} has nine worked examples,
+\textbf{Tutorials.} The directory \code{docs/tutorials} has twelve worked examples,
 each with a recipe that runs as it is, the same build step by step on the command
 line, and the same build in the window: a dry nanocrystal; a fibril of infinite
 chains in water; a sulfated nanocrystal with counterions; a sulfated (110) surface
 under water with GLYCAM06 (with the files it writes); a slab oxidized on both faces
 with water films placed by Packmol; a bulk crystal; a batch of runs; a single
-chain in water for AMBER; and a methyl cellulose chain as a random coil in water.
+chain in water for AMBER; a methyl cellulose chain as a random coil in water; and,
+with the polymer generator, a dextran from the named polysaccharide, an arabinoxylan
+described by backbone and side chains, and a chitosan chain with chloride
+counterions.
 
 The \code{docs} directory of the source holds the detailed documents:
 \code{GUI.md} (the window), \code{CLI.md} (commands and recipes), \code{BUILDER.md}
-(sequences), \code{FORCEFIELDS.md} (force fields, water models, your own parameters),
+(sequences), \code{POLYMERS.md} (the polymer generator and the sources of the named
+polysaccharides), \code{FORCEFIELDS.md} (force fields, water models, your own parameters),
 \code{EXPORT.md} (file formats, the checks made against each simulation program, and
 the energy comparison between programs) and \code{ARCHITECTURE.md} (the design).
 \code{DEVELOPER.md} tells how to add a residue, a modification, a force field and an

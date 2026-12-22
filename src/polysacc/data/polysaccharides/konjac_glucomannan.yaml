@@ -1,0 +1,20 @@
+# Konjac glucomannan (Orcati et al. 2026).
+kind: polysaccharide
+id: konjac_glucomannan
+name: Konjac glucomannan
+description: Beta-1,4 chain of mannose and glucose in the ratio 1.6 to 1.
+sources:
+  - citation: "Orcati MZ, de Moraes MA, Beppu MM. ACS Omega 11, 6550-6559 (2026)"
+    doi: 10.1021/acsomega.5c11597
+    note: "D-mannose and D-glucose linked by beta-1,4 bonds in a 1.6:1 ratio, about one acetylated residue in 19"
+backbone:
+  - unit: DManpb1-4
+    share: 1.6
+  - unit: DGlcpb1-4
+    share: 1.0
+arrangement: random
+length: 60
+note: >-
+  The two residues are placed at random (an assumption of this file). The
+  acetyl groups are added as a modification; the few branches reported for
+  the native polymer are left out.

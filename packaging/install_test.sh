@@ -76,7 +76,7 @@ echo "### the recipes"
 cp -r "$tutorials/recipes" "$work/recipes"
 rm -rf "$work/recipes/out"
 cd "$work/recipes" || exit 1
-for recipe in 0*.yaml; do
+for recipe in [0-9][0-9]_*.yaml; do
     if grep -q "id: glycam06" "$recipe" && [ -z "$glycam" ]; then
         echo "    left out (no GLYCAM06 files): $recipe"
         continue
@@ -93,7 +93,7 @@ for log in out/*/*.log; do
 done
 
 echo "### the command-line steps of each tutorial"
-for page in "$tutorials"/0*.md; do
+for page in "$tutorials"/[0-9][0-9]_*.md; do
     number=$(basename "$page" | cut -c1-2)
     # the block under "## Command line", continuation lines joined
     commands=$(awk '/^## Command line/{on=1; next} /^## /{on=0} on' "$page" |

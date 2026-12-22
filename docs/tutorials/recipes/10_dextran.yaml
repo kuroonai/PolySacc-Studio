@@ -1,0 +1,15 @@
+# Tutorial 10: a dextran of 30 backbone units from the named polysaccharide, in water.
+kind: recipe
+name: dextran
+seed: 10                     # decides which residues carry a side chain
+structure_files: [gro]
+structure:
+  type: polymer
+  polysaccharide: dextran    # alpha-1,6 backbone, side chains on O3 of 5 % of the residues
+  length: 30                 # backbone units; the definition has 100
+solvate: {padding: 10.0}
+forcefield: {id: glycam06}
+export:
+- {engine: gromacs}
+- {engine: amber}
+output: out/10_dextran

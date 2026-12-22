@@ -28,7 +28,7 @@ and TIP3P water are read from AmberTools 26 files (`water_directory`), added
 in Phase 5.
 On 2026-12-19 the user asked to start the later phases while Phase 6 stays
 open (other polysaccharides are parked; the work is on cellulose): from
-Phase 10 the tutorials (`docs/tutorials/`, eight worked examples with
+Phase 10 the tutorials (`docs/tutorials/`, now twelve worked examples; at first eight with
 recipes; a ninth, a coiled chain, was added on 2026-12-19 with the random-coil
 option for chains, `structure.coil`), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
 `tools/profile_builds.py`), and later that day the license review
@@ -74,6 +74,14 @@ alpha-GlcNAc and the uronates (`tools/make_carbohydrate_data.py`:
 user wants it there and uploads it with their own account
 (`packaging/README.md`, "The Python package on PyPI"). The paper is outside
 the repository, in `D:\OneDrive\BACKUP\ACADEMICS\papers\Polysacc-studio-paper`.
+After 0.2.0 (2026-12-21, not released, by the user's instruction of that day):
+the methyl glycoside ending `-OME`; the polymer generator (`docs/POLYMERS.md`:
+recipe type `polymer`, `polysacc build polymer`, a third structure type in
+the window, named polysaccharides in `data/polysaccharides/`, written by
+hand with sources); glucosamine (CHARMM36 only; CHARMM36 now also reads
+`par_all36_cgenff.prm`); L-arabinofuranose with linkages from a furanose;
+tutorials 10 to 12. Open builder gaps are in `docs/BUILDER.md`, "Not yet
+done".
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development
@@ -147,7 +155,7 @@ src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, vali
                 gui (widgets only; optional install)
 tests/          pytest suite; run with .venv, see README.md
 tools/          development scripts (regenerate data files; engine comparison; profiling)
-docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, CLI.md, GUI.md,
+docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, POLYMERS.md, CLI.md, GUI.md,
                 PERFORMANCE.md, DEVELOPER.md, LICENSE_REVIEW.md, manual/,
                 tutorials/ (pages, recipes/, files/)
 CITATION.cff, CHANGELOG.md
@@ -160,7 +168,8 @@ generated: the cellulose ones by `tools/make_cellulose_data.py` from the CIF
 files in `reference/structures/cellulose/`, the other monosaccharides and the
 `l1n_*` linkages by `tools/make_carbohydrate_data.py` from the CHARMM36
 topology file; change the tool, not the files.
-The files under `data/modifications/`, `data/ions/` and `data/solvents/` are written by hand;
+The files under `data/modifications/`, `data/ions/`, `data/solvents/` and
+`data/polysaccharides/` are written by hand;
 every number in them cites the file it was taken from. Before
 finishing any change run `ruff format`, `ruff check`, `mypy`, and `pytest`.
 

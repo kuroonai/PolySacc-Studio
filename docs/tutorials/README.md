@@ -1,7 +1,8 @@
 # Tutorials
 
-Nine worked examples for cellulose, from a dry nanocrystal to a charged
-surface under water. Each has a recipe file in [recipes/](recipes/) that runs
+Twelve worked examples: nine for cellulose, from a dry nanocrystal to a
+charged surface under water, and three for other polysaccharides written by
+the polymer generator. Each has a recipe file in [recipes/](recipes/) that runs
 as it is, the same build step by step on the command line, and the same build
 in the window.
 
@@ -16,6 +17,9 @@ in the window.
 | 7 | [A batch of runs](07_sweep.md) | none | `07_sweep.yaml` |
 | 8 | [One chain in water, for AMBER](08_chain_in_water.md) | GLYCAM06j-1 | `08_chain_in_water.yaml` |
 | 9 | [A methyl cellulose chain as a random coil, in water](09_methyl_cellulose_coil.md) | CHARMM36 | `09_methyl_cellulose_coil.yaml` |
+| 10 | [A dextran from a named polysaccharide, in water](10_dextran.md) | GLYCAM06j-1 | `10_dextran.yaml` |
+| 11 | [An arabinoxylan described by backbone and side chains](11_arabinoxylan.md) | CHARMM36 | `11_arabinoxylan.yaml` |
+| 12 | [A chitosan chain with counterions, in water](12_chitosan.md) | CHARMM36 | `12_chitosan.yaml` |
 
 Tutorial 4 is the most detailed. Read it first if you want a surface for
 adsorption studies.

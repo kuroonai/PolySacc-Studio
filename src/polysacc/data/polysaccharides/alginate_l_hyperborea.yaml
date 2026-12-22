@@ -1,0 +1,27 @@
+# Alginate (Laminaria hyperborea stipe).
+# Aarstad et al. 2017, table 1: fraction of guluronate F_G = 0.67, average
+# length of the guluronate blocks N(G>1) = 13.
+kind: polysaccharide
+id: alginate_l_hyperborea
+name: Alginate (Laminaria hyperborea stipe)
+description: >-
+  Beta-D-mannuronate (M) and alpha-L-guluronate (G), 1,4-linked, in blocks;
+  fraction of G 0.67, G blocks of 13 residues on average.
+sources:
+  - citation: "Aarstad O, et al. Polymers 9, 378 (2017)"
+    doi: 10.3390/polym9080378
+    note: "table 1: F_G = 0.67, N(G>1) = 13"
+backbone:
+  - unit: LGulpAa1-4
+    share: 0.67
+    block: 13
+  - unit: DManpAb1-4
+    share: 0.33
+    block: 6
+arrangement: blocks
+length: 60
+note: >-
+  Every G block has the average length of the source, and the length of the
+  M blocks (6) follows from the composition; the alternating MG blocks of
+  alginate are not set apart. No GLYCAM06j-1 units exist for these residues:
+  CHARMM36 only.

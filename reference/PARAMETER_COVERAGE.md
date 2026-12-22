@@ -16,7 +16,8 @@ How to read it:
 Files searched:
 
 - CHARMM36 (Feb 2026): `top_all36_carb.rtf`, `stream/carb/toppar_all36_carb_imlab.str`,
-  `toppar_all36_carb_model.str`, `toppar_water_ions.str`
+  `toppar_all36_carb_model.str`, `toppar_water_ions.str`; `par_all36_cgenff.prm` for the
+  parameters of general-force-field atom types that the carbohydrate files use
 - GLYCAM06j-1: `GLYCAM_06j-1.prep`, `GLYCAM_06j.dat`
 - GROMOS 56A6@CARBO: `56a6@CARBO_carbo.mtb`, `56a6@CARBO.ifp`, and the two
   GROMACS ports
@@ -37,8 +38,9 @@ Files searched:
 | Amylose | α-D-Glc (1→4) | `AGLC` + `14ab` (axial C1 on equatorial O4; built and assigned, Phase 6) | `4GA`, `0GA` (assigned, Phase 6) | all hexopyranose anomers and linkages listed in the mtb |
 | Amylopectin branch | α-D-Glc (1→6) | `16AT` (assigned, Phase 6) | 4,6-branch residue found by its atoms (assigned, Phase 6) | 1→6 blocks present; branch residue: check |
 | Chitin | β-D-GlcNAc (1→4) | `BGLCNA` + `14bb` (assigned, Phase 6) | `4YB`, `0YB` (assigned, Phase 6) | not found |
-| Chitosan | β-D-GlcN (1→4) | `2AGLC0` (neutral), `2AGLC1` (+1), `BGLCN` (+1) | not found in this bundle | not found |
+| Chitosan | β-D-GlcN (1→4) | `2AGLC0` (neutral), `BGLCN` (+1) + `14bb`, with the amine parameters of `par_all36_cgenff.prm` (assigned, builder gaps 2026-12-21); `2AGLC1` (+1) exists, not used | not found in this bundle: refused | not found |
 | Xylan | β-D-Xyl (1→4) | `BXYL` + `14bb` (assigned, Phase 6) | `4XB`, `0XB` (assigned, Phase 6) | not found (hexopyranoses only) |
+| Arabinoxylan, arabinan | α-L-Araf on Xyl (1→2), (1→3); α-L-Araf (1→5) | `ALARB`, `BLARB` + `FP12AB`, `FP13AB`, `FF15AT` and the other `FP` patches listed in `docs/BUILDER.md` (assigned, 2026-12-21); branches on O2/O3 of a furanose: not defined | `aD`, `aU` units (assigned, 2026-12-21) | not found |
 | Mannan | β-D-Man (1→4) | `BMAN` + `14bb` (assigned, Phase 6) | `4MB`, `0MB` (assigned, Phase 6) | present (all hexopyranose epimers) |
 | Xyloglucan | Glc backbone, α-Xyl (1→6), Gal, Fuc | `BGLC`, `AXYL`, `BGAL`, `AFUC` + `16AT`; branch patches: check | `4GB`, `0XA`: check; branch residues: check | not found (needs xylose) |
 | Alginate | β-D-ManA, α-L-GulA (1→4) | `BMANA` (−1), `ALGULA` (α-L-guluronic, −1) + `14bb`, `14aa`, `14ba`, `14ab` (assigned, Phase 6) | no mannuronate or guluronate unit in GLYCAM_06j-1.prep: refused | uronate blocks `MB4U`, `LA4U` named in the header |

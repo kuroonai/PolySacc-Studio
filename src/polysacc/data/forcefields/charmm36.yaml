@@ -15,6 +15,11 @@ source:
 files:
   - {path: "top_all36_carb.rtf", sha1: "35ad2cf091f39170e8a6814391f9013c1c343791"}
   - {path: "par_all36_carb.prm", sha1: "b66a8df162e271312b14d941638132faade9b720"}
+  # CGenFF parameters, of the same release. The stream file below gives some
+  # carbohydrate residues atoms of CGenFF types (the nitrogen of glucosamine
+  # and its hydrogens) and takes their bond and non-bonded parameters from
+  # this file. Read before the stream file, whose values replace these.
+  - {path: "par_all36_cgenff.prm", sha1: "320efbea21c07deb31cdf1c0f6252504a77a4b25"}
   - {path: "stream/carb/toppar_all36_carb_imlab.str", sha1: "ea018e516b6eb4cfd6740a41a47fb1ddc9914db0"}
 # Water. One model is read with the files above; choose another with
 # load_forcefield(..., water=<id>). Each file below also holds the ions.
@@ -128,6 +133,11 @@ water_models:
       citation: "Rick, J. Chem. Phys. 2004, 120, 6085-6093; header of non_charmm/toppar_water_ions_tip5p_ew.str of toppar_c36_feb26"
 # References as listed in the headers of the files themselves.
 citations:
+  - citation: "Vanommeslaeghe, Hatcher, Acharya, Kundu, Zhong, Shim, Darian, Guvench, Lopes,
+      Vorobyov, MacKerell, CHARMM general force field: a force field for drug-like molecules
+      compatible with the CHARMM all-atom additive biological force fields, J. Comput. Chem.
+      2010, 31, 671-690 (par_all36_cgenff.prm: the amine and ammonium groups of glucosamine)"
+    doi: "10.1002/jcc.21367"
   - citation: "Guvench, Greene, Kamath, Brady, Venable, Pastor, MacKerell, Additive empirical
       force field for hexopyranose monosaccharides, J. Comput. Chem. 2008, 29, 2543-2564
       (PMID 18470966)"

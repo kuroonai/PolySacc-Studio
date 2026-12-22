@@ -1,0 +1,34 @@
+# Glycogen, the first tiers of the model of mammalian glycogen.
+# Numbers and where they are stated:
+#   average chain length about 13 residues; inner (B) chains carry two branch
+#   points each, outer (A) chains none; tiers: Roach et al. 2012.
+#   7-10 % of the linkages are branch points: Cifuente et al. 2024.
+kind: polysaccharide
+id: glycogen
+name: Glycogen (four tiers)
+description: >-
+  Alpha-1,4 glucan chains of 13 residues, each inner chain carrying two
+  alpha-1,6 branches; four tiers of chains.
+sources:
+  - citation: "Roach PJ, Depaoli-Roach AA, Hurley TD, Tagliabracci VS. Glycogen and its metabolism: some new developments and old themes. Biochem J 441, 763-787 (2012)"
+    doi: 10.1042/bj20111416
+    note: "average chain length about 13 residues; B chains with two branch points, A chains unbranched; a full molecule has 12 tiers"
+  - citation: "Cifuente JO, Colleoni C, Kalscheuer R, Guerin ME. Architecture, function, regulation, and evolution of alpha-glucans metabolic enzymes in prokaryotes. Chem Rev 124, 4863-4934 (2024)"
+    doi: 10.1021/acs.chemrev.3c00811
+    note: "glycogen branching accounts for 7-10 % of the total linkages"
+backbone:
+  - unit: DGlcpa1-4
+length: 13
+branches:
+  - link: DGlcpa1-6
+    extension: DGlcpa1-4
+    length: 13
+    fraction: 0.154
+    generations: 3
+    spacing: 2
+torsion_search: {}
+note: >-
+  Two branches on a chain of 13 are a fraction of 0.154. Four tiers give 15
+  chains and 195 residues; a full molecule has up to 12 tiers. The places of
+  the two branch points on a chain are drawn at random, at least two residues
+  apart (a choice of this file).

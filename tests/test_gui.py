@@ -944,7 +944,7 @@ def test_the_window_keeps_every_tutorial_recipe_as_it_is(window):
     """A tutorial recipe opened in the window and saved again is the same recipe."""
     folder = Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
     recipes = sorted(folder.glob("*.yaml"))
-    assert len(recipes) == 9
+    assert len(recipes) == 12
     for path in recipes:
         recipe = load_recipe(path)
         window.set_recipe(recipe)
@@ -980,3 +980,70 @@ def test_torsion_search_in_the_form(window):
     assert window.recipe().structure.torsion_search is None
     panel.search.setChecked(True)
     assert not panel.coil.isChecked() and window.recipe().structure.coil is None
+
+
+def test_polymer_in_the_form(window):
+    """A polysaccharide from backbone and side chains: the form keeps the
+    recipe, writes the sequence, and a named one fills in its numbers."""
+    from polysacc.gui.polymer import BranchDialog, UnitDialog, UnitEditor
+
+    own = parse_recipe(
+        {
+            "seed": 3,
+            "structure": {
+                "type": "polymer",
+                "length": 30,
+                "backbone": [{"unit": "DManpb1-4"}],
+                "branches": [{"link": "DGalpa1-6", "fraction": 0.5, "pattern": "uniform"}],
+                "end": "OME",
+            },
+        }
+    )
+    window.set_recipe(own)
+    panel = window.structure
+    form = panel.polymer
+    assert panel.kind.currentData() == "polymer" and form.length.value() == 30
+    assert window.recipe() == own
+    assert form.sequence.endswith("DManpb1-OME") and "45 residues" in form.result.toPlainText()
+    # the seed of the project decides what is random
+    form.branches.set_entries([{"link": "DGalpa1-6", "fraction": 0.5}])
+    first = form.sequence
+    window.seed.setValue(4)
+    assert form.sequence != first
+
+    # a named polysaccharide fills the form; the recipe names only what differs
+    named = parse_recipe({"structure": {"type": "polymer", "polysaccharide": "dextran"}})
+    window.set_recipe(named)
+    assert form.length.value() == 100 and form.branches.entries[0]["fraction"] == 0.05
+    assert window.recipe() == named
+    form.length.setValue(40)
+    assert window.recipe().structure.length == 40
+    assert window.recipe().structure.branches is None
+    form.named.setCurrentIndex(form.named.findData("guar_galactomannan"))
+    assert form.backbone.entries[0]["unit"] == "DManpb1-4" and form.length.value() == 60
+    assert "doi:10.3390/molecules27238265" in form.about.toPlainText()
+
+    # what cannot be written is said in the form, not raised
+    form.backbone.set_entries([])
+    assert form.sequence == "" and form.result.toPlainText().startswith("No sequence yet")
+
+    # parts of a sequence are put together from the lists
+    editor = UnitEditor(window._options)
+    editor.residue.setCurrentIndex(editor.residue.findData("aDXylp"))
+    editor.position.setCurrentIndex(editor.position.findData("6"))
+    editor.text.setText("[")
+    editor._add()
+    editor.text.setText(editor.text.text() + "]")
+    editor.residue.setCurrentIndex(editor.residue.findData("bDGlcp"))
+    editor.position.setCurrentIndex(editor.position.findData("4"))
+    editor._add()
+    assert editor.value() == "[DXylpa1-6]DGlcpb1-4"
+    editor._back()
+    assert editor.value() == "[DXylpa1-6]"
+    unit = UnitDialog(window._options, {"unit": "LGulpAa1-4", "share": 2.0, "block": 5})
+    assert unit.value() == {"unit": "LGulpAa1-4", "share": 2.0, "block": 5}
+    branch = {"link": "DGlcpa1-6", "extension": "DGlcpa1-4", "length": [3, 6], "count": 2}
+    dialog = BranchDialog(window._options, branch)
+    assert dialog.value() == {**branch, "pattern": "random", "spacing": 0, "generations": 3 - 2}
+    exact = BranchDialog(window._options, {"link": "DGalpa1-6", "positions": [2, 7]})
+    assert exact.value() == {"link": "DGalpa1-6", "length": 1, "positions": [2, 7]}

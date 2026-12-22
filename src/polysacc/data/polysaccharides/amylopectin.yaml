@@ -1,0 +1,30 @@
+# Amylopectin, as a small cluster of chains.
+# Numbers and where they are stated (Pfister et al. 2020):
+#   4-5 % alpha-1,6 linkages;
+#   chain lengths: A chains peak at about 13 residues, B1 chains at about 22.
+kind: polysaccharide
+id: amylopectin
+name: Amylopectin (cluster of chains)
+description: >-
+  Alpha-1,4 glucan chains joined by alpha-1,6 branch points on 4 to 5 % of the
+  residues; chains of 13 to 22 residues, branches on branches.
+sources:
+  - citation: "Pfister B, Zeeman SC, Rugen MD, Field RA, Ebenhoh O, Raguin A. Theoretical and experimental approaches to understand the biosynthesis of starch granules in a physiological context. Photosynth Res 145, 55-70 (2020)"
+    doi: 10.1007/s11120-019-00704-y
+    note: "4-5 % alpha-1,6 linkages; A chains peak at a length of about 13, B1 chains at about 22"
+backbone:
+  - unit: DGlcpa1-4
+length: 40
+branches:
+  - link: DGlcpa1-6
+    extension: DGlcpa1-4
+    length: [13, 22]
+    fraction: 0.045
+    generations: 3
+    spacing: 2
+torsion_search: {}
+note: >-
+  A model of a few chains, not of a whole molecule (which has thousands of
+  chains in clusters). The side-chain lengths are drawn evenly between the
+  peak lengths of A and B1 chains; longer B2 and B3 chains are left out. The
+  spacing of two residues between branch points is a choice of this file.

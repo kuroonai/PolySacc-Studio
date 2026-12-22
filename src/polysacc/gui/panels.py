@@ -170,6 +170,7 @@ class StructurePanel(QGroupBox):
         self.kind = QComboBox()
         self.kind.addItem("Crystal", "crystal")
         self.kind.addItem("Molecule from a sequence", "chain")
+        self.kind.addItem("Polysaccharide from backbone and side chains", "polymer")
         self.crystal = _combo({key: entry["name"] for key, entry in options["crystals"].items()})
 
         self.by_faces = QRadioButton("Bounded by crystal faces")
@@ -270,10 +271,22 @@ class StructurePanel(QGroupBox):
         self.sequence = QLineEdit()
         self.sequence.setPlaceholderText("sequence in condensed notation, see docs/BUILDER.md")
         self.allow_overlap = QCheckBox("build even if atoms come too close")
+        # a sequence that is typed, or one written from a description; the
+        # options for the shape below are the same for both
+        from polysacc.gui.polymer import PolymerForm  # the form uses the helpers above
+
+        self.polymer = PolymerForm(options)
+        self._typed = typed = QWidget()
+        typed_form = QFormLayout(typed)
+        typed_form.setContentsMargins(0, 0, 0, 0)
+        typed_form.addRow("Sequence", self.sequence)
+        self.sources = QStackedWidget()
+        self.sources.addWidget(typed)
+        self.sources.addWidget(self.polymer)
         chain_page = QWidget()
         chain_form = QFormLayout(chain_page)
         chain_form.setContentsMargins(0, 0, 0, 0)
-        chain_form.addRow("Sequence", self.sequence)
+        chain_form.addRow(self.sources)
         chain_form.addRow("", self.allow_overlap)
         self.coil = QCheckBox("random coil")
         self.coil.setToolTip(
@@ -318,7 +331,7 @@ class StructurePanel(QGroupBox):
         layout.addRow("Type", self.kind)
         layout.addRow(self.pages)
 
-        self.kind.currentIndexChanged.connect(self.pages.setCurrentIndex)
+        self.kind.currentIndexChanged.connect(self._kind_changed)
         self.crystal.currentIndexChanged.connect(self._fill_face_menu)
         self._fill_face_menu()
         self._section_group.buttonToggled.connect(self._section_changed)
@@ -347,6 +360,7 @@ class StructurePanel(QGroupBox):
             self.periodic_chain.toggled,
             self.padding.valueChanged,
             self.sequence.textChanged,
+            self.polymer.changed,
             self.allow_overlap.toggled,
             self.coil.toggled,
             self.coil_spread.valueChanged,
@@ -356,6 +370,14 @@ class StructurePanel(QGroupBox):
             self.search_clearance.valueChanged,
         ):
             signal.connect(self.changed)
+
+    def _kind_changed(self) -> None:
+        kind = self.kind.currentData()
+        self.pages.setCurrentIndex(0 if kind == "crystal" else 1)
+        self.sources.setCurrentIndex(1 if kind == "polymer" else 0)
+        # the stack is as tall as the page shown, not as the tallest
+        shown = self.polymer if kind == "polymer" else self._typed
+        self.sources.setMaximumHeight(shown.sizeHint().height())
 
     def _coil_changed(self) -> None:
         if self.coil.isChecked() and self.search.isChecked():
@@ -443,12 +465,13 @@ class StructurePanel(QGroupBox):
         return chosen
 
     def data(self) -> dict[str, Any]:
-        if self.kind.currentData() == "chain":
-            chain: dict[str, Any] = {
-                "type": "chain",
-                "sequence": self.sequence.text().strip(),
-                "allow_overlap": self.allow_overlap.isChecked(),
-            }
+        if self.kind.currentData() in ("chain", "polymer"):
+            chain: dict[str, Any]
+            if self.kind.currentData() == "polymer":
+                chain = self.polymer.data()
+            else:
+                chain = {"type": "chain", "sequence": self.sequence.text().strip()}
+            chain["allow_overlap"] = self.allow_overlap.isChecked()
             if self.coil.isChecked():
                 chain["coil"] = {
                     "spread": self.coil_spread.value(),
@@ -505,7 +528,10 @@ class StructurePanel(QGroupBox):
         if search is not None:
             self.search_step.setValue(search.get("step", 30.0))
             self.search_clearance.setValue(search.get("clearance", 3.0))
-        if structure["type"] == "chain":
+        self._kind_changed()
+        if structure["type"] == "polymer":
+            self.polymer.load(structure)
+        if structure["type"] != "crystal":
             return
         if structure.get("center") not in (None, [0.0, 0.0]):
             self._extra["center"] = structure["center"]  # no widget; kept as it is
@@ -859,9 +885,9 @@ class ModificationsPanel(QGroupBox):
             self.set_steps(steps)
 
     def data(self) -> dict[str, Any] | None:
-        if not self.steps:
-            return None
         ion = self.counterion.currentData()
+        if not self.steps and ion is None:
+            return None  # counterions alone are kept: residues can carry the charge
         counterions = None if ion is None else {**self._extra, "ion": ion}
         return {
             "steps": [dict(step) for step in self.steps],

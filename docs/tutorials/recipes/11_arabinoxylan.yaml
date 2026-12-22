@@ -1,0 +1,18 @@
+# Tutorial 11: an arabinoxylan piece described by backbone and side chains, in water.
+kind: recipe
+name: arabinoxylan
+seed: 11                     # decides where the random side chains go
+structure_files: [gro]
+structure:
+  type: polymer
+  backbone:
+  - {unit: DXylpb1-4}        # beta-1,4-linked xylose
+  length: 24                 # backbone units
+  branches:
+  - {link: LArafa1-3, fraction: 0.25, pattern: uniform}   # every fourth xylose, on O3
+  - {link: LArafa1-2, count: 2}                           # two more, on O2, at random
+solvate: {padding: 10.0}
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+output: out/11_arabinoxylan

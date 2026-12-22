@@ -1,0 +1,24 @@
+# Locust bean (carob) galactomannan: mannose to galactose 4:1 (see the notes of the sources).
+kind: polysaccharide
+id: locust_bean_galactomannan
+name: Locust bean (carob) galactomannan
+description: >-
+  Beta-1,4 mannan with single alpha-1,6 galactose side units; mannose to
+  galactose 4:1.
+sources:
+  - citation: "Petitjean M, Isasi JR. Locust bean gum, a vegetable hydrocolloid with industrial and biopharmaceutical applications. Molecules 27, 8265 (2022)"
+    doi: 10.3390/molecules27238265
+    note: "beta-1,4 mannan main chain with single alpha-1,6 galactose side units; mannose to galactose: guar gum 2:1, locust bean gum 4:1"
+  - citation: "Flores Garcia Y, et al. Foods 14, 1587 (2025)"
+    doi: 10.3390/foods14091587
+    note: "mannose to galactose 2:1 for guar gum and 4:1 for locust bean gum; galactose units placed at random, with regions of high and of low substitution"
+backbone:
+  - unit: DManpb1-4
+length: 60
+branches:
+  - link: DGalpa1-6
+    fraction: 0.25
+note: >-
+  The galactose units are placed at random. The ratio varies with the source
+  and the extraction; published values differ (1.5 to 2 for guar, 3.5 to 4
+  for locust bean).

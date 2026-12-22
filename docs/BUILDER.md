@@ -15,6 +15,12 @@ branched = build_glycan("DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH")
 amylopectin_branch = build_glycan("DGlcpa1-6[{DGlcpa1-4}4]DGlcpa1-4{DGlcpa1-4}3DGlcpa1-OH")
 ```
 
+A polysaccharide need not be written out residue by residue: the polymer
+generator writes the sequence from the units of the backbone, their number
+and the side chains, with named polysaccharides (dextran, amylopectin,
+glycogen, galactomannans and others) as starting points. See
+`docs/POLYMERS.md`.
+
 The result is a `System`, as from the other builders: it can be
 functionalized (`polysacc.chem`), solvated, given a force field
 (`polysacc.ff.assign`) and exported (`docs/EXPORT.md`).
@@ -68,6 +74,9 @@ units = [
 | `aLIdopA` | alpha-L-iduronate (charge -1) | `AIDOA` | `uA` |
 | `aLFucp`, `bLFucp` | alpha-, beta-L-fucopyranose (6-deoxy) | `AFUC`, `BFUC` | `fA`, `fB` |
 | `aLRhap`, `bLRhap` | alpha-, beta-L-rhamnopyranose (6-deoxy) | `ARHM`, `BRHM` | `hA`, `hB` |
+| `bDGlcpN`, `aDGlcpN` | beta-, alpha-D-glucosamine, ammonium form (charge +1) | `BGLCN`, `AGLCN` | none in GLYCAM06j-1 |
+| `bDGlcpN0` | beta-D-glucosamine, neutral amine | `2AGLC0` | none in GLYCAM06j-1 |
+| `aLAraf`, `bLAraf` | alpha-, beta-L-arabinofuranose (five-membered ring) | `ALARB`, `BLARB` | `aD`, `aU` |
 
 In a sequence the part after the ring letter names the variant: `DGlcpNAcb1-4`,
 `DGalpAa1-4`, `LGulpAa1-4`. With these residues the builder makes chains of
@@ -81,6 +90,9 @@ In a sequence the part after the ring letter names the variant: `DGlcpNAcb1-4`,
 | glucuronoxylan branch | `DGlcpAa1-2DXylpb1-4DXylpb1-OH` | CHARMM36, GLYCAM06 |
 | chondroitin repeat | `DGlcpAb1-3DGalpNAcb1-OH` | CHARMM36, GLYCAM06 |
 | rhamnan piece | `LRhapa1-2LRhapa1-3LRhapa1-OH` | CHARMM36, GLYCAM06 |
+| chitosan | `{DGlcpNb1-4}2DGlcpN0b1-4DGlcpNAcb1-4DGlcpN0b1-4DGlcpNb1-OH` | CHARMM36 only |
+| arabinoxylan piece | `DXylpb1-4[LArafa1-3]DXylpb1-4[LArafa1-2]DXylpb1-4DXylpb1-OH` | CHARMM36, GLYCAM06 |
+| arabinan (backbone) | `{LArafa1-5}5LArafa1-OH` | CHARMM36, GLYCAM06 |
 
 These are single chains with starting torsions, not crystal packings. The
 uronate residues carry a charge of -1 as built; counterions (`counterions` in
@@ -89,6 +101,33 @@ added groups. The N-acetyl group of GLYCAM06 has 1-4 scaling factors that
 differ from those of the sugar, which the AMBER files carry but the GROMACS
 and LAMMPS writers do not write yet: with GLYCAM06, export N-acetylated
 sugars to AMBER.
+
+**Glucosamine.** CHARMM36 has the residue in two forms, and the choice is
+the user's: `DGlcpN` is the ammonium form (charge +1), `DGlcpN0` the neutral
+amine (beta anomer only). The amine of chitosan has a pKa of about 6.5, so
+both forms occur near neutral pH; a chain can mix them with N-acetylated
+residues. The nitrogen and its hydrogens have atom types of the CHARMM
+general force field, whose parameters are read from `par_all36_cgenff.prm`
+of the same release (`docs/FORCEFIELDS.md`). Counterions for the ammonium
+groups are anions (`counterions: {ion: chloride}`). GLYCAM06j-1 has no
+glucosamine unit in the files read: assignment is refused, not approximated.
+
+**L-arabinofuranose.** A five-membered ring of C1 to C4 and O4, with C5
+outside it; the hydroxyl sites are O1, O2, O3 and O5. What the force-field
+files give decides what can be built:
+
+- As the donor (bonded from its C1) it links to positions 2, 3, 4 and 6 of a
+  pyranose and to O5 of another arabinofuranose (the backbone of arabinan);
+  see the linkage table below.
+- As the acceptor it takes a furanose on O5 only. No linkage is defined to
+  its O2 or O3 (the side chains of arabinan), nor from a pyranose to any of
+  its positions: the CHARMM36 files have patches for some of these, but do
+  not say which arrangement at the ring carbon each is for.
+- No modification can be placed on it, the methyl glycoside included: the
+  patches and units of the modification definitions are those of six-membered
+  rings, and assignment refuses the structure and says why.
+- CHARMM36 marks its 1->5 arabinose patch as not validated against crystal
+  structures (comment of patch `AR15`); treat arabinan as a starting model.
 
 **L sugars.** The torsions of a linkage definition are those of D sugars in
 the 4C1 chair. A ring of the other handedness with the same axial or
@@ -111,6 +150,22 @@ residues, so the sequence text needs no linkage names.
 | `l14_...` (four) | `14aa`, `14ab`, `14ba`, `14bb` |
 | `l16_ax_ex`, `l16_eq_ex` | `16AT`, `16BT` |
 | `b14` | `14bb`, with the torsions of the cellulose I-beta crystal; used when named |
+| `f12_tr_eq` | `FP12AB`: from a furanose to position 2 of a pyranose |
+| `f13_tr_ax`, `f13_tr_eq`, `f13_ci_ax`, `f13_ci_eq` | `FP13AA`, `FP13AB`, `FP13BA`, `FP13BB` |
+| `f14_tr_ax`, `f14_ci_ax`, `f14_ci_eq` | `FP14AA`, `FP14BA`, `FP14BB` |
+| `f15_tr_ex` | `FF15AT`: from a furanose to O5 of a furanose |
+| `f16_ci_ex` | `FP16BT` |
+
+A five-membered ring has no axial and equatorial positions that hold for all
+its shapes. The donor of an `f` linkage is `trans` or `cis` instead: its
+C1-O bond is on the other or on the same side of the ring as the carbon
+outside the ring (C5 of arabinofuranose). Alpha-furanoses of the D and of the
+L series are `trans`, beta-furanoses `cis`. The patch names carry this as
+their third letter (A, B), which the data tool checks against the improper
+torsion at C1 in the table of each patch; the comments of some of these
+patches name the orientations differently, and the names and tables are
+followed. Only the combinations the files hold are defined: a `trans` donor
+on an axial position 2, for example, has no patch and is refused.
 
 GLYCAM06 has no linkage entries: it names each residue by the positions that
 are linked (`4GB`, `0GA`, ...), and the assignment finds that name.
@@ -261,8 +316,18 @@ search cannot be combined.
   takes the lengths of its bonds and the angles at it from the equilibrium
   values of `par_all36_carb.prm` instead (C-O 1.260 A, C5-C6 1.480 A,
   C5-C6-O 114 and O-C-O 132 degrees), as IC PARAMETERS does in CHARMM. Other
-  kinds of atoms (amines, sulfates as part of the
-  residue) need the tool extended first.
+  kinds of atoms (sulfates as part of the residue) need the tool extended
+  first. For the residues in `PLACEHOLDERS_FROM_PARAMETERS` (glucosamine:
+  the hydrogens of the nitrogen) placeholders are filled as CHARMM fills
+  them: a length or angle that another entry of the table gives is taken
+  from there, the others are equilibrium values of `par_all36_carb.prm`,
+  `par_all36_cgenff.prm` and the parameter section of the stream file. The
+  torsions of these placeholder entries put a hydrogen almost on the one the
+  table places, so the tool sets the hydrogens 120 and 240 degrees about the
+  C-N bond from that one instead.
+- A furanose: the tool finds the ring oxygen (O4 or O5) and writes the ring
+  with it; `FURANOSE_LINKAGES` lists the patches of the stream file for
+  linkages from a furanose.
 - Any other residue or linkage: write a definition file by hand, as described
   in `docs/ARCHITECTURE.md`; give its source.
 - A linkage takes part in the automatic choice when its `donor.orientation`
@@ -303,10 +368,13 @@ straight, 279 A with a spread of 15 degrees, 165 A with 30, 155 A with 60
 - Coils with torsions drawn from published energy maps of the linkages; a
   coil with a set radius of gyration or inside a given box.
 
-- Residues other than those above: glucosamine (CHARMM36 has it, with a
-  charge of +1; GLYCAM06j-1 has no unit in these files), beta-L-iduronate,
-  arabinose and the other furanoses (the tool and the builder assume a
-  six-membered ring).
+- Residues other than those above: beta-L-iduronate, D-arabinofuranose and
+  the other furanoses (ribose, galactofuranose, fructose), alpha-D-glucosamine
+  as the neutral amine (CHARMM36 has the beta anomer only).
+- Linkages to O2 and O3 of a furanose, and from a pyranose to a furanose.
+- Modifications on a furanose.
+- Named polysaccharides whose numbers were not read in a source: xyloglucan,
+  arabinoxylan (`docs/POLYMERS.md`).
 - Linkage definitions with torsions from published structures for the
   linkages that the torsion search has to turn.
 - Linkages from a position other than 1 (ketoses, sialic acids) and 1<->1.

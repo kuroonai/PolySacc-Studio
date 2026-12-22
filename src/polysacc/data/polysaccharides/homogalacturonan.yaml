@@ -1,0 +1,15 @@
+# Homogalacturonan, the linear part of pectin (Gawkowska et al. 2018).
+kind: polysaccharide
+id: homogalacturonan
+name: Homogalacturonan (pectin)
+description: Alpha-1,4 galacturonan; linear, 72 to 100 residues or more.
+sources:
+  - citation: "Gawkowska D, Cybulska J, Zdunek A. Structure-related gelling of pectins and linking with other natural compounds: a review. Polymers 10, 762 (2018)"
+    doi: 10.3390/polym10070762
+    note: "the homogalacturonan backbone of apple, citrus and sugar beet pectin has at least 72-100 galacturonic acid residues"
+backbone:
+  - unit: DGalpAa1-4
+length: 100
+note: >-
+  Every residue is the carboxylate. The methyl esters and acetyl groups of
+  native pectin are not modelled.

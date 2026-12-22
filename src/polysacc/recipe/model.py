@@ -14,6 +14,8 @@ from typing import Annotated, Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from polysacc.defs.models import BackboneUnit, BranchDef
+
 Hkl = tuple[int, int, int]
 Engine = Literal["gromacs", "charmm", "namd", "amber", "lammps"]
 StructureFormat = Literal["pdb", "gro", "cif", "xyz"]
@@ -121,6 +123,39 @@ class ChainSpec(_Model):
     def _one_shape(self) -> ChainSpec:
         if self.coil is not None and self.torsion_search is not None:
             raise ValueError("give coil or torsion_search, not both")
+        return self
+
+
+class PolymerSpec(_Model):
+    """A single molecule whose sequence is written from a description: the
+    repeating units of the backbone (``backbone``), their number
+    (``length``) and arrangement, and the kinds of side chain (``branches``).
+
+    ``polysaccharide`` names a definition that gives these; what is given
+    here as well replaces the value of the definition. Without it,
+    ``backbone`` and ``length`` are needed. What is random (the order of
+    mixed units, the places and lengths of the side chains) follows the seed
+    of the recipe. The shape options are those of a chain.
+    """
+
+    type: Literal["polymer"]
+    polysaccharide: str | None = None
+    backbone: tuple[BackboneUnit, ...] | None = Field(default=None, min_length=1)
+    length: int | None = Field(default=None, ge=1)
+    arrangement: Literal["random", "blocks", "alternating"] | None = None
+    block_length: int | None = Field(default=None, ge=1)
+    branches: tuple[BranchDef, ...] | None = None
+    end: Literal["OH", "OME"] = "OH"
+    allow_overlap: bool = False
+    coil: CoilSpec | None = None
+    torsion_search: TorsionSearchSpec | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> PolymerSpec:
+        if self.coil is not None and self.torsion_search is not None:
+            raise ValueError("give coil or torsion_search, not both")
+        if self.polysaccharide is None and (self.backbone is None or self.length is None):
+            raise ValueError("a polymer needs a polysaccharide, or backbone and length")
         return self
 
 
@@ -252,7 +287,7 @@ class Recipe(_Model):
     name: Name = "system"
     seed: int = Field(default=0, ge=0)
     definitions: tuple[str, ...] = ()
-    structure: CrystalSpec | ChainSpec = Field(discriminator="type")
+    structure: CrystalSpec | ChainSpec | PolymerSpec = Field(discriminator="type")
     functionalize: FunctionalizeSpec | None = None
     cell: CellSpec | None = None
     solvate: SolvateSpec | None = None

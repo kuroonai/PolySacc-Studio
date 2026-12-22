@@ -285,10 +285,26 @@ class _Typing:
                     f"{names[j]} in {_where(system, int(resindex[j]))} is not a recorded linkage"
                 )
 
+    def _other_ring(self, res: int, mod_id: str, label: str) -> bool:
+        """Report a modification on a residue whose ring is not six-membered:
+        the patches and units of the modification definitions are those of
+        pyranoses, and give the atoms of another ring the wrong types."""
+        definition = self.registry.residue(str(self.system.res_defs[res]))
+        if len(definition.ring) in (0, 6):
+            return False
+        self.problems.append(
+            f"{_where(self.system, res)}: modification {mod_id} at site {label} is on a "
+            f"{len(definition.ring)}-membered ring; the parameters of the modification "
+            f"definitions for force field {self.ff.id} are those of six-membered rings"
+        )
+        return True
+
     def modifications(self) -> None:
         system = self.system
         for res in range(system.n_residues):
             for label, mod_id in system.res_mods[res].items():
+                if self._other_ring(res, mod_id, label):
+                    continue
                 modification = self.registry.modification(mod_id)
                 sites = modification.forcefields.get(self.ff.id, {})
                 if label not in sites:
@@ -379,6 +395,9 @@ class _UnitTyping(_Typing):
             rename = dict(mapping.atoms)
             adjustments = []
             for label, mod_id in system.res_mods[res].items():
+                if self._other_ring(res, mod_id, label):
+                    ok = False
+                    continue
                 modification = self.registry.modification(mod_id)
                 sites = modification.forcefields.get(self.ff.id, {})
                 entry = sites.get(label)

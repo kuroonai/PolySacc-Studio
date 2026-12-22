@@ -5,6 +5,35 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+- Polymer generator: a polysaccharide is described by the units of its
+  backbone (with shares, placed at random, in blocks or in turn), the number
+  of units, and its side chains (a fraction of the residues, a number, or
+  exact residues; random or evenly spaced; a smallest spacing; branches on
+  branches), and the sequence is written from that, the same for the same
+  seed. Recipe type `polymer`, `polysacc build polymer`, and a third
+  structure type in the window where units are put together from lists and
+  buttons. Thirteen named polysaccharides with numbers from the literature
+  (`polysacc list polysaccharides`). See `docs/POLYMERS.md`.
+- Glucosamine (CHARMM36 only): the ammonium form `DGlcpN` (alpha and beta,
+  charge +1) and the neutral amine `DGlcpN0` (beta), for chitosan chains with
+  any mix of the two and N-acetylglucosamine.
+- L-arabinofuranose (`LAraf`, alpha and beta), the first five-membered ring,
+  with linkages from it to positions 2, 3, 4 and 6 of a pyranose and to O5 of
+  another arabinofuranose, in both force fields. Modifications on a furanose
+  are refused.
+- **CHARMM36 now reads a fifth file, `par_all36_cgenff.prm`,** from the same
+  `toppar` directory. It is part of the same release; a directory that was
+  unpacked from the archive has it.
+- Sequences can be written back in the short form (`format_sequence`).
+- `polysacc build chain` and `build polymer` take `--counterion ION` for
+  molecules whose residues carry the charge themselves; the window keeps
+  counterions that are chosen without a modification step (it dropped them
+  before).
+- Three more tutorials (10 to 12): a dextran from the named polysaccharide,
+  an arabinoxylan from backbone and side chains, a chitosan chain with
+  chloride counterions. Each was minimized in GROMACS as written.
+- The manual has a section on the polymer generator.
+
 - Methyl glycosides: a sequence that ends in `-OME` instead of `-OH` has a
   methyl group on O1 of the reducing end, with complete topologies in
   CHARMM36 (patch `1BOME` or `1AOME`, by the orientation of O1) and in
