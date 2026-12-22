@@ -54,6 +54,28 @@ All notable changes to PolySacc Studio. Versions follow
 - The release workflow uploads the Python package to PyPI (trusted publisher;
   `packaging/README.md`).
 
+### Checked after the release (2026-12-22)
+
+With `packaging/install_test.sh` as for 0.1.0: an empty home directory, a
+search path of the system alone, the force-field files as a user downloads
+them (CHARMM36, GLYCAM06j-1 and the AmberTools water files).
+
+| System | What ran | Result |
+| --- | --- | --- |
+| Ubuntu 24.04, Debian 13, Fedora 43: bare container images, no Python | AppImage and `.tar.gz`; the twelve recipes; the command-line steps of every tutorial that has them | passed; the same atom counts on every system, as in the tutorial pages |
+| Ubuntu 24.04 with the base display libraries added | the window, offscreen, from the `.tar.gz` and from the AppImage | started and stayed open |
+| Windows 11: the installer, silent, for the current user; then a search path of Windows alone | the twelve recipes; the command-line steps; the window, offscreen; the uninstaller | passed, with one fault: the uninstaller left the installation directory on the search path (corrected after 0.3.0, see "Unreleased") |
+
+Limits: the files tried were built from the source of the tag on this
+computer (Windows) and in an Ubuntu 24.04 container (Linux), as the workflow
+builds them; they are not the files attached to the release. The script used
+was the corrected one of "Unreleased", since the one of the tag leaves out
+tutorials 10 to 12. The Windows run was on a computer with the development
+tools installed, with the environment stripped. Tutorial 5 ran with the
+built-in lattice. The macOS disk image has not been tried. Tutorials 10 to
+12 were minimized in GROMACS from the development environment, not from an
+installed copy.
+
 ## 0.2.0 (2026-12-21)
 
 More residues for molecules built from a sequence, a search for starting
