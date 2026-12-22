@@ -56,7 +56,7 @@ Files searched:
 | Sulfate half-ester (chain ends) | O1, O4 | `1BSUF`, `4BSUF` (−1) (assigned) | not assigned | not found |
 | O-acetyl | O2, O3, O6; O4 on the non-reducing end | `2BAC`, `3BAC`, `6TAC`; `4BAC` (assigned) | `ACX` (+0.008 on the ring carbon, per the prep comment) | not found |
 | O-methyl | O2, O3, O6 | `2BOME`, `3BOME`, `6TOME` | `MEX` (charge adjustment on the nearest carbon) | not found |
-| O-methyl (chain ends) | O1, O4 | `1BOME`, `4BOME` (assigned); `OMEB` is the older form of `1BOME` | `OME` for O1 (not assigned yet) | `GLBM` and `GL4M` in the CARBO_R port |
+| O-methyl (chain ends) | O1, O4 | `1BOME`, `4BOME` (assigned), and `1AOME` for an axial O1; `OMEB` and `OMEA` are the older forms of `1BOME` and `1AOME` | `OME` for O1 (assigned: the methyl glycoside residue, in place of `ROH`) | `GLBM` and `GL4M` in the CARBO_R port |
 | Phosphate monoester, three protonation states | O2, O3; O1 on the reducing end | `2BPH1`, `3BPH1`, `1BPH1` (−1); `2BPH`, `3BPH`, `1BPH` (−2); `2BPH0`, `3BPH0`, `1BPH0` (0) (all assigned) | not found | not found |
 | Phosphate monoester | O6 | patches `6TPH1`, `6TPH`, `6TPH0` exist, but the angle `CC321-OC30P-PC` and the torsions `CC321-OC30P-PC-OC2DP`, `CC321-OC30P-PC-OC312`, `HCA2-CC321-OC30P-PC` are commented out in `toppar_all36_carb_imlab.str`, which refers to `stream/na/toppar_all36_na_rna_modified.str` for them (a file for modified RNA that is not read): **refused** | not found | not found |
 | Phosphate monoester | O4 on the non-reducing end | patches `4BPH1`, `4BPH`, `4BPH0` exist, but the torsion `CC3163-CC3161-OC30P-PC` is in none of the files read: **refused** | not found | not found |

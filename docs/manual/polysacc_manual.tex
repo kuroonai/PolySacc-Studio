@@ -1242,6 +1242,17 @@ $\beta$-D-mannuronate (\code{DManpA}) and $\alpha$-L-guluronate (\code{LGulpA}),
 (1$\to$2), (1$\to$3), (1$\to$4) and (1$\to$6) linkages. \code{polysacc list} shows the
 ids.
 
+The last residue is the reducing end and is written with \code{-OH}. Write
+\code{-OME} instead for a \textbf{methyl glycoside}: a methyl group on O1 fixes the end
+as the anomer that is written, as in methyl $\beta$-cellobioside,
+
+\begin{lstlisting}
+polysacc build chain "DGlcpb1-4DGlcpb1-OME" -p methyl_cellobioside
+\end{lstlisting}
+
+Both force fields have parameters for it. The log names the end group, and it is not
+counted in the degree of substitution.
+
 \begin{lstlisting}
 polysacc build chain "{DGlcpNAcb1-4}5DGlcpNAcb1-OH" -p chitin
 polysacc build chain "{DGalpAa1-4}5DGalpAa1-OH" -p pectin
@@ -1373,7 +1384,7 @@ Id & Group & Charge & CHARMM36 & GLYCAM06 \\
 \code{phosphate\_acid} & dihydrogen phosphate monoester, $-$O$-$PO$_3$H$_2$ & 0 & O2, O3; O1 & none \\
 \code{amine} & primary amine in place of the hydroxyl group, $-$NH$_2$ (neutral) & 0 & O6 & none \\
 \code{acetyl} & acetate ester (O-acetyl) & 0 & O2, O3, O6; O4 & O2, O3, O6 \\
-\code{methyl} & methyl ether (O-methyl) & 0 & O2, O3, O6; O1, O4 & O2, O3, O6 \\
+\code{methyl} & methyl ether (O-methyl) & 0 & O2, O3, O6; O1, O4 & O2, O3, O6; O1 \\
 \bottomrule
 \end{tabularx}
 

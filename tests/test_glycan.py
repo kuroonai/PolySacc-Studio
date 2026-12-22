@@ -14,6 +14,7 @@ from scipy.spatial import cKDTree
 from polysacc.build import (
     Coil,
     CoilError,
+    EndGroupWarning,
     TorsionSearch,
     TorsionSearchError,
     Unit,
@@ -28,6 +29,7 @@ from polysacc.build.glycan import (
     SequenceError,
     site_orientation,
 )
+from polysacc.chem import Step, Target, add_end_group, functionalize
 from polysacc.core.geometry import angle, dihedral
 from polysacc.ff import IncompleteTopologyError, assign, forcefield_directory, load_forcefield
 from polysacc.validate.energy import single_point_energy
@@ -490,6 +492,72 @@ def test_templates_have_sound_bonds_and_no_contacts(registry):
     assert np.linalg.norm(np.array(acetyl["N"]) - np.array(acetyl["C"])) == pytest.approx(
         1.3365, abs=1e-3
     )
+
+
+def test_methyl_glycoside_ending(registry):
+    units = parse_sequence("DGlcpb1-4DGlcpb1-OME", registry)
+    assert [u.end for u in units] == ["OH", "OME"] and units[1].parent is None
+    with pytest.raises(SequenceError, match="no ending -XYZ"):
+        parse_sequence("DGlcpb1-XYZ", registry)
+    with pytest.raises(SequenceError, match="only the last residue may end in -OME"):
+        parse_sequence("DGlcpb1-OMEDGlcpb1-OH", registry)
+    plain = build_glycan("DGlcpb1-4DGlcpb1-OH", registry)
+    assert "end_group" not in plain.provenance and add_end_group(plain, registry) is plain
+    # the builder records the ending and says that it did not add the group
+    with pytest.warns(EndGroupWarning, match="add_end_group"):
+        built = build_glycan("DGlcpb1-4DGlcpb1-OME", registry)
+    assert np.array_equal(built.xyz, plain.xyz)
+    assert built.provenance["end_group"] == {
+        "ending": "OME", "modification": "methyl", "residue": 1, "site": "O1", "added": False,
+    }  # fmt: skip
+    ended = add_end_group(built, registry)
+    assert ended.n_atoms == plain.n_atoms + 3  # CH3 for the hydrogen of O1
+    assert ended.res_mods[1] == {"O1": "methyl"} and ended.res_mods[0] == {}
+    assert ended.provenance["end_group"]["added"]
+    assert "functionalization" not in ended.provenance
+    assert add_end_group(ended, registry) is ended
+    names = ended.names[ended.resindex == 1].tolist()
+    assert "HO1" not in names and {"CM1", "HM11", "HM12", "HM13"} <= set(names)
+    i, j = np.nonzero(ended.names == "O1")[0][-1], np.nonzero(ended.names == "CM1")[0][0]
+    assert np.linalg.norm(ended.xyz[i] - ended.xyz[j]) == pytest.approx(1.4222, abs=1e-3)
+    # the end group is part of the molecule, not of its degree of substitution
+    _, report = functionalize(ended, [Step("methyl", Target(count=1))], seed=1, registry=registry)
+    assert report.substituents == 1 and report.degree_of_substitution == pytest.approx(0.5)
+    assert "O1" not in report.ds_by_position
+
+
+@pytest.mark.parametrize("ff_id", ["charmm36", "glycam06"])
+def test_methyl_glycosides_get_a_complete_topology(registry, ff_id):
+    if not REAL[ff_id].is_dir():
+        pytest.skip("the force-field files are not here")
+    forcefield = load_forcefield(ff_id, REAL[ff_id])
+    cases = [
+        ("DGlcpb1-OME", "1BOME", 0),
+        ("DGlcpa1-OME", "1AOME", 0),
+        ("DManpa1-6[DManpa1-3]DManpa1-OME", "1AOME", 0),
+        ("LFucpa1-OME", "1AOME", 0),
+        ("DGlcpAb1-3DGlcpNAcb1-OME", "1BOME", -1),
+    ]
+    for text, patch, charge in cases:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", EndGroupWarning)
+            built = add_end_group(build_glycan(text, registry), registry)
+        system, topology = assign(built, forcefield, registry=registry)
+        assert topology.complete, text
+        assert float(topology.charges.sum()) == pytest.approx(charge, abs=1e-6), text
+        root = built.provenance["end_group"]["residue"]
+        atoms = np.nonzero(system.resindex == root)[0]
+        methyl = {system.names[a]: a for a in atoms if system.names[a] in ("O1", "CM1", "HM11")}
+        if ff_id == "charmm36":
+            # one patch for the axial and one for the equatorial O1
+            assert (patch, (root,)) in topology.patches, text
+            assert topology.types[methyl["CM1"]] == "CC331", text
+        else:
+            # the residue OME holds the methyl group and the glycosidic oxygen
+            assert topology.types[methyl["O1"]] == "Os" and topology.types[methyl["CM1"]] == "Cg"
+            assert topology.charges[methyl["O1"]] == pytest.approx(-0.458)
+            assert topology.charges[methyl["CM1"]] == pytest.approx(0.264)
+        assert single_point_energy(system, topology)["total"] < 400.0 * system.n_residues, text
 
 
 SEARCHED = [

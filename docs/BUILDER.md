@@ -32,6 +32,7 @@ from the non-reducing end on the left to the reducing end on the right.
 | `a` or `b` | anomer: alpha or beta | `b` |
 | `1-4` | bonded from its position 1 to position 4 of the next residue | `1-4` |
 | `-OH` | the last residue: the reducing end, with a free hydroxyl | `DGlcpb1-OH` |
+| `-OME` | in place of `-OH`: the reducing end as a methyl glycoside | `DGlcpb1-4DGlcpb1-OME` |
 | `[...]` | a branch, written before the residue that carries it | `DManpa1-6[DManpa1-3]DManpb1-OH` |
 | `{...}n` | the part in braces, n times | `{DGlcpb1-4}9DGlcpb1-OH` |
 
@@ -165,6 +166,40 @@ refused at 0.83 A, and a fucose on O2 of a (1->4)-linked galactose starts at
 1.46 A. The torsion search of the next section builds all of these without
 contacts.
 
+## Methyl glycosides: the ending `-OME`
+
+A sequence that ends in `-OME` instead of `-OH` has a methyl group on O1 of
+the reducing-end residue, so that the anomeric carbon is fixed as written
+(alpha or beta) and cannot open. `polysacc build chain "DGlcpb1-4DGlcpb1-OME"`
+and a recipe with such a sequence build the methyl glycoside; the log says
+`reducing end: -OME, the group methyl at O1 of residue 2`.
+
+- The group is the modification `methyl` at the site O1: the same definition
+  and the same placement as a methyl group added by functionalization. It is
+  not counted in the degree of substitution, and that site is not offered to
+  later steps.
+- CHARMM36 has one patch for an equatorial O1 (`1BOME`) and one for an axial
+  O1 (`1AOME`), with the same atom types and charges; the one that fits the
+  residue is applied (`patch_axial` in the modification definition).
+- GLYCAM06j-1 has the residue `OME`, which holds the methyl group and the
+  glycosidic oxygen and stands in place of the residue `ROH`; both have a
+  charge of -0.194. For `DGlcpb1-4DGlcpb1-OME` the atom names, types and
+  charges and the numbers of bonds, angles and torsions written for AMBER are
+  those of the same molecule built by tleap (`sequence { OME 4GB 0GB }`,
+  AmberTools 26).
+- In the library the builder and the functionalization are separate:
+  `build_glycan("...-OME")` builds the molecule with a hydroxyl group, records
+  the ending in `system.provenance["end_group"]` and warns
+  (`EndGroupWarning`); `polysacc.chem.add_end_group(system)` adds the group.
+  A recipe run does both.
+- The endings are listed in `ENDS` in `polysacc/build/glycan.py`: ending,
+  then the id of the modification definition for O1. Another ending needs a
+  modification with parameters at O1 in the force fields.
+
+Only the methyl group has patches for both orientations of O1. Sulfate and
+phosphate at O1 (`1BSUF`, `1BPH...`) are the patches for an equatorial O1, as
+on the reducing end of cellulose.
+
 ## Torsion search
 
 `build_glycan(sequence, search=TorsionSearch(step, clearance))` keeps the
@@ -275,5 +310,6 @@ straight, 279 A with a spread of 15 degrees, 165 A with 30, 155 A with 60
 - Linkage definitions with torsions from published structures for the
   linkages that the torsion search has to turn.
 - Linkages from a position other than 1 (ketoses, sialic acids) and 1<->1.
-- Ends other than `-OH` (for example a methyl glycoside, `-OME`).
+- Ends other than `-OH` and `-OME` (for example `-OtBu`, or a glycoside of
+  an amino acid).
 - Crystal packings of polysaccharides other than cellulose.

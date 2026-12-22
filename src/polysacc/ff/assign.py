@@ -21,6 +21,7 @@ from scipy.sparse.csgraph import connected_components
 from polysacc.core.system import System
 from polysacc.core.topology import MissingTerm, Topology
 from polysacc.defs.loader import Registry
+from polysacc.defs.orientation import site_orientation
 from polysacc.ff.model import (
     AngleParameter,
     BondParameter,
@@ -311,7 +312,12 @@ class _Typing:
                             atom = self.index[res].pop(ours.upper())
                             self.index[res][theirs.upper()] = atom
                             self.ff_names[atom] = theirs.upper()
-                self.patch(entry.patch, {"": res}, f"modification {mod_id} at {label}")
+                patch = entry.patch
+                if entry.patch_axial is not None:
+                    definition = self.registry.residue(str(system.res_defs[res]))
+                    if site_orientation(definition, label) == "axial":
+                        patch = entry.patch_axial
+                self.patch(patch, {"": res}, f"modification {mod_id} at {label}")
 
 
 class _UnitTyping(_Typing):
@@ -404,6 +410,10 @@ class _UnitTyping(_Typing):
                     for name in added
                     if name in remaining
                 }
+                for role, theirs in entry.site_atoms.items():
+                    ours = getattr(definition.sites[label], role)
+                    if ours in remaining:
+                        group[theirs.upper()] = remaining.pop(ours)
                 who = f"residue {template.name} ({reason})"
                 ok = self._unit(res, template, group, who, (res, label)) and ok
                 if entry.adjust is not None:

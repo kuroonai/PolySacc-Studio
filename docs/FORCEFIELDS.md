@@ -122,7 +122,8 @@ parameters within one force-field family.
 | Na⁺, K⁺, Ca²⁺, Cl⁻ (`SOD`, `POT`, `CAL`, `CLA`) | yes |
 | Water: TIP3P (`TIP3`, the standard), SPC, SPC/E, TIP3P-PME B and F | yes; see `docs/EXPORT.md`, "Choosing the water model" |
 | Water with four or five sites (TIP4P and TIP5P families) | refused: massless sites are not written yet |
-| Chain ends: sulfate, methyl, phosphate at O1 of the reducing end (`1BSUF`, `1BOME`, `1BPH1`, `1BPH`, `1BPH0`); sulfate, methyl, acetyl at O4 of the non-reducing end (`4BSUF`, `4BOME`, `4BAC`) | yes; CHARMM36 only |
+| Chain ends: sulfate, methyl, phosphate at O1 of the reducing end (`1BSUF`, `1BOME`, `1BPH1`, `1BPH`, `1BPH0`); sulfate, methyl, acetyl at O4 of the non-reducing end (`4BSUF`, `4BOME`, `4BAC`) | yes; CHARMM36 only, but for the methyl group at O1 |
+| Methyl glycoside (methyl at O1; the ending `-OME` of a sequence) | yes: CHARMM36 `1BOME` for an equatorial and `1AOME` for an axial O1; GLYCAM06 residue `OME` in place of `ROH` |
 
 GLYCAM06 covers the cellulose crystals and the sulfate, methyl, acetyl and carboxylate groups at
 O2, O3 and O6 (C6 for the carboxylate); it has no phosphate or amine group in its files, and the

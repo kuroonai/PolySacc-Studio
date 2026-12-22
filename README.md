@@ -21,7 +21,8 @@ lists what each version holds. What works:
 - single chains of any length, straight or as a random coil that avoids
   itself (`--coil`; `docs/BUILDER.md`, "Random coils"); for sequences whose
   default torsions bring residues too close, a search for the nearest
-  torsions without contacts (`--torsion-search`)
+  torsions without contacts (`--torsion-search`); a sequence ending in
+  `-OME` gives the methyl glycoside
 - PDB, mmCIF, GRO, and XYZ files
 - a general builder for linear and branched oligo- and polysaccharides from
   a sequence such as `DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH`, with

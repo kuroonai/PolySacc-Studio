@@ -6,6 +6,7 @@ from polysacc.build.crystal import Face, Faces, Supercell, build_crystal, slab
 from polysacc.build.glycan import (
     Coil,
     CoilError,
+    EndGroupWarning,
     TorsionSearch,
     TorsionSearchError,
     Unit,
@@ -18,6 +19,7 @@ from polysacc.build.solvate import Packing, solvate
 __all__ = [
     "Coil",
     "CoilError",
+    "EndGroupWarning",
     "Face",
     "Faces",
     "Packing",

@@ -5,6 +5,13 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+- Methyl glycosides: a sequence that ends in `-OME` instead of `-OH` has a
+  methyl group on O1 of the reducing end, with complete topologies in
+  CHARMM36 (patch `1BOME` or `1AOME`, by the orientation of O1) and in
+  GLYCAM06j-1 (residue `OME`; the AMBER files agree with the same molecule
+  built by tleap). The methyl group at O1 was CHARMM36 only before. The end
+  group is not counted in the degree of substitution.
+
 - The release workflow uploads the Python package to PyPI (trusted publisher;
   `packaging/README.md`).
 

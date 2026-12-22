@@ -256,6 +256,19 @@ def test_chain_recipe_and_catalog(tmp_path):
     assert "warnings:\n  none" in log
     with pytest.raises(RecipeError, match="not both"):
         parse_recipe({"structure": {**searched, "coil": {"spread": 30}}})
+    # a methyl glycoside: the ending of the sequence is added by the run
+    glycoside = {"type": "chain", "sequence": "{DGlcpb1-4}3DGlcpb1-OME"}
+    steps = {"steps": [{"modification": "methyl", "ds": 0.5, "positions": ["O6"]}]}
+    ended = run(
+        parse_recipe({"structure": glycoside, "functionalize": steps, "name": "g"}), tmp_path / "g"
+    )
+    assert ended.system is not None and ended.system.res_mods[3]["O1"] == "methyl"
+    log = (tmp_path / "g/g.log").read_text()
+    assert "reducing end: -OME, the group methyl at O1 of residue 4" in log
+    assert "substituents 2, degree of substitution 0.5000" in log
+    assert "warnings:\n  none" in log
+    with pytest.raises(RecipeError, match="no ending -OET"):
+        run(parse_recipe({"structure": {"type": "chain", "sequence": "DGlcpb1-OET"}}), tmp_path)
     listing = catalog()
     assert "cellulose_Ibeta: cellulose I-beta" in listing["crystals"]
     assert any(entry.startswith("sulfate:") for entry in listing["modifications"])

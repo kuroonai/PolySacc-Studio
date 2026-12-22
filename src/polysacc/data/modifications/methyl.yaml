@@ -27,9 +27,11 @@ atoms:
 # in that force field, and a structure modified there cannot be exported.
 forcefields:
   # O1 and O4 are free only on the end residues of a chain: O1 on the reducing end
-  # (equatorial there, the beta anomer) and O4 on the non-reducing end.
+  # and O4 on the non-reducing end. At O1 the group makes a methyl glycoside; the
+  # force field has one patch for the equatorial O1 (1BOME) and one for the axial
+  # O1 (1AOME), with the same atom types and charges.
   charmm36:
-    O1: {patch: 1BOME}
+    O1: {patch: 1BOME, patch_axial: 1AOME}
     O2: {patch: 2BOME}
     O3: {patch: 3BOME}
     O4: {patch: 4BOME}
@@ -37,7 +39,14 @@ forcefields:
   # GLYCAM06: the group is the residue MEX. The charge adjustment is the one given in
   # 'Adding chemical derivatives to GLYCAM residues' (glycam.org, table of derivatives);
   # the prep file names the atom ('Adjust charge on the nearest carbon in the sugar').
+  # At O1 the group is the methyl glycoside residue OME (GLYCAM_06j-1.prep, "O-Methyl"),
+  # which holds the glycosidic oxygen and stands in place of the residue ROH; both
+  # have a charge of -0.194, so no adjustment is made.
   glycam06:
+    O1:
+      group: OME
+      atoms: {CM1: CH3, HM11: H1, HM12: H2, HM13: H3}
+      site_atoms: {oxygen: O}
     O2:
       group: MEX
       atoms: {CM2: CH3, HM21: H1, HM22: H2, HM23: H3}

@@ -846,6 +846,17 @@ def _charged_residues(system: System, registry: Registry) -> list[tuple[int, Arr
     return found
 
 
+def _substituents(system: System) -> list[dict[str, str]]:
+    """The groups of every residue that count as substituents: all but the
+    group a sequence ends in (a methyl glycoside is part of the molecule that
+    was asked for, not of its degree of substitution)."""
+    counted = [dict(entries) for entries in system.res_mods]
+    ended = system.provenance.get("end_group")
+    if ended and ended.get("added"):
+        counted[int(ended["residue"])].pop(str(ended["site"]), None)
+    return counted
+
+
 def functionalize(
     system: System,
     steps: Sequence[Step],
@@ -897,18 +908,19 @@ def functionalize(
     n_polymer = int(polymer_residues(system, registry).sum())
     by_position: dict[str, int] = {}
     by_mod: dict[str, int] = {}
-    for entries in system.res_mods:
+    counted = _substituents(system)
+    for entries in counted:
         for label, mod_id in entries.items():
             by_position[label] = by_position.get(label, 0) + 1
             by_mod[mod_id] = by_mod.get(mod_id, 0) + 1
     substituents = sum(by_mod.values())
     on_surface: dict[str, int] = {}
     for res in np.nonzero(surface)[0].tolist():
-        for mod_id in system.res_mods[res].values():
+        for mod_id in counted[res].values():
             on_surface[mod_id] = on_surface.get(mod_id, 0) + 1
     per_surface = 1.0 / n_surface if n_surface else 0.0
     n_named = int(on_named.sum())
-    groups_on_named = sum(len(system.res_mods[res]) for res in np.nonzero(on_named)[0].tolist())
+    groups_on_named = sum(len(counted[res]) for res in np.nonzero(on_named)[0].tolist())
     in_polymer = polymer_residues(system, registry)[system.resindex]
     weights = np.array([atomic_weight(str(e)) for e in system.elements])
     mass = float(weights[in_polymer].sum())  # g/mol
@@ -954,3 +966,33 @@ def functionalize(
     history.append({"seed": seed, "steps": [asdict(s) for s in steps]})
     system.provenance = {**system.provenance, "functionalization": history}
     return system, report
+
+
+def add_end_group(
+    system: System, registry: Registry | None = None, *, min_distance: float = 1.5
+) -> System:
+    """Put the group that a sequence ends in on the reducing end.
+
+    The builder records an ending such as ``-OME`` in
+    ``system.provenance["end_group"]`` and builds the molecule with a
+    hydroxyl group there; this adds the modification named in the record at
+    that site, as a functionalization step with one exact site. A structure
+    without such a record, or with the group in place, is returned as it is.
+    """
+    pending = system.provenance.get("end_group")
+    if not pending or pending.get("added"):
+        return system
+    res = int(pending["residue"])
+    site = (int(system.res_chain[res]), int(system.res_seq[res]), str(pending["site"]))
+    step = Step(str(pending["modification"]), Target(sites=(site,)))
+    edited, report = functionalize(
+        system, [step], seed=0, registry=registry, min_distance=min_distance
+    )
+    if report.steps[0].placed != 1:
+        raise ValueError(
+            f"the end group -{pending['ending']} ({pending['modification']}) finds no place "
+            f"at {pending['site']} of the reducing end"
+        )
+    provenance = {**system.provenance, "end_group": {**pending, "added": True}}
+    edited.provenance = provenance  # an end group is part of the molecule, not a step of a run
+    return edited

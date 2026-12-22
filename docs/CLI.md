@@ -106,7 +106,8 @@ box vector").
 
 `polysacc build chain "SEQUENCE"` builds one linear or branched molecule from
 a sequence in condensed notation, for example `"{DGlcpb1-4}9DGlcpb1-OH"`
-(see `BUILDER.md`).
+(see `BUILDER.md`). A sequence that ends in `-OME` instead of `-OH` gives the
+methyl glycoside.
 
 | Option | Meaning |
 | --- | --- |

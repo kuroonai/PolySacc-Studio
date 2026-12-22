@@ -119,7 +119,9 @@ class SiteFF(_Model):
     Exactly one of:
 
     ``patch``    (CHARMM family) the patch that turns the residue into the
-                 modified one.
+                 modified one. ``patch_axial`` is the patch for a site whose
+                 oxygen stands axially on the ring, where the force field
+                 has one patch for each orientation.
     ``group``    (AMBER family) the residue of the force field that holds the
                  added atoms, bonded to the carbohydrate residue; ``adjust``
                  is the charge correction the force field prescribes for it.
@@ -127,10 +129,15 @@ class SiteFF(_Model):
                  residue into this other residue of the force field.
 
     ``atoms`` maps the atom names of the modification to those of the force
-    field where they differ.
+    field where they differ. ``site_atoms`` (with ``group``) names atoms of
+    the site that the residue of the group holds as well, by their role and
+    their name there: the methyl glycoside residue of GLYCAM holds the
+    oxygen it is bonded through.
     """
 
     patch: str | None = None
+    patch_axial: str | None = None
+    site_atoms: dict[Literal["oxygen"], str] = Field(default_factory=dict)
     group: str | None = None
     residue: str | None = None
     atoms: dict[str, str] = Field(default_factory=dict)
@@ -142,6 +149,10 @@ class SiteFF(_Model):
             raise ValueError("give exactly one of 'patch', 'group' and 'residue'")
         if self.adjust is not None and self.group is None:
             raise ValueError("'adjust' belongs to a 'group'")
+        if self.site_atoms and self.group is None:
+            raise ValueError("'site_atoms' belongs to a 'group'")
+        if self.patch_axial is not None and self.patch is None:
+            raise ValueError("'patch_axial' belongs to a 'patch'")
         return self
 
 

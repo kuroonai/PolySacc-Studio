@@ -22,6 +22,7 @@ from polysacc.core.geometry import angle, dihedral, kabsch, place_atom
 from polysacc.core.system import System
 from polysacc.defs.loader import Registry, check_linkage_fits
 from polysacc.defs.models import LinkageDef, ResidueDef
+from polysacc.defs.orientation import site_orientation
 
 Array = NDArray[np.float64]
 
@@ -47,12 +48,22 @@ COIL_TRIES = 40
 SEARCH_PASSES = 6
 
 
+# The endings of a sequence: what stands on O1 of the reducing-end residue.
+# ``None`` is the free hydroxyl group; otherwise the id of the modification
+# definition that is put there (by ``polysacc.chem.add_end_group``).
+ENDS: dict[str, str | None] = {"OH": None, "OME": "methyl"}
+
+
 class SequenceError(ValueError):
     """The sequence text cannot be read, or names something that is not defined."""
 
 
 class CloseContactWarning(UserWarning):
     """Residues of the built structure are closer than ``CLOSE_CONTACT``."""
+
+
+class EndGroupWarning(UserWarning):
+    """The sequence ends in a group that this builder records but does not add."""
 
 
 class OverlapError(ValueError):
@@ -126,26 +137,16 @@ class Unit:
     bonded to; both are ``None`` for the reducing end. ``linkage`` names a
     linkage definition; when it is ``None`` the linkage is chosen from the
     stereochemistry of the two residues (``find_linkage``).
+
+    ``end`` is given for the reducing end only: the ending of the sequence
+    (a key of ``ENDS``), ``OH`` for the free hydroxyl group.
     """
 
     residue: str
     parent: int | None = None
     site: str | None = None
     linkage: str | None = None
-
-
-def site_orientation(residue: ResidueDef, site: str) -> str:
-    """How the oxygen of a hydroxyl site stands on the ring of the template:
-    ``axial``, ``equatorial``, or ``exocyclic`` (its carbon is not in the ring)."""
-    where = residue.sites[site]
-    if where.carbon not in residue.ring:
-        return "exocyclic"
-    xyz = _template(residue)
-    ring = np.array([xyz[name] for name in residue.ring])
-    normal = np.linalg.svd(ring - ring.mean(axis=0))[2][2]
-    bond = xyz[where.oxygen] - xyz[where.carbon]
-    cosine = abs(float(bond @ normal)) / float(np.linalg.norm(bond))
-    return "axial" if cosine > 0.7 else "equatorial"
+    end: str = "OH"
 
 
 def find_linkage(
@@ -180,7 +181,12 @@ def find_linkage(
     return found[0]
 
 
-_RESIDUE = re.compile(r"([DL])([A-Z][a-z]{2})([pf])([A-Za-z0-9]*?)([ab])(\d)-(\d|OH)")
+# a position, a known ending, or (to name it in the error) whatever ends the text
+_RESIDUE = re.compile(
+    r"([DL])([A-Z][a-z]{2})([pf])([A-Za-z0-9]*?)([ab])(\d)-(\d|"
+    + "|".join(sorted(ENDS, key=len, reverse=True))
+    + r"|[A-Za-z]+$)"
+)
 _REPEAT = re.compile(r"\{([^{}]*)\}(\d+)")
 
 
@@ -190,7 +196,8 @@ def parse_sequence(text: str, registry: Registry | None = None) -> list[Unit]:
     ``DGlcpb1-4DGlcpb1-OH`` is cellobiose: from the left, each residue is
     written as configuration (D or L), name, ring (p or f) and anomer (a or
     b), followed by the positions it links from and to. The last residue ends
-    in ``-OH`` and is the reducing end. A branch is written in square
+    in ``-OH`` and is the reducing end; ``-OME`` instead makes it a methyl
+    glycoside (see ``ENDS``). A branch is written in square
     brackets before the residue that carries it:
     ``DManpa1-6[DManpa1-3]DManpb1-OH``. ``{...}n`` repeats a part n times:
     ``{DGlcpb1-4}9DGlcpb1-OH`` is a chain of ten.
@@ -225,12 +232,15 @@ def parse_sequence(text: str, registry: Registry | None = None) -> list[Unit]:
         tokens.append(("residue", key, to))
         at = match.end()
     residues = [k for k, token in enumerate(tokens) if token[0] == "residue"]
-    if not residues or tokens[-1][0] != "residue" or tokens[-1][2] != "OH":
+    if not residues or tokens[-1][0] != "residue" or tokens[-1][2].isdigit():
         raise SequenceError("the sequence must end with the reducing-end residue, as in DGlcpb1-OH")
+    if tokens[-1][2] not in ENDS:
+        known = " or ".join("-" + ending for ending in ENDS)
+        raise SequenceError(f"no ending -{tokens[-1][2]} is known; a sequence ends in {known}")
     index = {k: n for n, k in enumerate(residues)}
     units: list[Unit | None] = [None] * len(residues)
     current = len(residues) - 1
-    units[current] = Unit(tokens[-1][1])
+    units[current] = Unit(tokens[-1][1], end=tokens[-1][2])
     saved: list[int] = []
     for k in range(len(tokens) - 2, -1, -1):
         kind, key, to = tokens[k]
@@ -241,8 +251,8 @@ def parse_sequence(text: str, registry: Registry | None = None) -> list[Unit]:
                 raise SequenceError("a '[' has no matching ']'")
             current = saved.pop()
         else:
-            if to == "OH":
-                raise SequenceError("only the last residue may end in -OH")
+            if not to.isdigit():
+                raise SequenceError(f"only the last residue may end in -{to}")
             units[index[k]] = Unit(key, parent=current, site=f"O{to}")
             current = index[k]
     if saved:
@@ -341,6 +351,9 @@ def build_glycan(
     if len(roots) != 1:
         raise SequenceError(f"a sequence has one reducing end; this one has {len(roots)}")
     residues = [registry.residue(unit.residue) for unit in units]
+    end = units[roots[0]].end
+    if end not in ENDS:
+        raise SequenceError(f"no ending -{end} is known; known: {', '.join(ENDS)}")
     children: list[list[int]] = [[] for _ in units]
     links: list[LinkageDef | None] = [None] * n
     taken: list[set[str]] = [set() for _ in units]  # sites that carry another residue
@@ -424,6 +437,15 @@ def build_glycan(
             CloseContactWarning,
             stacklevel=2,
         )
+    end_group = ENDS[end]
+    if end_group is not None:
+        warnings.warn(
+            f"the sequence ends in -{end}: the molecule is built with a hydroxyl group at "
+            f"the reducing end, and the group ({end_group}) is recorded. Add it with "
+            "polysacc.chem.add_end_group(system); a recipe run does so by itself",
+            EndGroupWarning,
+            stacklevel=2,
+        )
     return assemble(
         residues=residues,
         coords=placed,
@@ -443,6 +465,19 @@ def build_glycan(
             "sites": [u.site for u in units],
             "linkages": [link.id if link is not None else None for link in links],
             "closest_contact": None if np.isinf(contact) else round(contact, 3),
+            **(
+                {
+                    "end_group": {
+                        "ending": end,
+                        "modification": end_group,
+                        "residue": roots[0],
+                        "site": "O1",
+                        "added": False,
+                    }
+                }
+                if end_group is not None
+                else {}
+            ),
             **({"coil": _coil_record(coil, tries, residues, placed, removed)} if coil else {}),
             **({"torsion_search": searched} if search else {}),
             "sources": _sources(residues, [link for link in links if link is not None]),
