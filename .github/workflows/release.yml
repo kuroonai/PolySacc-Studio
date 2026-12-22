@@ -202,4 +202,5 @@ jobs:
           cp built/polysacc-[0-9]*.whl built/polysacc-[0-9]*.tar.gz dist/
           ls -l dist
           test "$(ls dist | wc -l)" = 2
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      # pinned to the commit of release v1.14.3; update the hash with the version
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
