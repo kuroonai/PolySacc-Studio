@@ -4,7 +4,7 @@ Polysaccharide structure and simulation-input builder. It builds
 polysaccharide structures, functionalizes them chemically, and writes complete,
 ready-to-run input files for GROMACS, CHARMM, NAMD, AMBER, and LAMMPS.
 
-**Status: version 0.1.0 (2026-12-21), the first release.** It is validated
+**Status: version 0.2.0 (2026-12-21).** It is validated
 for cellulose: crystals, nanocrystals, surfaces, fibrils and chains. Other
 polysaccharides can be built as single chains from a sequence; they are not
 validated, and there are no crystal packings for them yet. `CHANGELOG.md`
@@ -27,7 +27,7 @@ lists what each version holds. What works:
   a sequence such as `DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH`, with
   alpha/beta glucose, galactose, mannose and xylose, N-acetylglucosamine and
   the uronates of glucose, galactose, mannose and gulose (chitin, hyaluronan,
-  pectin and alginate chains); after 0.1.0 also L-fucose, L-rhamnose,
+  pectin and alginate chains), and since 0.2.0 L-fucose, L-rhamnose,
   N-acetylgalactosamine and L-iduronate; and (1->2), (1->3),
   (1->4) and (1->6) linkages (see `docs/BUILDER.md`)
 - functionalization: sulfate half-ester, carboxylate (oxidized C6), phosphate

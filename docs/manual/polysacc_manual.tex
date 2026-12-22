@@ -64,7 +64,7 @@
 \vspace{0.6cm}
 {\Large User manual\par}
 \vspace{0.4cm}
-{\large Version 0.1.0 (December 2026)\par}
+{\large Version 0.2.0 (December 2026)\par}
 \vspace{1.2cm}
 \includegraphics[width=0.62\textwidth]{structure_end.png}\par
 \vspace{0.2cm}
@@ -292,6 +292,37 @@ and attaches the files to the release of that tag. Pushing a branch named
 \code{installers} runs the same builds as a trial, without a release; the files are
 then found on the page of the workflow run. \code{packaging/README.md} gives
 the steps of a release.
+
+\textbf{A release, step by step.}
+\begin{enumerate}
+\item Set the version in \code{src/polysacc/\_\_init\_\_.py} and \code{CITATION.cff}, and
+  move the ``Unreleased'' notes of \code{CHANGELOG.md} under the new version. Commit on
+  \code{main}.
+\item \code{git tag v<version>} and \code{git push origin main v<version>}.
+\item Wait for the workflow \emph{Release} on the Actions page of the repository. It
+  builds the three installers, runs the tutorials with each installed copy, and makes a
+  \emph{draft} release with the files and \code{SHA256SUMS.txt}.
+\item Open the draft under \emph{Releases}, paste the section of the changelog, try one
+  installer, and press \menu{Publish release}.
+\end{enumerate}
+
+\textbf{The Python package.} \code{python -m build} (or the option \code{--wheel} above)
+writes \code{dist/polysacc-<version>-py3-none-any.whl} and
+\code{dist/polysacc-<version>.tar.gz}. To publish them on the Python Package Index, so
+that \code{pip install polysacc} works everywhere, you need an account on
+\url{https://pypi.org} and an API token of that account:
+
+\begin{lstlisting}
+python -m pip install build twine
+python -m build
+python -m twine check dist/polysacc-<version>*
+python -m twine upload dist/polysacc-<version>-py3-none-any.whl dist/polysacc-<version>.tar.gz
+\end{lstlisting}
+
+\code{twine} asks for the token (user name \code{\_\_token\_\_}). A version that has been
+uploaded cannot be replaced, only followed by a newer one; try
+\code{--repository testpypi} first. The package holds the program and its definition
+files, not the force-field files.
 
 \subsection{The force-field files}\label{sec:fffiles}
 

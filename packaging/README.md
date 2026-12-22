@@ -127,6 +127,35 @@ start the workflow by hand (Actions > Release > Run workflow). The files are
 then kept as artifacts of the workflow run only (Actions > the run >
 Artifacts).
 
+## The Python package on PyPI
+
+Not published yet (2026-12-21: neither `polysacc` nor `polysacc-studio`
+exists on pypi.org). The project name in `pyproject.toml` is `polysacc`.
+
+```
+python -m pip install build twine
+python -m build                      # dist/polysacc-<version>-py3-none-any.whl and .tar.gz
+python -m twine check dist/polysacc-<version>*
+python -m twine upload --repository testpypi dist/polysacc-<version>-py3-none-any.whl dist/polysacc-<version>.tar.gz
+python -m twine upload dist/polysacc-<version>-py3-none-any.whl dist/polysacc-<version>.tar.gz
+```
+
+- An account on pypi.org (and on test.pypi.org for the trial) with two-factor
+  sign-in, and an API token of it; `twine` asks for it (user `__token__`).
+- A version that was uploaded cannot be replaced, only followed by a newer
+  one. Try TestPyPI first:
+  `pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple polysacc`.
+- The source archive holds `src`, `tests`, `tools`, the documents and the
+  tutorials (`[tool.hatch.build.targets.sdist]`); not `reference/`, the
+  installers or any force-field file. Look before uploading:
+  `tar tzf dist/polysacc-<version>.tar.gz`.
+- Publishing on PyPI makes the source public, whatever the visibility of the
+  GitHub repository.
+- Later, the release workflow can upload by itself with PyPI's "trusted
+  publisher" (no token stored): register the repository and the workflow
+  `release.yml` under the project's Publishing settings on pypi.org and add a
+  job with `pypa/gh-action-pypi-publish`.
+
 ## Licences of what is bundled
 
 The bundle contains Python, NumPy, SciPy, PyYAML, pydantic (BSD/MIT/PSF),

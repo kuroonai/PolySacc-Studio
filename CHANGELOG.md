@@ -5,10 +5,20 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+## 0.2.0 (2026-12-21)
+
+More residues for molecules built from a sequence, a search for starting
+torsions, and two corrections of residue templates. Cellulose crystals,
+functionalization and the exporters are as in 0.1.0: the files written for
+the nine tutorials are unchanged (the automated tests compare them), so the
+tutorials were not run again on clean systems.
+
 - Seven more residues for molecules built from a sequence, each with complete
   topologies in CHARMM36 and GLYCAM06j-1: alpha- and beta-L-fucose, alpha- and
   beta-L-rhamnose, N-acetyl-alpha- and -beta-D-galactosamine, and
-  alpha-L-iduronate (`docs/BUILDER.md`).
+  alpha-L-iduronate (`docs/BUILDER.md`). Their three-letter names in PDB
+  files (FUC, FUL, RAM, RM4, A2G, NGA, IDR) were checked against the PDB
+  Chemical Component Dictionary.
 - Torsion search for molecules built from a sequence
   (`TorsionSearch`, `structure.torsion_search`, `--torsion-search`, and a box
   on the Structure page): where the torsions of the linkage definitions bring

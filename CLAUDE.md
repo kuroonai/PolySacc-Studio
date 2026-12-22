@@ -6,7 +6,7 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Version 0.1.0 was tagged on 2026-12-21; Phase 9 is approved, Phase 10 is
+**Version 0.2.0 was tagged on 2026-12-21 (0.1.0 the same day); Phase 9 is approved, Phase 10 is
 open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
@@ -65,6 +65,15 @@ Next work, by the user's instruction of 2026-12-21: the builder gaps listed
 in `docs/BUILDER.md` under "Not yet done" (chains of other polysaccharides
 from a sequence). Crystals and surfaces stay cellulose-only. GROMOS
 56A6_CARBO stays unsupported.
+Version 0.2.0 was tagged on 2026-12-21 at the user's request: seven more
+residues (L-fucose, L-rhamnose, N-acetylgalactosamine, alpha-L-iduronate), the
+torsion search for sequences whose starting torsions overlap
+(`structure.torsion_search`, `--torsion-search`), and corrected templates of
+alpha-GlcNAc and the uronates (`tools/make_carbohydrate_data.py`:
+`PLACEHOLDERS_FROM`, `CARBOXYLATE_CARBON`). The package is not on PyPI; the
+user wants it there and uploads it with their own account
+(`packaging/README.md`, "The Python package on PyPI"). The paper is outside
+the repository, in `D:\OneDrive\BACKUP\ACADEMICS\papers\Polysacc-studio-paper`.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

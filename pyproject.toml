@@ -11,7 +11,7 @@ license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [{ name = "Naveen Vasudevan" }]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -23,6 +23,11 @@ dependencies = [
     "pyyaml>=6.0",
     "pydantic>=2.6",
 ]
+
+[project.urls]
+Homepage = "https://github.com/kuroonai/PolySacc-Studio"
+Documentation = "https://github.com/kuroonai/PolySacc-Studio/tree/main/docs"
+Changelog = "https://github.com/kuroonai/PolySacc-Studio/blob/main/CHANGELOG.md"
 
 [project.scripts]
 polysacc = "polysacc.cli:main"
@@ -52,6 +57,22 @@ dev = [
 
 [tool.hatch.version]
 path = "src/polysacc/__init__.py"
+
+# The source archive holds the package, its tests and documents; never the
+# collected reference material, the installers or the force-field files.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/tools",
+    "/docs/*.md",
+    "/docs/tutorials",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/CITATION.cff",
+    "/LICENSE",
+    "/pyproject.toml",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/polysacc"]
