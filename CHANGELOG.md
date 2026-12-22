@@ -5,6 +5,14 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+- The window: while the form is folded away (F9, or the largest 3D view,
+  F11), the names of its pages stay in a row above the view; a click on one
+  brings the form back at that page.
+- The Windows uninstaller takes the installation directory off the search
+  path again (it stayed there in 0.1.0 to 0.3.0).
+- `packaging/install_test.sh` runs every tutorial (it left out those numbered
+  10 and above) and, on Windows, ends the window it started.
+
 ## 0.3.0 (2026-12-21)
 
 - Polymer generator: a polysaccharide is described by the units of its

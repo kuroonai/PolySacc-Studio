@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QSplitter,
     QStyle,
+    QTabBar,
     QTabWidget,
     QToolBar,
     QToolButton,
@@ -271,7 +272,23 @@ class MainWindow(QMainWindow):
         splitter.addWidget(right)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        self.setCentralWidget(splitter)
+        # the names of the pages stay in sight while the form is folded away:
+        # a click on one brings the form back at that page
+        self.page_bar = QTabBar()
+        self.page_bar.setDocumentMode(True)
+        self.page_bar.setExpanding(False)
+        self.page_bar.setToolTip("Show the form at this page")
+        for index in range(self.pages.count()):
+            self.page_bar.addTab(self.pages.tabText(index))
+        self.pages.currentChanged.connect(self.page_bar.setCurrentIndex)
+        self.page_bar.tabBarClicked.connect(self.show_page)
+        central = QWidget()
+        central_column = QVBoxLayout(central)
+        central_column.setContentsMargins(0, 0, 0, 0)
+        central_column.setSpacing(0)
+        central_column.addWidget(self.page_bar)
+        central_column.addWidget(splitter, 1)
+        self.setCentralWidget(central)
         self.resize(1400, 900)
         splitter.setSizes([540, 860])
         self._folded: tuple[bool, bool] | None = None
@@ -310,6 +327,7 @@ class MainWindow(QMainWindow):
     def set_form_visible(self, visible: bool) -> None:
         """Show the form on the left, or fold it away for a wider 3D view."""
         self.form.setVisible(visible)
+        self.page_bar.setVisible(not visible)
         self.form_toggle.setArrowType(
             Qt.ArrowType.LeftArrow if visible else Qt.ArrowType.RightArrow
         )
@@ -323,8 +341,20 @@ class MainWindow(QMainWindow):
         )
         self.summary_toggle.setToolTip(("Hide" if visible else "Show") + " the summary (F10)")
 
+    def show_page(self, index: int) -> None:
+        """Bring the form back, at this page (a click on the names above a large view)."""
+        if index < 0:
+            return
+        if self._folded is not None:
+            self.maximize_view()  # gives back the summary as it was
+        self.pages.setCurrentIndex(index)
+        self.set_form_visible(True)
+
     def maximize_view(self) -> None:
-        """Fold the form and the summary away; called again, bring back what was shown."""
+        """Fold the form and the summary away; called again, bring back what was shown.
+
+        The names of the pages stay above the view while the form is away.
+        """
         if self._folded is None:
             self._folded = (not self.form.isHidden(), not self.status.isHidden())
             self.set_form_visible(False)

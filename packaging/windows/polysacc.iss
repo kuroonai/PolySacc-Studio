@@ -63,3 +63,26 @@ begin
     Current := '';
   Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Current) + ';') = 0;
 end;
+
+// The uninstaller takes the directory off the search path again.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Current, Dir: string;
+  Place: Integer;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    exit;
+  if not RegQueryStringValue(HKA, EnvironmentKey(''), 'Path', Current) then
+    exit;
+  Dir := ExpandConstant('{app}');
+  Place := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Current) + ';');
+  if Place = 0 then
+    exit;
+  Delete(Current, Place, Length(Dir));
+  // and one of the separators beside it
+  if Place > 1 then
+    Delete(Current, Place - 1, 1)
+  else if Copy(Current, 1, 1) = ';' then
+    Delete(Current, 1, 1);
+  RegWriteExpandStringValue(HKA, EnvironmentKey(''), 'Path', Current);
+end;

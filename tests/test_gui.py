@@ -857,6 +857,17 @@ def test_form_and_summary_fold_away(window, application):
     assert window.form.isHidden() and window.status.isHidden()
     actions["maximize_view"].trigger()
     assert window.form.isVisible() and window.status.isHidden()
+    # the names of the pages stay in sight above a large view, and bring the form back
+    assert window.page_bar.isHidden()
+    window.set_summary_visible(True)
+    actions["maximize_view"].trigger()
+    assert window.form.isHidden() and window.page_bar.isVisible()
+    assert [window.page_bar.tabText(i) for i in range(window.page_bar.count())] == [
+        window.pages.tabText(i) for i in range(window.pages.count())
+    ]
+    window.page_bar.tabBarClicked.emit(2)
+    assert window.form.isVisible() and window.status.isVisible() and window.page_bar.isHidden()
+    assert window.pages.currentIndex() == 2 and window.page_bar.currentIndex() == 2
     window.hide()
 
 

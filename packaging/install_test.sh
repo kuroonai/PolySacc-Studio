@@ -134,6 +134,8 @@ if [ "${WINDOW:-0}" = 1 ]; then
         if [ -r "/proc/$pid/winpid" ]; then
             # Git Bash: kill would end its own process and leave the program running
             taskkill //F //T //PID "$(cat "/proc/$pid/winpid")" >/dev/null
+            # the program itself can outlive that tree; end what runs from this copy
+            powershell -NoProfile -Command "Get-Process | Where-Object { \$_.Path -eq '$(cygpath -w "$polysacc")' } | Stop-Process -Force" >/dev/null 2>&1
         else
             kill "$pid"
         fi

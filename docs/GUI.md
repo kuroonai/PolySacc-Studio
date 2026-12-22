@@ -38,6 +38,7 @@ The 3D view can be given more of the window:
 | Hide or show the form | the arrow on the strip between the form and the view, or F9 |
 | Hide or show the summary | the arrow marked "Summary" above it, or F10 |
 | Largest 3D view: hide both, and bring back what was there | View menu, or F11 |
+| While the form is hidden, the names of its pages stay in a row above the view | click a name to bring the form back at that page |
 | Any size in between | drag the edge between the form and the view |
 
 ## Settings: where files and programs are
