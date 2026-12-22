@@ -153,7 +153,8 @@ python -m twine upload dist/polysacc-<version>-py3-none-any.whl dist/polysacc-<v
   GitHub repository.
 
 The release workflow uploads by itself (job "Upload to PyPI") on a tag `v*`,
-and when it is started by hand with "pypi" ticked. It uses PyPI's trusted
+and when it is started by hand from `main` or a tag `v*` with "pypi" ticked
+(from any other branch the job is skipped). It uses PyPI's trusted
 publisher, so no token is stored. Set up once:
 
 1. pypi.org > Your account > Publishing > add a (pending) publisher for
@@ -161,7 +162,8 @@ publisher, so no token is stored. Set up once:
    `PolySacc-Studio`, workflow `release.yml`, environment `pypi`.
 2. GitHub > the repository > Settings > Environments > New environment
    `pypi`. Add yourself as a required reviewer there to approve every upload
-   by hand: a version on PyPI cannot be replaced.
+   by hand: a version on PyPI cannot be replaced. Under "Deployment branches
+   and tags" of the environment, allow only `main` and tags `v*`.
 
 Until step 1 is done the job fails; the installers and the draft release do
 not depend on it. To upload a version whose tag is pushed already: Actions >

@@ -3,7 +3,7 @@ name: Release
 # Builds the installers on each operating system. On a tag v* they are
 # attached to a draft release of that tag; started by hand they are kept as
 # workflow artifacts only. On a tag v* the Python package is also uploaded to
-# PyPI; started by hand, only when "pypi" is ticked. See packaging/README.md.
+# PyPI; started by hand, only when "pypi" is ticked and only from main or a tag. See packaging/README.md.
 on:
   push:
     tags: ["v*"]
@@ -182,7 +182,11 @@ jobs:
     # version on PyPI cannot be replaced; give the environment a required
     # reviewer on GitHub to approve each upload by hand.
     name: Upload to PyPI
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pypi)
+    # Only from a tag v* or, by hand, from main: never from another branch.
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.pypi &&
+       (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'))
     needs: build
     runs-on: ubuntu-latest
     environment:
