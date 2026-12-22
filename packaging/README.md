@@ -151,10 +151,23 @@ python -m twine upload dist/polysacc-<version>-py3-none-any.whl dist/polysacc-<v
   `tar tzf dist/polysacc-<version>.tar.gz`.
 - Publishing on PyPI makes the source public, whatever the visibility of the
   GitHub repository.
-- Later, the release workflow can upload by itself with PyPI's "trusted
-  publisher" (no token stored): register the repository and the workflow
-  `release.yml` under the project's Publishing settings on pypi.org and add a
-  job with `pypa/gh-action-pypi-publish`.
+
+The release workflow uploads by itself (job "Upload to PyPI") on a tag `v*`,
+and when it is started by hand with "pypi" ticked. It uses PyPI's trusted
+publisher, so no token is stored. Set up once:
+
+1. pypi.org > Your account > Publishing > add a (pending) publisher for
+   GitHub: project `polysacc`, owner `kuroonai`, repository
+   `PolySacc-Studio`, workflow `release.yml`, environment `pypi`.
+2. GitHub > the repository > Settings > Environments > New environment
+   `pypi`. Add yourself as a required reviewer there to approve every upload
+   by hand: a version on PyPI cannot be replaced.
+
+Until step 1 is done the job fails; the installers and the draft release do
+not depend on it. To upload a version whose tag is pushed already: Actions >
+Release > Run workflow, choose the tag under "Use workflow from" if the tag
+holds this job, otherwise `main` while it still has that version, and tick
+"pypi".
 
 ## Licences of what is bundled
 

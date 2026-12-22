@@ -5,6 +5,9 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+- The release workflow uploads the Python package to PyPI (trusted publisher;
+  `packaging/README.md`).
+
 ## 0.2.0 (2026-12-21)
 
 More residues for molecules built from a sequence, a search for starting
