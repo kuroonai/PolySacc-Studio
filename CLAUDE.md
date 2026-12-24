@@ -93,7 +93,7 @@ page 5 of the window with placement by dragging; tutorials 13 and 14), and a
 website built from `website/` by `.github/workflows/pages.yml` (the
 repository is public since 2026-12-23; switching GitHub Pages on is the
 user's step). Released as version 0.4.0 on 2026-12-23 at the user's request;
-its installers were not run on clean systems.
+the clean-system runs passed that day (`CHANGELOG.md`).
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

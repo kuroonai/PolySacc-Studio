@@ -36,8 +36,35 @@ Tutorial 13 (GLYCAM06j-1): GROMACS 2025.4 reads the files and the starter
 minimization converges in 337 steps; LAMMPS runs its minimization to the
 end. Tutorial 14 (CHARMM36): GROMACS converges in 1,173 steps without a
 warning of grompp; NAMD 3.0.3 runs its 1,000 steps. The same slab system
-with 12 chains was placed by Packmol 100.4.0 in under two seconds. The
-installers of this version were not run on clean systems.
+with 12 chains was placed by Packmol 100.4.0 in under two seconds.
+
+### Checked after the release (2026-12-23)
+
+With `packaging/install_test.sh` as for 0.3.0: an empty home directory, a
+search path of the system alone, the force-field files as a user downloads
+them (CHARMM36, GLYCAM06j-1 and the AmberTools water files).
+
+| System | What ran | Result |
+| --- | --- | --- |
+| Ubuntu 24.04, Debian 13, Fedora 43: bare container images, no Python | AppImage and `.tar.gz`; the fourteen recipes; the command-line steps of every tutorial that has them | passed; the same atom counts on every system, as in the tutorial pages |
+| Ubuntu 24.04 with the base display libraries added | the window, offscreen, from the `.tar.gz` and from the AppImage | started and stayed open |
+| Windows 11: the installer, silent, for the current user with the search-path entry; then a search path of Windows alone | the fourteen recipes; the command-line steps; the window, offscreen; the uninstaller | passed; the uninstaller removed the program and its entry on the search path |
+
+Limits: the files tried were built from the source of the tag on this
+computer (Windows) and in an Ubuntu 24.04 container (Linux), as the workflow
+builds them; they are not the files attached to the release. The Windows run
+was on a computer with the development tools installed, with the environment
+stripped. Tutorial 5 ran with the built-in lattice in these runs. The macOS
+disk image has not been tried.
+
+Packmol 100.4.0, from the development environment with version 0.4.0:
+tutorial 5 with its water placed by Packmol (11,335 atoms, net charge 0),
+and the slabs of tutorial 13 with twelve chains placed by Packmol (17,710
+atoms, net charge 0, smallest distance between components 4.59 A).
+
+The pictures of the window in the manual and on the website were taken
+again with 0.4.0 after the tag; the manual in the tagged source still has
+those of 0.3.0 and of the development version.
 
 ## 0.3.1 (2026-12-23)
 

@@ -113,8 +113,8 @@ release has `SHA256SUMS.txt` to check a download against.
 The force-field files are not part of the program. Download them once and say
 where they are (`polysacc config`, or Tools > Settings in the window); the
 tutorials start with these steps. The Windows installer and the Linux files
-of 0.1.0 were tried on systems with nothing else installed: all nine tutorials
-ran (`CHANGELOG.md`).
+were tried on systems with nothing else installed, last for 0.4.0: all
+fourteen tutorials ran (`CHANGELOG.md`).
 
 The installers are built from this source with
 `python packaging/build_installer.py` (PyInstaller, and Inno Setup on
