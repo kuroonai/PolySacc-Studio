@@ -10,21 +10,32 @@ docs_dir: build/site_src
 site_dir: build/site
 theme:
   name: material
+  custom_dir: website/overrides
+  font:
+    text: IBM Plex Sans
+    code: IBM Plex Mono
   features:
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.top
+    - navigation.footer
     - content.code.copy
   palette:
     - scheme: default
-      primary: teal
-      toggle: {icon: material/brightness-7, name: Dark}
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-night, name: Dark}
     - scheme: slate
-      primary: teal
-      toggle: {icon: material/brightness-4, name: Light}
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-sunny, name: Light}
+extra_css:
+  - stylesheets/extra.css
 markdown_extensions:
   - admonition
   - tables
   - attr_list
+  - md_in_html
   - pymdownx.highlight
   - pymdownx.superfences
   - toc: {permalink: true}

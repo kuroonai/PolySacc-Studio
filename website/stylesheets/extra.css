@@ -1,0 +1,94 @@
+/* PolySacc Studio website. Spruce for the frame, the yellow in which sulfur
+   is drawn for what can be pressed. */
+:root {
+  --ps-spruce: #103f3c;
+  --ps-spruce-deep: #0a2c2a;
+  --ps-mint: #e3f1ec;
+  --ps-sulfur: #e8c534;
+  --ps-ink: #16201e;
+}
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: var(--ps-spruce);
+  --md-primary-fg-color--dark: var(--ps-spruce-deep);
+  --md-accent-fg-color: #0b7a6e;
+  --md-default-bg-color: #fbfcfa;
+  --md-default-fg-color: var(--ps-ink);
+  --md-typeset-a-color: #0b6b61;
+  --ps-band: var(--ps-mint);
+}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: var(--ps-spruce-deep);
+  --md-accent-fg-color: var(--ps-sulfur);
+  --md-typeset-a-color: #7fd1c3;
+  --md-default-bg-color: #101716;
+  --ps-band: #16302d;
+}
+
+/* the pages use the width of the screen */
+.md-grid { max-width: 84rem; }
+.md-typeset { font-size: 0.8rem; line-height: 1.65; }
+.md-typeset h1, .md-typeset h2, .md-typeset h3 { font-weight: 600; letter-spacing: -0.01em; }
+.md-typeset h1 { color: inherit; }
+.md-typeset p, .md-typeset li { max-width: 46rem; }
+.md-typeset table:not([class]) { font-size: 0.72rem; }
+.md-typeset img { border-radius: 4px; }
+.md-typeset :not(figure) > img[src*="window_"],
+.md-typeset img[src*="settings_"],
+.md-typeset img[src*="dialog_"] { box-shadow: 0 1px 2px rgba(10, 44, 42, 0.25), 0 12px 32px -12px rgba(10, 44, 42, 0.4); }
+
+/* the top of the first page */
+.ps-hero { background: var(--ps-spruce); color: #fff; overflow: hidden; }
+.ps-hero__inner {
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 3rem; align-items: center; padding: 3.2rem 1.2rem 0;
+}
+.ps-hero__text { padding-bottom: 3.2rem; }
+.ps-hero h1 {
+  font-size: clamp(1.9rem, 3.4vw, 3rem); line-height: 1.1; font-weight: 600;
+  letter-spacing: -0.02em; margin: 0 0 1.2rem; color: #fff;
+}
+.ps-hero p { font-size: 0.95rem; line-height: 1.6; margin: 0 0 1.4rem; max-width: 32rem; color: #d7e9e4; }
+.ps-hero__actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+.ps-button {
+  display: inline-block; padding: 0.6rem 1.3rem; border-radius: 3px; font-weight: 600;
+  font-size: 0.85rem; color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.55);
+}
+.ps-button:hover, .ps-button:focus-visible { border-color: #fff; background: rgba(255, 255, 255, 0.1); color: #fff; }
+.ps-button--solid { background: var(--ps-sulfur); border-color: var(--ps-sulfur); color: var(--ps-spruce-deep); }
+.ps-button--solid:hover, .ps-button--solid:focus-visible { background: #f3d657; border-color: #f3d657; color: var(--ps-spruce-deep); }
+.ps-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ps-hero .ps-hero__note { font-size: 0.72rem; color: #a9cbc4; margin: 0; }
+.ps-hero__picture { margin: 0; align-self: end; }
+.ps-hero__picture img {
+  display: block; width: 100%; border-radius: 6px 6px 0 0;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.ps-hero__picture figcaption {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+
+/* the first page below it */
+.ps-home { padding: 1rem 0 3rem; }
+.ps-row {
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 3.5rem;
+  align-items: center; padding: 3rem 0; border-bottom: 1px solid var(--md-default-fg-color--lightest);
+}
+.ps-row:nth-of-type(even) > :first-child { order: 2; }
+.ps-row h2 { margin: 0 0 0.8rem; font-size: 1.5rem; line-height: 1.2; }
+.ps-row figure { margin: 0; }
+.ps-row figure img { display: block; width: 100%; }
+.ps-row figure.ps-plain img { max-height: 21rem; width: auto; margin: 0 auto; }
+.ps-row .highlight { margin: 0; }
+.ps-band {
+  background: var(--ps-band); border-radius: 6px; padding: 2rem 2.4rem; margin: 3rem 0 0;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.4rem;
+}
+.ps-band h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.ps-band p { margin: 0; font-size: 0.76rem; }
+
+@media screen and (max-width: 60em) {
+  .ps-hero__inner, .ps-row, .ps-band { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
+  .ps-hero__text { padding-bottom: 0; }
+  .ps-hero__picture img { width: 100%; }
+  .ps-row:nth-of-type(even) > :first-child { order: 0; }
+}

@@ -73,7 +73,9 @@ def relink(text: str, source: str, target: str, found: dict[str, str]) -> str:
 def main() -> None:
     if OUT.exists():
         shutil.rmtree(OUT)
-    shutil.copytree(ROOT / "website", OUT, ignore=shutil.ignore_patterns("requirements.txt"))
+    shutil.copytree(
+        ROOT / "website", OUT, ignore=shutil.ignore_patterns("requirements.txt", "overrides")
+    )
     found = pages()
     for source, target in found.items():
         destination = OUT / target

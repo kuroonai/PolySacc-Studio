@@ -1,0 +1,36 @@
+{% extends "main.html" %}
+
+{% block tabs %}
+  {{ super() }}
+  <section class="ps-hero">
+    <div class="md-grid ps-hero__inner">
+      <div class="ps-hero__text">
+        <h1>From a crystal structure to simulation files that run</h1>
+        <p>
+          PolySacc Studio builds cellulose crystals, surfaces and polysaccharide
+          chains, adds sulfate, carboxylate and other groups where you choose,
+          and writes complete inputs for GROMACS, CHARMM, NAMD, AMBER and LAMMPS.
+        </p>
+        <p class="ps-hero__actions">
+          <a class="ps-button ps-button--solid" href="{{ 'install/' | url }}">Install</a>
+          <a class="ps-button" href="{{ 'tutorials/' | url }}">Read the tutorials</a>
+        </p>
+        <p class="ps-hero__note">
+          Installers for Windows and Linux, or from source. Open source, MIT license.
+        </p>
+      </div>
+      <figure class="ps-hero__picture">
+        <img src="{{ 'img/window_system.png' | url }}"
+             alt="The window of PolySacc Studio with two cellulose surfaces, chains and water between them">
+        <figcaption>
+          Two sulfated cellulose surfaces with four dextran chains and water
+          between them, built in the window.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+{% endblock %}
+
+{% block content %}
+  <div class="ps-home">{{ page.content }}</div>
+{% endblock %}
