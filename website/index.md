@@ -26,7 +26,7 @@ and LAMMPS that run without editing by hand.
   region, neutralizing ions and salt.
 - **Systems of several components** in one box: surfaces, crystals and
   chains, each with its own modifications, placed by hand or at random
-  without overlaps ([how](composer.md)). This is in the version after 0.3.1.
+  without overlaps ([how](composer.md)). Since version 0.4.0.
 - **Three ways to use it**: the window (`polysacc studio`), the command line
   (`polysacc`), and recipe files that both read and write.
 

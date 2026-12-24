@@ -64,7 +64,7 @@
 \vspace{0.6cm}
 {\Large User manual\par}
 \vspace{0.4cm}
-{\large Version 0.3.1 (December 2026)\par}
+{\large Version 0.4.0 (December 2026)\par}
 \vspace{1.2cm}
 \includegraphics[width=0.62\textwidth]{structure_end.png}\par
 \vspace{0.2cm}
@@ -167,8 +167,8 @@ other polysaccharides are partly in place.
   side chains, at random with a seed or evenly spaced. Thirteen named polysaccharides
   (dextran, amylopectin, glycogen, galactomannans and others) carry numbers from the
   literature.
-\item \textbf{Systems of several components} (Section~\ref{sec:system}; in versions
-  after 0.3.1): surfaces, crystals and chains in one box, each with its own
+\item \textbf{Systems of several components} (Section~\ref{sec:system}; since
+  version 0.4.0): surfaces, crystals and chains in one box, each with its own
   modifications, placed by hand or at random without overlaps, with water in a chosen
   region, salt and neutralizing ions.
 \item \textbf{Functionalization}: sulfate half-ester, carboxylate (oxidized C6),
@@ -1987,8 +1987,8 @@ keep the default unless you have a reason.
 
 Everything so far builds one structure. A \emph{system of components} puts several
 of them into one simulation box: two surfaces that enclose water, ions and chains;
-a number of chains in salt water; a fibril with chains next to it. This is in
-versions after 0.3.1. Each component is built and modified exactly as a single
+a number of chains in salt water; a fibril with chains next to it. This is new in
+version 0.4.0. Each component is built and modified exactly as a single
 structure is, so Sections~\ref{sec:build} and~\ref{sec:func} apply to every one of
 them. They are then put together, solvent and ions are added, and one set of files
 is written.
@@ -2183,8 +2183,8 @@ Page & What you set there \\
   lengths and the place of the structure in it, the force field and water model, the
   engines and the cut-off, the formats of the structure file \\
 5 System & several components in one box: the components and where each goes, the
-  box, the region of the solvent, ions (Section~\ref{sec:system}; in versions after
-  0.3.1) \\
+  box, the region of the solvent, ions (Section~\ref{sec:system}; since version
+  0.4.0) \\
 \bottomrule
 \end{tabularx}
 
@@ -2579,6 +2579,18 @@ Key & Meaning and default \\
 \code{region}, \code{thickness} & \code{all} (default), \code{above}, \code{below};
   depth of the layer \\
 \code{packer} & \code{lattice} (default) or \code{packmol} \\
+\code{within} & in a system of components: the region of the solvent \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{ions}} \\
+\code{neutralize} & add the fewest ions that bring the total charge to zero \\
+\code{salt} & \code{concentration} (mol/L) or \code{count}, with \code{cation} and
+  \code{anion} \\
+\code{distance} & smallest distance of an ion from the structure and from other ions
+  (default 4\A) \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{components}, \textbf{box}, \textbf{placement}: in place
+  of \code{structure} and \code{cell}, for a system of several components;} \\
+\multicolumn{2}{@{}l}{see the table in Section~\ref{sec:system}} \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{forcefield}} \\
 \code{id} & \code{charmm36} or \code{glycam06} \\

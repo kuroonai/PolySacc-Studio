@@ -6,7 +6,7 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Version 0.3.1 was tagged on 2026-12-23 (0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
+**Version 0.4.0 was tagged on 2026-12-23 (0.3.1 the same day, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
 open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
@@ -92,7 +92,8 @@ after the model of Packmol, `box`, `placement`, `solvate.within`, `ions`;
 page 5 of the window with placement by dragging; tutorials 13 and 14), and a
 website built from `website/` by `.github/workflows/pages.yml` (the
 repository is public since 2026-12-23; switching GitHub Pages on is the
-user's step). Not released yet.
+user's step). Released as version 0.4.0 on 2026-12-23 at the user's request;
+its installers were not run on clean systems.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

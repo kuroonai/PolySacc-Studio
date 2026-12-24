@@ -33,9 +33,6 @@ python -m pip install --upgrade pip
 python -m pip install ".[gui]"      # without [gui]: the command line only
 ```
 
-The newest features (systems of several components) are in the source before
-they are in a release.
-
 ## The force-field files
 
 They are not part of the program. Download them once:

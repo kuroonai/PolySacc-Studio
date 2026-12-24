@@ -3,7 +3,7 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
-## Unreleased
+## 0.4.0 (2026-12-23)
 
 - Systems of several components: a recipe with `components` builds several
   structures into one box (`docs/COMPOSER.md`). Each component has its own
@@ -36,7 +36,8 @@ Tutorial 13 (GLYCAM06j-1): GROMACS 2025.4 reads the files and the starter
 minimization converges in 337 steps; LAMMPS runs its minimization to the
 end. Tutorial 14 (CHARMM36): GROMACS converges in 1,173 steps without a
 warning of grompp; NAMD 3.0.3 runs its 1,000 steps. The same slab system
-with 12 chains was placed by Packmol 100.4.0 in under two seconds.
+with 12 chains was placed by Packmol 100.4.0 in under two seconds. The
+installers of this version were not run on clean systems.
 
 ## 0.3.1 (2026-12-23)
 

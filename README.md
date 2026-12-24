@@ -4,7 +4,7 @@ Polysaccharide structure and simulation-input builder. It builds
 polysaccharide structures, functionalizes them chemically, and writes complete,
 ready-to-run input files for GROMACS, CHARMM, NAMD, AMBER, and LAMMPS.
 
-**Status: version 0.3.1 (2026-12-23).** It is validated
+**Status: version 0.4.0 (2026-12-23).** It is validated
 for cellulose: crystals, nanocrystals, surfaces, fibrils and chains. Other
 polysaccharides can be built as single chains from a sequence; they are not
 validated, and there are no crystal packings for them yet. `CHANGELOG.md`
@@ -40,7 +40,7 @@ lists what each version holds. What works:
   glucuronoxylan, alginates, homogalacturonan, konjac glucomannan, barley
   beta-glucan): `polysacc build polymer dextran --length 200`
   (see `docs/POLYMERS.md`)
-- systems of several components in one box (after 0.3.1): surfaces, crystals
+- systems of several components in one box (since 0.4.0): surfaces, crystals
   and chains, each with its own modifications, pinned by hand or placed at
   random without overlaps, with solvent in a chosen region, salt and
   neutralizing ions; from a recipe file or page 5 of the window
