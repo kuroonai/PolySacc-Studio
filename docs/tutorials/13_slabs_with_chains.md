@@ -89,16 +89,20 @@ periodic images, which the AMBER programs do not handle
 
 ## Window
 
-Page **5 System**: tick **A system of several components**. A surface is
-added; name it `lower`. On page 2 set the face (1 1 0), 4 cells wide, 4
-layers, 4 repeats; on page 3 add the sulfate step and sodium. Back on page 5
+Page **1 Project**: choose **A system of several components in one box**.
+The page **2 System** appears, with the structure of the form as the first
+component. Select it, name it `lower`, and press **Design this component...**:
+on the page **Structure** choose **Surface slab**, the face (1 1 0), 4 cells
+wide, 4 layers, 4 unit cells along the chain, infinite chains; on the page
+**Modifications** add the sulfate step and sodium. Back on the page System
 tick **z** under **Centre at** and type 14. **Duplicate**, name the copy
-`upper`, set z to 76 and the first angle to 180. Drag **Polysaccharide** into
-the list, choose dextran with length 8 on page 2, and on page 5 set
-**Placed at random**, 4 copies, **Between two components**, lower and upper.
-Untick x and y under **Box lengths** and set z to 120. Page 4: tick **Fill a
-box with water**, GLYCAM06j-1, GROMACS and LAMMPS. Page 5: **Solvent in**
-between lower and upper.
+`upper`, set z to 76 and the first angle to 180. Double-click
+**Polysaccharide**: the page Structure opens for the new component; choose
+dextran with length 8. On the page System set **Placed at random**, 4
+copies, **Between two components**, lower and upper. Untick x and y under
+**Box lengths** and set z to 120. Page **5 Force field and files**: tick
+**Fill a box with water**, GLYCAM06j-1, GROMACS and LAMMPS. Page System:
+**Solvent in** between lower and upper.
 
 To move the upper slab by hand, select it, look along y, switch on **Move
 component** and drag it up or down; the height appears under **Centre at**.

@@ -29,6 +29,11 @@ the degree of substitution reached and the charge.
 
 ## A system of several components
 
+![Page Project: one structure or a system](img/window_project.png)
+
+The first choice is what is built. For a system, the page System comes
+second and lists the components.
+
 ![Page System: two surfaces, chains and water](img/window_system.png)
 
 Two sulfated surfaces, four dextran chains and water between them

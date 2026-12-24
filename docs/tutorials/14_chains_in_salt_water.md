@@ -65,13 +65,14 @@ GROMACS converges in 1,173 steps, and that of NAMD runs to the end.
 
 ## Window
 
-Page **5 System**: tick **A system of several components**, remove the
-surface that was added, and drag **Chain** into the list. On page 2 type the
-sequence and tick **random coil**; on page 3 add a carboxylate step with
-fraction 0.5. On page 5: **Placed at random**, 6 copies, **The whole box**;
-box lengths 70, 70, 70. Page 4: tick **Fill a box with water**, CHARMM36,
-GROMACS and NAMD. Page 5: tick **Bring the total charge to zero** and **Add
-salt**, 0.1 mol/L.
+Page **2 Structure**: choose **Molecule from a sequence**, type the sequence
+and tick **random coil**; page **3 Modifications**: add a carboxylate step
+with fraction 0.5. Page **1 Project**: choose **A system of several
+components in one box**; the chain is the first component. On the page
+**2 System**: **Placed at random**, 6 copies, **The whole box**; box lengths
+70, 70, 70. Page **5 Force field and files**: tick **Fill a box with water**,
+CHARMM36, GROMACS and NAMD. Page System: tick **Bring the total charge to
+zero** and **Add salt**, 0.1 mol/L.
 
 ## Notes
 

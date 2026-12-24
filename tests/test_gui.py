@@ -1065,10 +1065,29 @@ def test_a_system_is_put_together_on_its_page(window, application, tmp_path):
     """Components are added, designed on the other pages, placed by typing,
     and the recipe of the form gives the files the command line gives."""
     composer = window.composer
-    assert window.pages.tabText(4) == "5  System" and not composer.isChecked()
+    titles = lambda: [window.pages.tabText(i) for i in range(window.pages.count())]  # noqa: E731
+    # one structure: no page System; the choice is the first thing on page 1
+    assert titles() == [
+        "1  Project",
+        "2  Structure",
+        "3  Modifications",
+        "4  Force field and files",
+    ]
+    assert window.kind_one.isChecked() and not composer.isChecked()
     assert not window.composing() and window.recipe().structure is not None
-    composer.setChecked(True)  # the first component is added with the tick
+    window.structure.by_slab.setChecked(True)
+    window.structure.by_repeats.setChecked(True)
+    window.structure.periodic_chain.setChecked(True)
+    # a system: the page System comes second, and the structure the form
+    # held is its first component
+    window.kind_system.setChecked(True)
+    assert titles() == [
+        "1  Project", "2  System", "3  Structure", "4  Modifications", "5  Force field and files",
+    ]  # fmt: skip
+    assert [window.page_bar.tabText(i) for i in range(window.page_bar.count())] == titles()
+    assert window.pages.currentWidget() is window._page["system"]
     assert window.composing() and composer.names() == ["slab"]
+    assert window.actions_by_name["page4"].isVisible()
     assert window.structure.title() == "Structure of the component slab"
     assert window.structure.by_slab.isChecked()
     # the pages Structure and Modifications design the component that is selected
@@ -1092,7 +1111,17 @@ def test_a_system_is_put_together_on_its_page(window, application, tmp_path):
     composer.position["z"].setValue(10.0)
     composer.add("chain")
     assert composer.current() == 2 and not composer.movable()
+    # a new component is shown on the page where it is designed
+    assert window.pages.currentWidget() is window._page["structure"]
     assert window.structure.kind.currentData() == "chain"
+    pick = window.component_pick["structure"]
+    assert [pick.itemText(i) for i in range(pick.count())] == ["slab", "upper", "chain"]
+    assert pick.currentIndex() == 2 and not window._pick_rows[0].isHidden()
+    pick.activated.emit(0)
+    assert composer.current() == 0 and window.structure.by_slab.isChecked()
+    pick.activated.emit(2)
+    composer.design_button.click()
+    assert window.pages.currentWidget() is window._page["structure"]
     window.structure.sequence.setText("DGlcpb1-4DGlcpb1-4DGlcpb1-OH")
     composer.copies.setValue(2)
     composer.region.kind.setCurrentIndex(composer.region.kind.findData("between"))
@@ -1146,14 +1175,19 @@ def test_a_system_is_put_together_on_its_page(window, application, tmp_path):
     assert window.open_recipe(tmp_path / "recipe.yaml") and window.recipe() == saved
     assert composer.names() == ["slab", "upper", "chain"]
 
-    # without the tick the form is one structure again, with nothing of the system
-    composer.setChecked(False)
+    # back to one structure: nothing of the system is left, and its page is gone
+    assert window.kind_system.isChecked()
+    window.kind_one.setChecked(True)
+    assert not composer.isChecked() and len(titles()) == 4
+    assert not window.actions_by_name["page4"].isVisible()
+    assert all(row.isHidden() for row in window._pick_rows)
     single = window.recipe()
     assert single.structure is not None and not single.components
     assert single.box is None and single.ions is None and single.solvate.within is None
     assert window.structure.title() == "Structure"
     window.new_recipe()
     assert not composer.isChecked() and composer.components == []
+    assert window.kind_one.isChecked() and len(titles()) == 4
 
 
 def test_components_are_moved_by_hand_and_overlaps_are_shown(window, application):

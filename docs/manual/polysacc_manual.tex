@@ -2111,17 +2111,24 @@ PolySacc Studio in both cases.
 
 \subsection{In the window}
 
-Page \menu{5 System}. Tick \menu{A system of several components}; the first
-component is added (Figure~\ref{fig:system}).
+On page \menu{1 Project}, under \menu{What is built}, choose \menu{A system of several
+components in one box} (Figure~\ref{fig:project}). The pages are then \menu{1 Project},
+\menu{2 System}, \menu{3 Structure}, \menu{4 Modifications} and \menu{5 Force field and
+files}, and the structure the form held is the first component. With \menu{One
+structure} there is no page System. (In version 0.4.0 the choice was a tick on a fifth
+page.)
 
 \begin{itemize}
-\item \textbf{Adding.} Drag a kind (\menu{Surface}, \menu{Crystal}, \menu{Chain},
-  \menu{Polysaccharide}) from the row at the top into the list or into the 3D view,
-  or double-click it. \menu{Duplicate} copies the selected component with its
-  design.
-\item \textbf{Designing.} Pages 2 and 3 show the component that is selected in the
-  list and say so in their titles. Everything that can be set for one structure can
-  be set for it.
+\item \textbf{Adding.} On the page System, double-click a kind (\menu{Surface},
+  \menu{Crystal}, \menu{Chain}, \menu{Polysaccharide}) in the row at the top, or drag it
+  into the list or into the 3D view. The page Structure opens for the new component:
+  there you choose what it is (which crystal and its size, the sequence of a chain, which
+  polysaccharide and its length). Until you do, it is a small default of its kind.
+  \menu{Duplicate} copies the selected component with its design.
+\item \textbf{Designing.} The pages Structure and Modifications show one component at a
+  time. The box \menu{Component} at their top says which and switches to another;
+  \menu{Design this component...} on the page System leads there for the one selected in
+  the list. Everything that can be set for one structure can be set for a component.
 \item \textbf{Placing.} Choose \menu{Pinned} or \menu{Placed at random}. For a pinned
   component, type the centre and the angles, or switch on \menu{Move component}
   under the 3D view and drag: a drag moves the component across the picture, a drag
@@ -2132,15 +2139,23 @@ component is added (Figure~\ref{fig:system}).
   the list, the summary says which and by how much, and the view shows the pinned
   components where they are so that you can move them apart.
 \item \textbf{Box, solvent, ions.} Lower on the same page. A box length is greyed
-  where a periodic component fixes it. Water itself is switched on at page 4.
+  where a periodic component fixes it. Water itself is switched on at the page
+  \menu{Force field and files}.
 \item A click on an atom selects its component. The colouring \menu{Component} gives
   each component its own colour.
 \end{itemize}
 
 \begin{figure}[ht]
 \centering
+\includegraphics[width=\textwidth]{window_project.png}
+\caption{Page 1: the choice between one structure and a system of several
+components.}\label{fig:project}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
 \includegraphics[width=\textwidth]{window_system.png}
-\caption{Page 5 with the system of tutorial 13: two sulfated surfaces (blue and
+\caption{The page System with the system of tutorial 13: two sulfated surfaces (blue and
 orange), four dextran chains (green) and water between them. The summary lists the
 components.}\label{fig:system}
 \end{figure}
@@ -2173,7 +2188,8 @@ to open a recipe. The pages of the form follow the order of the work:
 \toprule
 Page & What you set there \\
 \midrule
-1 Project & name of the files, random seed, output directory \\
+1 Project & what is built: one structure, or a system of several components; name of
+  the files, random seed, output directory \\
 2 Structure & crystal, chain, or polysaccharide from backbone and side chains
   (Section~\ref{sec:polymer}); the allomorph; the cross-section by faces, unit cells
   or slab; the length; infinite chains; the face that looks along $+z$; padding \\
@@ -2182,14 +2198,15 @@ Page & What you set there \\
 4 Force field and files & water (density, where it goes, what places it), the box
   lengths and the place of the structure in it, the force field and water model, the
   engines and the cut-off, the formats of the structure file \\
-5 System & several components in one box: the components and where each goes, the
-  box, the region of the solvent, ions (Section~\ref{sec:system}; since version
-  0.4.0) \\
+System & only for a system of several components, as page 2, before Structure: the
+  components and where each goes, the box, the region of the solvent, ions
+  (Section~\ref{sec:system}; since version 0.4.0) \\
 \bottomrule
 \end{tabularx}
 
 The form is on the left, one page per stage: \menu{1 Project}, \menu{2 Structure},
-\menu{3 Modifications}, \menu{4 Force field and files}, \menu{5 System}. The summary of the structure,
+\menu{3 Modifications}, \menu{4 Force field and files}; for a system of several
+components \menu{2 System} comes second and the others move down by one. The summary of the structure,
 the 3D view and the log are on the right. The mouse wheel scrolls the page; a box with
 choices or a number changes with the wheel only after you have clicked it.
 

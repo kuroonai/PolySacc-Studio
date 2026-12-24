@@ -15,7 +15,10 @@ hand or by `polysacc build` can be opened in the window.
 ## The window
 
 The form is on the left, one page for each stage: 1 Project, 2 Structure,
-3 Modifications, 4 Force field and files. The summary of the structure, the 3D
+3 Modifications, 4 Force field and files. The first choice, on page 1, is
+what is built: one structure, or a system of several components; for a
+system a page System comes second (1 Project, 2 System, 3 Structure,
+4 Modifications, 5 Force field and files). The summary of the structure, the 3D
 view and the log are on the right. The toolbar has New, Open, Save, Update the
 preview, Check the recipe, Build and export, and Settings.
 
@@ -94,12 +97,12 @@ to them. Stopping a program inside the Windows Subsystem for Linux ends the
 
 | Panel | What it holds |
 | --- | --- |
-| Project | name of the files, random seed, output directory |
+| Project | what is built: one structure, or a system of several components in one box; name of the files, random seed, output directory |
 | Structure | the crystal; its cross-section, either pairs of crystal faces with the number of chain layers between them ("Add faces" offers the faces described in the literature for the chosen crystal, each with its character; `polysacc list "crystal faces"` prints them with their sources) a block of unit cells, or a surface slab (a face, its width in cells and its thickness in lattice planes; periodic along the surface, the face looking along +z); its length in residues or unit cells; infinite chains; "Turn this face towards +z" for a crystal that is not a slab; or one molecule from a sequence, straight or, with "random coil", as a coil with a spread of the torsions and a clearance or with "search for torsions without contacts", turned at the linkages where residues come too close (the random seed of the first page decides the coil; a note says that a coil is a starting shape, not an equilibrium conformation); or a polysaccharide from its backbone and side chains: a named polysaccharide to start from or none, the units of the backbone (each put together with buttons from the list of residues and the list of positions, with its share), the number of units, how mixed units are arranged, the kinds of side chain (the unit bonded to the chain and the position, how many: a fraction, a number or exact residues; their length, pattern, spacing and generations), the end group, and below it the sequence that results, which changes as the numbers change and can be copied (see `POLYMERS.md`) |
 | Modifications | the steps, applied from top to bottom, each edited in a dialog: modification, amount (degree of substitution, surface degree of substitution, fraction, number, or exact sites; see "Amounts on a surface" in `CLI.md`), positions, surface or interior, crystal faces, chains, residues, chain end, pattern; counterions; the smallest allowed distance to a new group; the area the surface charge density is given for |
 | Solvent, force field and engines | water around the structure and its density (see `EXPORT.md`, "Adding water"); where the water goes (everywhere, only above or only below the structure), a limit on the depth of the water layer, and what places the molecules (the built-in lattice or Packmol); the lengths of the box along x, y and z, and whether the structure is in the middle, at the bottom or at the top of the box (see `CLI.md`, "The simulation cell and where the water goes"); the force field, its files and water model; the engines to write for; the cut-off; structure file formats |
 
-| System | switched on with a tick: several components in one box. The components (added by dragging a kind into the list or the 3D view, or by a double click), and for the one that is selected its name, whether it is pinned or placed at random, the centre and the angles or the number of copies and the region; the lengths of the box, the tolerance and what places the copies; the region of the solvent, neutralizing ions and salt. Pages 2 and 3 then show the component that is selected (see `COMPOSER.md`) |
+| System | only for a system of several components (chosen on the page Project). The components (added by dragging a kind into the list or the 3D view, or by a double click), and for the one that is selected its name, whether it is pinned or placed at random, the centre and the angles or the number of copies and the region; the lengths of the box, the tolerance and what places the copies; the region of the solvent, neutralizing ions and salt. A new component is shown on the page Structure at once, where you choose what it is; the pages Structure and Modifications show one component at a time, chosen in the box Component at their top or in the list (see `COMPOSER.md`) |
 
 Engines that do not fit the chosen force field cannot be ticked. The positions
 offered for a step are those of the chosen crystal.

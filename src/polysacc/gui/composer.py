@@ -214,13 +214,17 @@ class ComposerPanel(QGroupBox):
     changed = Signal()
     # the component whose design the other pages show: its place in the list, or -1
     selected = Signal(int)
+    # a component was added: the kind asked for ("current": the structure the form held)
+    added = Signal(str)
+    # the button that leads to the design of the selected component
+    design = Signal()
 
     def __init__(self, options: dict[str, Any], defaults: Any) -> None:
-        super().__init__("A system of several components")
-        self.setCheckable(True)
-        self.setChecked(False)
+        super().__init__("Components of the system")
+        self._on = False
         self._options = options
-        self._defaults = defaults  # kind -> structure data of a new component
+        # kind -> (structure, functionalize) of a new component
+        self._defaults = defaults
         self.components: list[dict[str, Any]] = []
         self._loading = False
         self._flagged: set[str] = set()
@@ -230,6 +234,11 @@ class ComposerPanel(QGroupBox):
         self.duplicate_button = QPushButton("Duplicate")
         self.remove_button = QPushButton("Remove")
         self.up_button = QPushButton("Up")
+        self.design_button = QPushButton("Design this component...")
+        self.design_button.setToolTip(
+            "Go to the page Structure, which shows the selected component: what it is, "
+            "its size, and on the next page its modifications"
+        )
 
         self.name = QLineEdit()
         self.placement = QComboBox()
@@ -257,7 +266,7 @@ class ComposerPanel(QGroupBox):
             self.rotation[axis] = _number(-360.0, 360.0, 0.0, 15.0)
             self.rotation[axis].setSuffix(" deg")
         self.design_note = QLabel(
-            "The pages Structure and Modifications show the component that is selected here."
+            "What this component is and its size: page Structure. Its groups: page Modifications."
         )
         self.design_note.setWordWrap(True)
 
@@ -327,7 +336,8 @@ class ComposerPanel(QGroupBox):
         wet = QGroupBox("Solvent region and ions")
         wet_form = QFormLayout(wet)
         note = QLabel(
-            "Solvent is switched on at page 4. Ions take the places of solvent molecules."
+            "Solvent is switched on at the page Force field and files. Ions take the places "
+            "of solvent molecules."
         )
         note.setWordWrap(True)
         wet_form.addRow(note)
@@ -339,22 +349,31 @@ class ComposerPanel(QGroupBox):
         self.body = QWidget()
         column = QVBoxLayout(self.body)
         column.setContentsMargins(0, 0, 0, 0)
+        how = QLabel(
+            "Add a component: double-click a kind or drag it into the list. "
+            "You then choose what it is on its page Structure."
+        )
+        how.setWordWrap(True)
+        column.addWidget(how)
         column.addWidget(self.kinds)
         column.addWidget(self.list)
-        column.addWidget(_line(self.duplicate_button, self.remove_button, self.up_button))
+        column.addWidget(
+            _line(self.design_button, self.duplicate_button, self.remove_button, self.up_button)
+        )
         column.addWidget(self.one)
         column.addWidget(box_group)
         column.addWidget(wet)
         outer = QVBoxLayout(self)
         self.intro = QLabel(
-            "Tick the box to build several components into one simulation box: surfaces, "
-            "crystals and chains, each with its own modifications, with solvent and ions."
+            "Choose 'A system of several components' on the page Project to build surfaces, "
+            "crystals and chains into one simulation box, with solvent and ions."
         )
         self.intro.setWordWrap(True)
         outer.addWidget(self.intro)
         outer.addWidget(self.body)
 
         self.toggled.connect(self._toggled)
+        self.design_button.clicked.connect(self.design)
         self.kinds.itemDoubleClicked.connect(
             lambda item: self.add(str(item.data(Qt.ItemDataRole.UserRole)))
         )
@@ -391,11 +410,20 @@ class ComposerPanel(QGroupBox):
         self._show_selected()
 
     # ------------------------------------------------------------- the list
+    def isChecked(self) -> bool:
+        """Whether the form describes a system (chosen on the page Project)."""
+        return self._on
+
+    def setChecked(self, on: bool) -> None:
+        if on != self._on:
+            self._on = on
+            self.toggled.emit(on)
+
     def _toggled(self, on: bool) -> None:
         self.body.setVisible(on)
         self.intro.setVisible(not on)
         if on and not self.components:
-            self.add("slab")
+            self.add("current")  # the structure the form holds is the first component
             return
         self.selected.emit(self.current() if on else -1)
         self.changed.emit()
@@ -451,12 +479,15 @@ class ComposerPanel(QGroupBox):
             self.blockSignals(False)
             self.body.setVisible(True)
             self.intro.setVisible(False)
-        structure = copy.deepcopy(self._defaults(kind))
-        fixed = kind in ("slab", "crystal")
+        structure, functionalize = copy.deepcopy(self._defaults(kind))
+        fixed = structure["type"] == "crystal"
+        stem = kind
+        if kind == "current":
+            stem = "slab" if fixed and structure.get("slab") else structure["type"]
         component = {
-            "name": self._new_name(kind),
+            "name": self._new_name(stem),
             "structure": structure,
-            "functionalize": None,
+            "functionalize": functionalize,
             "copies": 1,
             "identical": False,
             "place": {"pinned": {"position": [None, None, None], "rotation": [0.0, 0.0, 0.0]}}
@@ -468,6 +499,7 @@ class ComposerPanel(QGroupBox):
         self.list.setCurrentRow(len(self.components) - 1)
         self._refresh()
         self.changed.emit()
+        self.added.emit(kind)
 
     def duplicate(self) -> None:
         row = self.current()

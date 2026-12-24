@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
@@ -155,6 +156,16 @@ class Task(QThread):
             self.done.emit(result)
 
 
+# the pages of the form, in the order of the work; "system" only for a system
+PAGE_TITLES = {
+    "project": "Project",
+    "system": "System",
+    "structure": "Structure",
+    "modifications": "Modifications",
+    "export": "Force field and files",
+}
+
+
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -179,16 +190,36 @@ class MainWindow(QMainWindow):
         self.seed = QSpinBox()
         self.seed.setRange(0, 2**31 - 1)
         self.output = DirectoryField("where the files are written")
-        general = QGroupBox("Project")
-        form = QFormLayout(general)
+        project = QGroupBox("Project")
+        form = QFormLayout(project)
         form.addRow("Name of the files", self.name)
         form.addRow("Random seed", self.seed)
         form.addRow("Output directory", self.output)
+        # the first decision: one structure, or several put together
+        self.kind_one = QRadioButton("One structure: a crystal, a surface or a molecule")
+        self.kind_system = QRadioButton("A system of several components in one box")
+        self.kind_one.setChecked(True)
+        kind_note = QLabel(
+            "A system holds several structures, for example two surfaces with chains and "
+            "water between them, or a number of chains in salt water. Each component is "
+            "designed like one structure; the page System lists them and says where each goes."
+        )
+        kind_note.setWordWrap(True)
+        what = QGroupBox("What is built")
+        what_column = QVBoxLayout(what)
+        what_column.addWidget(self.kind_one)
+        what_column.addWidget(self.kind_system)
+        what_column.addWidget(kind_note)
+        general = QWidget()
+        general_column = QVBoxLayout(general)
+        general_column.setContentsMargins(0, 0, 0, 0)
+        general_column.addWidget(what)
+        general_column.addWidget(project)
 
         self.structure = StructurePanel(self._options)
         self.modifications = ModificationsPanel(self._options)
         self.export = ExportPanel(self._options)
-        self.composer = ComposerPanel(self._options, self._new_structure)
+        self.composer = ComposerPanel(self._options, self._new_component)
         # the component of a system that the pages Structure and Modifications show
         self._component = -1
         self._switching = False
@@ -200,15 +231,31 @@ class MainWindow(QMainWindow):
         # one page for each stage of the work, so that no page is long
         self.pages = QTabWidget()
         self.pages.setDocumentMode(True)
-        for title, panel in (
-            ("1  Project", general),
-            ("2  Structure", self.structure),
-            ("3  Modifications", self.modifications),
-            ("4  Force field and files", self.export),
-            ("5  System", self.composer),
+        # the pages by name; their order and numbers depend on what is built
+        self._page: dict[str, QScrollArea] = {}
+        # on the two design pages of a system: which component they show
+        self.component_pick: dict[str, QComboBox] = {}
+        self._pick_rows: list[QWidget] = []
+        for key, panel in (
+            ("project", general),
+            ("system", self.composer),
+            ("structure", self.structure),
+            ("modifications", self.modifications),
+            ("export", self.export),
         ):
             page = QWidget()
             column = QVBoxLayout(page)
+            if key in ("structure", "modifications"):
+                pick = QComboBox()
+                pick.setToolTip("The component of the system that this page shows")
+                pick.activated.connect(self.composer.list.setCurrentRow)
+                back = QPushButton("All components...")
+                back.setToolTip("Go to the page System")
+                back.clicked.connect(partial(self.show_named, "system"))
+                row = _row(QLabel("Component"), pick, back)
+                self.component_pick[key] = pick
+                self._pick_rows.append(row)
+                column.addWidget(row)
             column.addWidget(panel)
             column.addStretch(1)
             scroll = QScrollArea()
@@ -216,7 +263,8 @@ class MainWindow(QMainWindow):
             scroll.setFrameShape(QScrollArea.Shape.NoFrame)
             scroll.verticalScrollBar().setSingleStep(24)
             scroll.setWidget(page)
-            self.pages.addTab(scroll, title)
+            self._page[key] = scroll
+            self.pages.addTab(scroll, PAGE_TITLES[key])
         self._guard = WheelGuard(self)
         application = QApplication.instance()
         if application is not None:
@@ -290,8 +338,6 @@ class MainWindow(QMainWindow):
         self.page_bar.setDocumentMode(True)
         self.page_bar.setExpanding(False)
         self.page_bar.setToolTip("Show the form at this page")
-        for index in range(self.pages.count()):
-            self.page_bar.addTab(self.pages.tabText(index))
         self.pages.currentChanged.connect(self.page_bar.setCurrentIndex)
         self.page_bar.tabBarClicked.connect(self.show_page)
         central = QWidget()
@@ -323,6 +369,11 @@ class MainWindow(QMainWindow):
         self.structure.changed.connect(self._design_changed)
         self.modifications.changed.connect(self._design_changed)
         self.composer.selected.connect(self._component_selected)
+        self.composer.toggled.connect(self._arrange_pages)
+        self.composer.added.connect(self._component_added)
+        self.composer.changed.connect(self._design_title)
+        self.composer.design.connect(partial(self.show_named, "structure"))
+        self.kind_system.toggled.connect(self.composer.setChecked)
         self.seed.valueChanged.connect(self.structure.polymer.set_seed)
         for signal in (
             self.name.textChanged,
@@ -335,6 +386,7 @@ class MainWindow(QMainWindow):
         ):
             signal.connect(self._touched)
         self._structure_changed()
+        self._arrange_pages()
         self._set_modified(False)
         self.statusBar().showMessage(problem or "Ready")
         self._timer.start()
@@ -422,10 +474,9 @@ class MainWindow(QMainWindow):
         )  # fmt: skip
 
         view = bar.addMenu("&View")
-        for index in range(self.pages.count()):
-            title = self.pages.tabText(index)
-            self._action(view, f"page{index}", title.replace("  ", " ", 1),
-                         partial(self.pages.setCurrentIndex, index),
+        for index in range(len(PAGE_TITLES)):
+            self._action(view, f"page{index}", f"Page {index + 1}",
+                         partial(self._show_number, index),
                          f"Ctrl+{index + 1}")  # fmt: skip
         view.addSeparator()
         self._action(
@@ -593,7 +644,7 @@ class MainWindow(QMainWindow):
             self._timer.start()
 
     def _add_step(self) -> None:
-        self.pages.setCurrentIndex(2)
+        self.show_named("modifications")
         self.modifications.add_button.click()
 
     # ------------------------------------------------- simulation programs
@@ -711,6 +762,60 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------------------- the recipe
+    def _new_component(self, kind: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        """Structure and modifications of a component that is added to a system;
+        for "current" what the form holds, which becomes the first component."""
+        if kind == "current":
+            return self.structure.data(), self.modifications.data()
+        return self._new_structure(kind), None
+
+    def _component_added(self, kind: str) -> None:
+        """Show where the new component is designed (the first one, made of the
+        structure the form held, needs no design: show the list)."""
+        self._arrange_pages()
+        self.show_named("system" if kind == "current" else "structure")
+
+    def _arrange_pages(self) -> None:
+        """The pages in the order of the work: for a system the page System
+        comes second, for one structure it is not shown."""
+        system = self.composer.isChecked()
+        order = [key for key in PAGE_TITLES if system or key != "system"]
+        shown = self.pages.currentWidget()
+        self.pages.blockSignals(True)
+        while self.pages.count():
+            self.pages.removeTab(0)
+        while self.page_bar.count():
+            self.page_bar.removeTab(0)
+        for number, key in enumerate(order, start=1):
+            title = f"{number}  {PAGE_TITLES[key]}"
+            self.pages.addTab(self._page[key], title)
+            self.page_bar.addTab(title)
+        index = max(self.pages.indexOf(shown), 0)
+        self.pages.setCurrentIndex(index)
+        self.pages.blockSignals(False)
+        self.page_bar.setCurrentIndex(index)
+        for slot in range(len(PAGE_TITLES)):
+            action = self.actions_by_name.get(f"page{slot}")
+            if action is not None:
+                action.setVisible(slot < len(order))
+                if slot < len(order):
+                    action.setText(f"{slot + 1} {PAGE_TITLES[order[slot]]}")
+        for button, on in ((self.kind_system, system), (self.kind_one, not system)):
+            button.blockSignals(True)
+            button.setChecked(on)
+            button.blockSignals(False)
+        self._design_title()
+
+    def show_named(self, key: str) -> None:
+        """Show the page with this name (project, system, structure, modifications, export)."""
+        index = self.pages.indexOf(self._page[key])
+        if index >= 0:
+            self.pages.setCurrentIndex(index)
+
+    def _show_number(self, index: int) -> None:
+        if index < self.pages.count():
+            self.pages.setCurrentIndex(index)
+
     def _new_structure(self, kind: str) -> dict[str, Any]:
         """The structure of a component that is added to a system."""
         crystal = self.structure.defaults()
@@ -754,6 +859,15 @@ class MainWindow(QMainWindow):
             name = self.composer.components[self._component]["name"]
         for panel, title in ((self.structure, "Structure"), (self.modifications, "Modifications")):
             panel.setTitle(title + (f" of the component {name}" if name else ""))
+        names = self.composer.names() if name else []
+        for pick in self.component_pick.values():
+            pick.blockSignals(True)
+            pick.clear()
+            pick.addItems(names)
+            pick.setCurrentIndex(self._component if name else -1)
+            pick.blockSignals(False)
+        for row in self._pick_rows:
+            row.setVisible(bool(name))
 
     def _design_changed(self) -> None:
         if self._switching or not self.composing():
@@ -850,6 +964,7 @@ class MainWindow(QMainWindow):
         self._switching = True
         self.composer.load(data)
         self._switching = False
+        self._arrange_pages()
         if data["components"]:
             self._component_selected(self.composer.current())
         else:
@@ -961,6 +1076,7 @@ class MainWindow(QMainWindow):
         self._switching = True
         self.composer.load({})
         self._switching = False
+        self._arrange_pages()
         self._component = -1
         self.structure.load(self.structure.defaults())
         self._structure_changed()

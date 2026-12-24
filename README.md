@@ -43,7 +43,7 @@ lists what each version holds. What works:
 - systems of several components in one box (since 0.4.0): surfaces, crystals
   and chains, each with its own modifications, pinned by hand or placed at
   random without overlaps, with solvent in a chosen region, salt and
-  neutralizing ions; from a recipe file or page 5 of the window
+  neutralizing ions; from a recipe file or the page System of the window
   (see `docs/COMPOSER.md`)
 - functionalization: sulfate half-ester, carboxylate (oxidized C6), phosphate
   (three protonation states), amine (C6), acetyl and methyl groups, placed by

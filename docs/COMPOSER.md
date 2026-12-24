@@ -231,14 +231,22 @@ each copy that was built).
 
 ## In the window
 
-Page **5 System**. Tick **A system of several components**; the first
-component is added.
+On page **1 Project**, under **What is built**, choose **A system of several
+components in one box**. The pages are then 1 Project, 2 System, 3 Structure,
+4 Modifications, 5 Force field and files, and the structure the form held is
+the first component. (With **One structure** there is no page System.)
 
-- **Adding:** drag a kind (surface, crystal, chain, polysaccharide) from the
-  row at the top into the list or into the 3D view, or double-click it.
-- **Designing:** the pages **2 Structure** and **3 Modifications** show the
-  component that is selected in the list, and say so in their titles.
-  Everything that can be set for one structure can be set for it.
+- **Adding:** on page **2 System**, double-click a kind (surface, crystal,
+  chain, polysaccharide) in the row at the top, or drag it into the list or
+  into the 3D view. The page **Structure** opens for the new component: there
+  you choose what it is (which crystal and its size, the sequence of a chain,
+  which polysaccharide and its length). Until you do, it is a small default
+  of its kind.
+- **Designing:** the pages **3 Structure** and **4 Modifications** show one
+  component at a time. The box **Component** at their top says which and
+  switches to another; **Design this component...** on the page System leads
+  there for the one selected in the list. Everything that can be set for one
+  structure can be set for a component.
 - **Placing:** choose **Pinned** or **Placed at random**. For a pinned
   component type the centre and the angles, or switch on **Move component**
   under the 3D view and drag it: a drag moves it across the picture, a drag
@@ -249,8 +257,8 @@ component is added.
 - **Overlaps:** components that cannot be put together are marked in red in
   the list, the summary says which and by how much, and the view shows the
   pinned components where they are so that they can be moved apart.
-- **Box, solvent, ions:** lower on the same page. Solvent itself is switched
-  on at page 4.
+- **Box, solvent, ions:** lower on the page System. Solvent itself is
+  switched on at the page Force field and files.
 - A click on an atom selects its component. Colour **Component** in the 3D
   view gives each component its own colour.
 

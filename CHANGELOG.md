@@ -3,6 +3,17 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
+## Unreleased
+
+- The window: what is built, one structure or a system of several
+  components, is now the first choice on page 1 (it was a tick on a fifth
+  page). For a system the page System comes second, before Structure and
+  Modifications; for one structure it is not shown. The structure the form
+  holds becomes the first component. A component that is added is shown on
+  the page Structure at once, so that you choose what it is, and the pages
+  Structure and Modifications have a box that says which component they
+  show and switches to another. Recipes and the files written are unchanged.
+
 ## 0.4.0 (2026-12-23)
 
 - Systems of several components: a recipe with `components` builds several
