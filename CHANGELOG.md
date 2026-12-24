@@ -3,6 +3,17 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
+## Unreleased
+
+- The release workflow publishes the release itself, as the latest and with
+  the section of the changelog as its notes, once the tutorials have run
+  with the installed program on the three systems; it made a draft before.
+  Its Windows job failed at a checksum tool that Git Bash does not have;
+  corrected.
+- The automated checks on GitHub had stopped at the type check, because the
+  packages of the window are not installed there, and the tests did not run
+  there; the type check has its own job now.
+
 ## 0.4.1 (2026-12-23)
 
 - The window: what is built, one structure or a system of several

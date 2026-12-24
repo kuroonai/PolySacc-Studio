@@ -116,11 +116,15 @@ that make them are committed.
    git push origin v0.1.0
    ```
 3. The workflow `.github/workflows/release.yml` builds on Windows, macOS and
-   Linux, tests each bundle, and attaches the files to the release `v0.1.0`
-   as a draft.
-4. Check that the job "Tutorials with the installed program" passed on the
-   three systems. Open the draft on GitHub, paste the changelog section,
-   download and try one installer, then publish.
+   Linux and runs the tutorials with each installed copy (job "Tutorials
+   with the installed program"). When that has passed on the three systems
+   it publishes the release `v0.1.0` as the latest, with the installers,
+   `SHA256SUMS.txt` and the section of the changelog as its notes, and
+   uploads the Python package to PyPI. Nothing is pressed by hand.
+4. If the tutorial job fails, no release is published: read the job, and
+   start the failed jobs again (Actions > the run > Re-run failed jobs) or
+   correct the fault in a new version. Up to 0.4.1 the release was a draft
+   that a person published.
 
 To try the build without a release, push a branch named `installers`, or
 start the workflow by hand (Actions > Release > Run workflow). The files are
@@ -165,7 +169,7 @@ publisher, so no token is stored. Set up once:
    by hand: a version on PyPI cannot be replaced. Under "Deployment branches
    and tags" of the environment, allow only `main` and tags `v*`.
 
-Until step 1 is done the job fails; the installers and the draft release do
+Until step 1 is done the job fails; the installers and the release do
 not depend on it. To upload a version whose tag is pushed already: Actions >
 Release > Run workflow, choose the tag under "Use workflow from" if the tag
 holds this job, otherwise `main` while it still has that version, and tick

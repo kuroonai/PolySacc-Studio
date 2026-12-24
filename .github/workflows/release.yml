@@ -1,8 +1,9 @@
 name: Release
 
 # Builds the installers on each operating system. On a tag v* they are
-# attached to a draft release of that tag; started by hand they are kept as
-# workflow artifacts only. On a tag v* the Python package is also uploaded to
+# attached to a release of that tag, which is published as the latest once
+# the tutorials have run with the installed program on the three systems;
+# started by hand they are kept as workflow artifacts only. On a tag v* the Python package is also uploaded to
 # PyPI; started by hand, only when "pypi" is ticked and only from main or a tag. See packaging/README.md.
 on:
   push:
@@ -103,8 +104,8 @@ jobs:
 
   install-test:
     # The installed program on a fresh runner: every CHARMM36 tutorial, with a
-    # search path of the system alone and an empty home directory. It does not
-    # hold up the release job; look at its result before publishing the draft.
+    # search path of the system alone and an empty home directory. The release
+    # is published only when this has passed on the three systems.
     name: Tutorials with the installed program (${{ matrix.os }})
     needs: build
     runs-on: ${{ matrix.os }}
@@ -160,22 +161,34 @@ jobs:
   release:
     name: Attach to the release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, install-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Draft release with the files
+      - name: Publish the release with the files
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" --generate-notes
+          # the notes: the section of this version in the changelog
+          awk -v v="${TAG#v}" '$1 == "##" { on = ($2 == v) ; next } on' source/CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # a release of this tag is there already (a draft, or a run started again)
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest --notes-file notes.md
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --latest --notes-file notes.md
+          fi
 
   pypi:
     # The wheel and the source archive, uploaded with PyPI's trusted publisher:

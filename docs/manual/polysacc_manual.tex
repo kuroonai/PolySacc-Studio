@@ -310,10 +310,13 @@ the steps of a release.
   \code{main}.
 \item \code{git tag v<version>} and \code{git push origin main v<version>}.
 \item Wait for the workflow \emph{Release} on the Actions page of the repository. It
-  builds the three installers, runs the tutorials with each installed copy, and makes a
-  \emph{draft} release with the files and \code{SHA256SUMS.txt}.
-\item Open the draft under \emph{Releases}, paste the section of the changelog, try one
-  installer, and press \menu{Publish release}.
+  builds the three installers and runs the tutorials with each installed copy. When
+  these have passed on the three systems it publishes the release as the latest, with
+  the files, \code{SHA256SUMS.txt} and the section of the changelog as its notes, and
+  uploads the Python package. (Up to version 0.4.1 it made a draft that a person
+  published.)
+\item If the tutorials fail, nothing is published: read the job on the Actions page and
+  start the failed jobs again, or correct the fault in a new version.
 \end{enumerate}
 
 \textbf{The Python package.} \code{python -m build} (or the option \code{--wheel} above)

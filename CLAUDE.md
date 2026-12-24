@@ -59,9 +59,11 @@ before the release"; `packaging/install_test.sh`; the Linux bundle needs
 glibc 2.38 or newer and must be built with the Qt display libraries present).
 Open in Phase 10: the macOS disk image has not been tried by a person;
 installers are unsigned (`packaging/README.md`, "Signing"). The repository is
-public (since 2026-12-23; it was private before) and `gh` is not installed
-here, so the result of the release workflow and the draft release are
-checked and published by the user.
+public (since 2026-12-23; it was private before). `gh` is not installed
+here; the results of the workflows can be read through the public API of
+GitHub. From the version after 0.4.1 the release workflow publishes the
+release itself once the tutorials have passed with the installed program;
+the drafts up to 0.4.1 are published by the user.
 Next work, by the user's instruction of 2026-12-21: the builder gaps listed
 in `docs/BUILDER.md` under "Not yet done" (chains of other polysaccharides
 from a sequence). Crystals and surfaces stay cellulose-only. GROMOS
