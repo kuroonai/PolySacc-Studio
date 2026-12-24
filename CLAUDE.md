@@ -6,7 +6,7 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Version 0.3.0 was tagged on 2026-12-21 (0.1.0 and 0.2.0 the same day); Phase 9 is approved, Phase 10 is
+**Version 0.3.1 was tagged on 2026-12-23 (0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
 open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
@@ -81,7 +81,9 @@ the window, named polysaccharides in `data/polysaccharides/`, written by
 hand with sources); glucosamine (CHARMM36 only; CHARMM36 now also reads
 `par_all36_cgenff.prm`); L-arabinofuranose with linkages from a furanose;
 tutorials 10 to 12. Open builder gaps are in `docs/BUILDER.md`, "Not yet
-done".
+done". Version 0.3.1 (2026-12-23) is a correction release: the Windows
+uninstaller clears the search path, and the page names stay above a large
+3D view.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development
