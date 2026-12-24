@@ -16,12 +16,17 @@ package.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
-from polysacc.build import Packing
+from polysacc.build import Named, Packed, Packing, Pinned, Placement, free_slice, place
+from polysacc.build.place import smallest_distance
+from polysacc.core.system import System
 from polysacc.recipe.model import RecipeError
 from polysacc.recipe.settings import TOOLS, Settings, find_tool, load_settings
 
@@ -188,3 +193,222 @@ def pack(
             f"built-in lattice (packer: lattice) may help. It printed last:\n{tail}"
         )
     return read_packed(packed, request, fixed)
+
+
+COMPONENTS_INPUT, COMPONENTS_PACKED, COMPONENTS_LOG = (
+    "components.inp",
+    "components.xyz",
+    "components.log",
+)
+
+
+def format_components(
+    lengths: tuple[float, float, float],
+    fixed: Sequence[str],
+    packed: Sequence[tuple[str, int, tuple[float, float] | None]],
+    tolerance: float,
+    seed: int,
+) -> str:
+    """The Packmol input for a system of components: the pinned ones fixed
+    where they are (``fixed`` names their files), and of each other one a
+    number of molecules, in the periodic box or in a range of z. A range
+    that goes through the top of the box is given as the box without the
+    part between its two ends."""
+    x, y, z = lengths
+    lines = [
+        "# Packmol input written by PolySacc Studio. Run it with:  packmol < " + COMPONENTS_INPUT,
+        f"tolerance {tolerance:.2f}",
+        "filetype xyz",
+        f"output {COMPONENTS_PACKED}",
+        f"seed {seed + 1}",  # Packmol takes 0 and below as special values
+        f"pbc 0. 0. 0. {x:.4f} {y:.4f} {z:.4f}",
+        "",
+    ]
+    for name in fixed:
+        lines += [
+            f"structure {name}",
+            "  number 1",
+            "  fixed 0. 0. 0. 0. 0. 0.",
+            "end structure",
+            "",
+        ]
+    for name, number, region in packed:
+        lines += [f"structure {name}", f"  number {number}"]
+        if region is not None:
+            low, high = region
+            if high > low:
+                lines.append(f"  inside box 0. 0. {low:.4f} {x:.4f} {y:.4f} {high:.4f}")
+            else:
+                lines.append(f"  inside box 0. 0. 0. {x:.4f} {y:.4f} {z:.4f}")
+                lines.append(
+                    f"  outside box {-x:.4f} {-y:.4f} {high:.4f} {2 * x:.4f} {2 * y:.4f} {low:.4f}"
+                )
+        lines += ["end structure", ""]
+    return "\n".join(lines)
+
+
+def pack_components(
+    components: Sequence[Pinned | Packed],
+    *,
+    lengths: tuple[float | None, float | None, float | None] = (None, None, None),
+    tolerance: float = TOLERANCE,
+    seed: int = 0,
+    directory: Path | str,
+    settings: Settings | None = None,
+    command: str | None = None,
+    timeout: float | None = None,
+) -> Placement:
+    """Put the components into one box as ``polysacc.build.place`` does, with
+    Packmol placing those that are not pinned. The pinned ones are placed and
+    checked here; the input, the structure files, the output and what Packmol
+    printed are left in ``directory``."""
+    from polysacc.recipe.engines import _environment, split_command
+
+    if command is None:
+        settings = settings if settings is not None else load_settings()
+        command = settings.tools.get("packmol") or find_tool("packmol")
+    if command is None:
+        raise RecipeError(
+            f"placement: packer packmol is asked for, but no program is set for it and none "
+            f"of {', '.join(TOOLS['packmol'])} is on the search path: name it with  polysacc "
+            "config --tool packmol COMMAND  or in the settings of the window, or use the "
+            "built-in placer (packer: builtin)"
+        )
+    pinned = [c for c in components if isinstance(c, Pinned)]
+    for component in components:
+        if isinstance(component, Packed) and any(
+            s.box is not None and any(s.box.periodic) for s in component.copies
+        ):
+            raise RecipeError(f"{component.name} is periodic and has to be pinned")
+    base = place(pinned, lengths=lengths, tolerance=tolerance, seed=seed)
+    matrix = np.asarray(base.box.matrix, dtype=float)
+    if np.any(np.abs(matrix - np.diag(np.diag(matrix))) > 1e-6):
+        raise RecipeError(
+            "placement: Packmol is used here for boxes with right angles only, and this box "
+            "is oblique; use the built-in placer (packer: builtin)"
+        )
+    sides = (float(matrix[0, 0]), float(matrix[1, 1]), float(matrix[2, 2]))
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+
+    def write(name: str, content: str) -> None:
+        (directory / name).write_text(content, encoding="utf-8", newline="\n")
+
+    fixed: list[str] = []
+    for component in pinned:
+        system = base.pinned[component.name]
+        fixed.append(f"fixed_{component.name}.xyz")
+        # Packmol wants the atoms of a fixed molecule inside the periodic cell
+        inside = np.mod(np.asarray(system.xyz, dtype=float), np.array(sides))
+        write(fixed[-1], _xyz([str(e) for e in system.elements], inside, component.name))
+    entries: list[tuple[str, int, tuple[float, float] | None]] = []
+    order: list[tuple[str, System]] = []  # one for every molecule Packmol places
+    regions: dict[str, tuple[float, float] | None] = {}
+    for component in components:
+        if isinstance(component, Pinned):
+            continue
+        region = component.region
+        if isinstance(region, Named):
+            region = free_slice(region.kind, region.names, base.pinned, base.box)
+        regions[component.name] = region
+        groups: list[tuple[System, int]] = []
+        for copy in component.copies:
+            if groups and groups[-1][0] is copy:
+                groups[-1] = (copy, groups[-1][1] + 1)
+            else:
+                groups.append((copy, 1))
+        for number, (body, count) in enumerate(groups, start=1):
+            name = f"{component.name}_{number}.xyz"
+            centred = body.xyz - (body.xyz.min(axis=0) + body.xyz.max(axis=0)) / 2.0
+            write(name, _xyz([str(e) for e in body.elements], centred, component.name))
+            entries.append((name, count, region))
+            order += [(component.name, body)] * count
+    write(COMPONENTS_INPUT, format_components(sides, fixed, entries, tolerance, seed))
+    (directory / COMPONENTS_PACKED).unlink(missing_ok=True)
+    words = split_command(command)
+    try:
+        with (directory / COMPONENTS_INPUT).open(encoding="utf-8") as source:
+            done = subprocess.run(
+                words,
+                cwd=directory,
+                stdin=source,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                env=_environment(words[0]),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                check=False,
+            )
+    except OSError as error:
+        raise RecipeError(f"placement: {words[0]} could not be started: {error}") from error
+    except subprocess.TimeoutExpired as error:
+        raise RecipeError(f"placement: Packmol did not finish in {timeout:.0f} s") from error
+    write(COMPONENTS_LOG, done.stdout)
+    packed = directory / COMPONENTS_PACKED
+    if done.returncode != 0 or not packed.is_file():
+        tail = "\n".join("  " + line for line in done.stdout.splitlines()[-TAIL_LINES:])
+        raise RecipeError(
+            f"placement: Packmol ended with status {done.returncode} and did not place the "
+            f"components (see {directory / COMPONENTS_LOG}). Fewer copies or more space may "
+            f"help. It printed last:\n{tail}"
+        )
+    rows = packed.read_text(encoding="utf-8", errors="replace").splitlines()
+    count = int(rows[0])
+    xyz = np.array([[float(v) for v in row.split()[1:4]] for row in rows[2 : 2 + count]])
+    n_fixed = sum(base.pinned[c.name].n_atoms for c in pinned)
+    wanted = n_fixed + sum(body.n_atoms for _, body in order)
+    if count != wanted:
+        raise RecipeError(
+            f"placement: {packed.name} of Packmol has {count} atoms, not the {wanted} that "
+            "were asked for"
+        )
+    placed: dict[str, list[System]] = {}
+    start = n_fixed
+    for name, body in order:
+        moved = replace(
+            body,
+            xyz=xyz[start : start + body.n_atoms].copy(),
+            box=None,
+            provenance=dict(body.provenance),
+        )
+        placed.setdefault(name, []).append(moved)
+        start += body.n_atoms
+    systems: list[System] = []
+    labels: list[str] = []
+    record: dict[str, Any] = {
+        "tolerance": tolerance,
+        "seed": seed,
+        "packer": "packmol",
+        "components": [],
+    }
+    for component, entry in zip(pinned, base.record["components"]):
+        del component
+        record["components"].append(entry)
+    by_name = {entry["name"]: entry for entry in record["components"]}
+    record["components"] = []
+    for component in components:
+        if isinstance(component, Pinned):
+            group = [base.pinned[component.name]]
+            record["components"].append(by_name[component.name])
+        else:
+            group = placed[component.name]
+            region = regions[component.name]
+            record["components"].append(
+                {
+                    "name": component.name,
+                    "placement": "packed",
+                    "copies": len(group),
+                    "centres": [
+                        [float(v) for v in (s.xyz.min(axis=0) + s.xyz.max(axis=0)) / 2.0]
+                        for s in group
+                    ],
+                    "tries": 0,
+                    "region": None if region is None else [float(region[0]), float(region[1])],
+                }
+            )
+        systems += group
+        labels += [component.name] * len(group)
+    record["smallest_distance"] = smallest_distance(systems, base.box)
+    return Placement(tuple(systems), tuple(labels), base.box, dict(base.pinned), record)

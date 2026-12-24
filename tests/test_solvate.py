@@ -289,3 +289,18 @@ def test_another_program_can_place_the_solvent(registry):
     assert np.allclose(wet.xyz[sheet.n_atoms], [5.0, 5.0, 40.0] + request.template[0])
     usual = solvate(sheet, region="above", seed=3, registry=registry)
     assert usual.provenance["solvent"]["wanted"] == request.wanted
+
+
+def test_solvent_in_given_ranges_of_z(registry):
+    chain = build_chain([RES] * 2, [LINK], registry=registry)
+    boxed = place_in_cell(chain, lengths=(30.0, 30.0, 60.0), position="center")
+    wet = solvate(boxed, zones=[(50.0, 60.0), (0.0, 8.0)], registry=registry)
+    z = wet.xyz[wet.res_defs[wet.resindex] == "water"][:, 2]
+    assert len(z) and np.all(((z > 49.0) & (z < 61.0)) | ((z > -1.0) & (z < 9.0)))
+    record = wet.provenance["solvent"]
+    assert record["region"] == "zones" and record["zones"] == [[50.0, 60.0], [0.0, 8.0]]
+    assert record["space"] == pytest.approx(30.0 * 30.0 * 18.0)
+    with pytest.raises(ValueError, match="not both"):
+        solvate(boxed, zones=[(0.0, 8.0)], region="above", registry=registry)
+    with pytest.raises(ValueError, match="no height"):
+        solvate(boxed, zones=[(8.0, 8.0)], registry=registry)

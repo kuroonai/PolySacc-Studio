@@ -227,6 +227,132 @@ class CellSpec(_Model):
     gap: float = Field(default=0.0, ge=0.0)
 
 
+class RegionSpec(_Model):
+    """A part of the box of a system of components, as a range along z (the
+    height of the box): two heights in angstrom (``z``), the space between
+    two pinned components (``between``: going up from the top of the first to
+    the bottom of the second, through the top of the periodic box when the
+    second lies lower), or the space above or below one pinned component up
+    to the next one."""
+
+    z: tuple[float, float] | None = None
+    between: tuple[Name, Name] | None = None
+    above: Name | None = None
+    below: Name | None = None
+
+    @model_validator(mode="after")
+    def _one(self) -> RegionSpec:
+        given = [key for key in ("z", "between", "above", "below") if getattr(self, key)]
+        if len(given) != 1:
+            raise ValueError("a region is exactly one of: z, between, above, below")
+        if self.between is not None and self.between[0] == self.between[1]:
+            raise ValueError("between names two different components")
+        if self.z is not None and (min(self.z) < 0.0 or self.z[0] == self.z[1]):
+            raise ValueError("z is two different heights in the box, from 0 up")
+        return self
+
+    def names(self) -> tuple[str, ...]:
+        """The components the region refers to."""
+        if self.between is not None:
+            return tuple(self.between)
+        return tuple(name for name in (self.above, self.below) if name is not None)
+
+
+class PinnedSpec(_Model):
+    """A component at a set place. ``position`` is where the centre of its
+    bounding box goes, in angstrom from the corner of the box; an axis left
+    out (null) keeps the coordinate the component was built with where it is
+    periodic, and puts it at the middle of the box otherwise. ``rotation`` is
+    three angles in degrees, about x, then y, then z."""
+
+    position: tuple[float | None, float | None, float | None] = (None, None, None)
+    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+
+class PlaceSpec(_Model):
+    """Where a component goes: ``pinned`` at a place, or, without it, placed
+    at random in ``region`` (the whole box when that is left out too)."""
+
+    pinned: PinnedSpec | None = None
+    region: RegionSpec | None = None
+
+    @model_validator(mode="after")
+    def _one(self) -> PlaceSpec:
+        if self.pinned is not None and self.region is not None:
+            raise ValueError("a component is pinned or placed in a region, not both")
+        return self
+
+
+class ComponentSpec(_Model):
+    """One component of a system: a structure with its own modifications,
+    built as a recipe with one structure builds it, and where it goes.
+    ``copies`` of a component that is not pinned are placed; each is built
+    anew with its own random numbers (so coiled chains differ) unless
+    ``identical`` is set."""
+
+    name: Name
+    structure: CrystalSpec | ChainSpec | PolymerSpec = Field(discriminator="type")
+    functionalize: FunctionalizeSpec | None = None
+    copies: int = Field(default=1, ge=1)
+    identical: bool = False
+    place: PlaceSpec = PlaceSpec()
+
+    @model_validator(mode="after")
+    def _consistent(self) -> ComponentSpec:
+        if self.place.pinned is not None and self.copies != 1:
+            raise ValueError("a pinned component is one copy; add it again for another")
+        return self
+
+
+class BoxSpec(_Model):
+    """Lengths of the box of a system of components, in angstrom, along the
+    directions in which no component is periodic."""
+
+    x: float | None = Field(default=None, gt=0.0)
+    y: float | None = Field(default=None, gt=0.0)
+    z: float | None = Field(default=None, gt=0.0)
+
+
+class PlacementSpec(_Model):
+    """How components are put together. No two atoms of different components
+    (or copies) are closer than ``tolerance`` (angstrom; 2.0 is the value the
+    Packmol documentation gives as usual). A copy is tried at up to
+    ``attempts`` random places. ``packer: packmol`` hands the placing to the
+    program Packmol."""
+
+    tolerance: float = Field(default=2.0, ge=0.0, le=10.0)
+    attempts: int = Field(default=1000, ge=1)
+    packer: Literal["builtin", "packmol"] = "builtin"
+
+
+class SaltSpec(_Model):
+    """Salt in the solvent: formula units per litre of the volume the
+    solvent fills (``concentration``, mol/L), or a number of them."""
+
+    cation: str = "sodium"
+    anion: str = "chloride"
+    concentration: float | None = Field(default=None, ge=0.0)
+    count: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _one(self) -> SaltSpec:
+        if (self.concentration is None) == (self.count is None):
+            raise ValueError("salt needs exactly one of: concentration, count")
+        return self
+
+
+class IonsSpec(_Model):
+    """Ions in the place of solvent molecules: the fewest that bring the
+    total charge to zero (``neutralize``), and salt. The species of ``salt``
+    are also those used to neutralize (sodium and chloride without it)."""
+
+    neutralize: bool = False
+    salt: SaltSpec | None = None
+    cation: str = "sodium"
+    anion: str = "chloride"
+    distance: float = Field(default=4.0, gt=0.0)
+
+
 class SolvateSpec(_Model):
     """Solvent around the structure. Without ``solvent``, the one that fits
     the water model of the force field is used. ``density`` (g/cm^3) is that
@@ -235,7 +361,8 @@ class SolvateSpec(_Model):
     structure along z, and ``thickness`` (angstrom) to a layer of that depth
     next to the structure, the rest of the box staying empty. ``packer``
     names the method that places the molecules: the built-in lattice, or the
-    program Packmol."""
+    program Packmol. In a system of components, ``within`` limits the solvent
+    to a region, in place of ``region`` and ``thickness``."""
 
     solvent: str | None = None
     padding: float = Field(default=12.0, gt=0.0)
@@ -243,6 +370,7 @@ class SolvateSpec(_Model):
     clearance: float = Field(default=2.4, gt=0.0)
     region: Literal["all", "above", "below"] = "all"
     thickness: float | None = Field(default=None, gt=0.0)
+    within: RegionSpec | None = None
     packer: Literal["lattice", "packmol"] = "lattice"
 
 
@@ -287,10 +415,16 @@ class Recipe(_Model):
     name: Name = "system"
     seed: int = Field(default=0, ge=0)
     definitions: tuple[str, ...] = ()
-    structure: CrystalSpec | ChainSpec | PolymerSpec = Field(discriminator="type")
+    structure: CrystalSpec | ChainSpec | PolymerSpec | None = Field(
+        default=None, discriminator="type"
+    )
+    components: tuple[ComponentSpec, ...] = ()
     functionalize: FunctionalizeSpec | None = None
     cell: CellSpec | None = None
+    box: BoxSpec | None = None
+    placement: PlacementSpec | None = None
     solvate: SolvateSpec | None = None
+    ions: IonsSpec | None = None
     forcefield: ForceFieldSpec | None = None
     export: tuple[ExportSpec, ...] = ()
     structure_files: tuple[StructureFormat, ...] = ("pdb",)
@@ -304,13 +438,64 @@ class Recipe(_Model):
         engines = [entry.engine for entry in self.export]
         if len(set(engines)) != len(engines):
             raise ValueError("an engine is listed twice under export")
+        if (self.structure is None) == (not self.components):
+            raise ValueError(
+                "a recipe has either one structure (structure) or a system of components "
+                "(components)"
+            )
+        if self.ions is not None and self.solvate is None:
+            raise ValueError("ions take the places of solvent molecules: ions needs solvate")
+        if self.structure is not None:
+            for key in ("box", "placement"):
+                if getattr(self, key) is not None:
+                    raise ValueError(f"{key} belongs to a system of components")
+            if self.solvate is not None and self.solvate.within is not None:
+                raise ValueError(
+                    "solvate.within belongs to a system of components; for one structure "
+                    "use solvate.region and solvate.thickness"
+                )
+            return self
+        names = [component.name for component in self.components]
+        if len(set(names)) != len(names):
+            raise ValueError("two components have the same name")
+        pinned = {c.name for c in self.components if c.place.pinned is not None}
+        regions = [(f"component {c.name}", c.place.region) for c in self.components]
+        if self.solvate is not None:
+            regions.append(("solvate.within", self.solvate.within))
+            if self.solvate.region != "all" or self.solvate.thickness is not None:
+                raise ValueError(
+                    "solvate.region and solvate.thickness are for one structure; in a "
+                    "system of components use solvate.within"
+                )
+        for where, region in regions:
+            for name in () if region is None else region.names():
+                if name not in pinned:
+                    raise ValueError(
+                        f"{where}: the region names {name!r}, which is not a pinned component"
+                    )
+        for key in ("functionalize", "cell"):
+            if getattr(self, key) is not None:
+                raise ValueError(
+                    f"{key} belongs to a recipe with one structure; in a system each "
+                    "component has its own functionalize, and box gives the lengths"
+                )
         return self
+
+    @property
+    def one(self) -> CrystalSpec | ChainSpec | PolymerSpec:
+        """The structure of a recipe that has one structure."""
+        if self.structure is None:
+            raise RecipeError("this recipe describes a system of components, not one structure")
+        return self.structure
 
     def to_dict(self) -> dict[str, Any]:
         """Plain data for a recipe file: only what differs from the defaults."""
         data = self.model_dump(mode="json", exclude_defaults=True)
         data = {"kind": "recipe", **data}
-        data["structure"] = {"type": self.structure.type, **data["structure"]}
+        if self.structure is not None:
+            data["structure"] = {"type": self.structure.type, **data["structure"]}
+        for component, entry in zip(self.components, data.get("components", [])):
+            entry["structure"] = {"type": component.structure.type, **entry["structure"]}
         plain: dict[str, Any] = _plain(data)
         return plain
 

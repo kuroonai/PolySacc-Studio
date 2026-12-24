@@ -16,6 +16,17 @@ from polysacc.build.glycan import (
     parse_fragment,
     parse_sequence,
 )
+from polysacc.build.ions import IonError, add_ions
+from polysacc.build.place import (
+    Named,
+    Packed,
+    Pinned,
+    Placement,
+    PlacementError,
+    free_slice,
+    place,
+    slice_zones,
+)
 from polysacc.build.polymer import Generated, Polymer, PolymerError, generate
 from polysacc.build.solvate import Packing, solvate
 
@@ -26,22 +37,32 @@ __all__ = [
     "Face",
     "Faces",
     "Generated",
+    "IonError",
+    "Named",
+    "Packed",
     "Packing",
+    "Pinned",
+    "Placement",
+    "PlacementError",
     "Polymer",
     "PolymerError",
     "Supercell",
     "TorsionSearch",
     "TorsionSearchError",
     "Unit",
+    "add_ions",
     "build_chain",
     "build_crystal",
     "build_glycan",
     "find_linkage",
     "format_sequence",
+    "free_slice",
     "generate",
     "parse_fragment",
     "parse_sequence",
+    "place",
     "place_in_cell",
     "slab",
+    "slice_zones",
     "solvate",
 ]

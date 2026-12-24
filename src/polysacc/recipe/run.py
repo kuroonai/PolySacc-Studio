@@ -25,15 +25,22 @@ from polysacc.build import (
     EndGroupWarning,
     Face,
     Faces,
+    Named,
+    Packed,
+    Pinned,
     Supercell,
     TorsionSearch,
     Unit,
+    add_ions,
     build_crystal,
     build_glycan,
     format_sequence,
+    free_slice,
     parse_sequence,
+    place,
     place_in_cell,
     slab,
+    slice_zones,
     solvate,
 )
 from polysacc.build.polymer import Generated, Polymer, generate
@@ -47,7 +54,7 @@ from polysacc.chem import (
     formal_charge,
     functionalize,
 )
-from polysacc.core.system import System
+from polysacc.core.system import System, combine
 from polysacc.core.topology import Topology
 from polysacc.defs import Registry
 from polysacc.defs.models import ForceFieldDef, Source, WaterModel
@@ -63,17 +70,21 @@ from polysacc.ff import assign, load_forcefield
 from polysacc.ff.load import forcefield_directory, water_files_directory
 from polysacc.io import write_gro, write_mmcif, write_pdb, write_xyz
 from polysacc.recipe.model import (
+    BoxSpec,
     ChainSpec,
+    ComponentSpec,
     CrystalSpec,
     ExportSpec,
+    PlacementSpec,
     PolymerSpec,
     Recipe,
     RecipeError,
+    RegionSpec,
     StepSpec,
     TorsionSearchSpec,
     format_recipe,
 )
-from polysacc.recipe.packmol import pack
+from polysacc.recipe.packmol import pack, pack_components
 from polysacc.recipe.scene import Scene, make_scene
 from polysacc.recipe.settings import load_settings
 
@@ -109,6 +120,8 @@ class Result:
     report: Report | None = None
     formal_charge: int | None = None
     scene: Scene | None = None
+    # for a system of components: one entry for each, as plain data
+    components: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def charge_area(self) -> str:
@@ -175,6 +188,8 @@ class Result:
                 "missing": len(topology.missing),
             },
             "warnings": list(self.warnings),
+            "components": [dict(entry) for entry in self.components],
+            "ions": dict(system.provenance.get("ions") or {}),
         }
 
 
@@ -219,35 +234,83 @@ def _known(table: dict[str, Any], key: str, what: str, where: str) -> str | None
     return f"{where}: no {what} {key!r} (known: {', '.join(sorted(table)) or 'none'})"
 
 
+def _copy_seed(seed: int, index: int, copy: int) -> int:
+    """The seed of one copy of a component: the seed of the recipe for the
+    first, so that it is the structure the component gives on its own."""
+    if copy == 0:
+        return seed
+    return int(np.random.SeedSequence([seed, index, copy]).generate_state(1)[0])
+
+
+def component_recipe(recipe: Recipe, index: int, copy: int = 0) -> Recipe:
+    """One component of a system as a recipe with one structure: what is
+    built for it (and for a later copy of it, with the seed of that copy)."""
+    component = recipe.components[index]
+    return Recipe(
+        name=component.name,
+        seed=_copy_seed(recipe.seed, index, copy),
+        definitions=recipe.definitions,
+        structure=component.structure,
+        functionalize=component.functionalize,
+    )
+
+
+def _parts(recipe: Recipe) -> list[tuple[str, Recipe]]:
+    """The structures of a recipe, each as a recipe with one structure, with
+    the place of each in the recipe for messages."""
+    if recipe.structure is not None:
+        return [("", recipe)]
+    return [
+        (f"components.{index}.", component_recipe(recipe, index))
+        for index in range(len(recipe.components))
+    ]
+
+
+def _ion_species(recipe: Recipe) -> tuple[str, str]:
+    assert recipe.ions is not None
+    salt = recipe.ions.salt
+    if salt is not None:
+        return salt.cation, salt.anion
+    return recipe.ions.cation, recipe.ions.anion
+
+
 def check(recipe: Recipe, registry: Registry) -> list[str]:
     """Everything wrong with a recipe that can be seen without building."""
     problems: list[str | None] = []
-    structure = recipe.structure
-    if isinstance(structure, CrystalSpec):
-        problems.append(_known(registry.crystals, structure.crystal, "crystal", "structure"))
-    elif isinstance(structure, PolymerSpec):
-        try:
-            generate_sequence(recipe, registry)
-        except ValueError as error:
-            problems.append(f"structure: {error}")
-    else:
-        try:
-            parse_sequence(structure.sequence, registry)
-        except ValueError as error:
-            problems.append(f"structure.sequence: {error}")
-    if recipe.functionalize is not None:
-        for n, step in enumerate(recipe.functionalize.steps):
+    for prefix, part in _parts(recipe):
+        structure = part.one
+        if isinstance(structure, CrystalSpec):
             problems.append(
-                _known(
-                    registry.modifications,
-                    step.modification,
-                    "modification",
-                    f"functionalize.steps.{n}",
-                )
+                _known(registry.crystals, structure.crystal, "crystal", f"{prefix}structure")
             )
-        ions = recipe.functionalize.counterions
-        if ions is not None:
-            problems.append(_known(registry.residues, ions.ion, "ion", "functionalize.counterions"))
+        elif isinstance(structure, PolymerSpec):
+            try:
+                generate_sequence(part, registry)
+            except ValueError as error:
+                problems.append(f"{prefix}structure: {error}")
+        else:
+            try:
+                parse_sequence(structure.sequence, registry)
+            except ValueError as error:
+                problems.append(f"{prefix}structure.sequence: {error}")
+        if part.functionalize is not None:
+            for n, step in enumerate(part.functionalize.steps):
+                problems.append(
+                    _known(
+                        registry.modifications,
+                        step.modification,
+                        "modification",
+                        f"{prefix}functionalize.steps.{n}",
+                    )
+                )
+            ions = part.functionalize.counterions
+            if ions is not None:
+                problems.append(
+                    _known(registry.residues, ions.ion, "ion", f"{prefix}functionalize.counterions")
+                )
+    if recipe.ions is not None:
+        for ion in _ion_species(recipe):
+            problems.append(_known(registry.residues, ion, "ion", "ions"))
     definition = None
     if recipe.forcefield is not None:
         spec = recipe.forcefield
@@ -342,7 +405,7 @@ def generate_sequence(
 
 
 def _build(recipe: Recipe, registry: Registry) -> System:
-    structure = recipe.structure
+    structure = recipe.one
     if isinstance(structure, (ChainSpec, PolymerSpec)):
         generated = None
         if isinstance(structure, PolymerSpec):
@@ -441,22 +504,38 @@ def _citations(recipe: Recipe, registry: Registry, system: System | None) -> lis
         if text not in lines:
             lines.append(text)
 
-    structure = recipe.structure
-    if isinstance(structure, CrystalSpec):
-        add(f"crystal {structure.crystal}", registry.crystal(structure.crystal).source)
-    if isinstance(structure, PolymerSpec) and structure.polysaccharide is not None:
-        for source in registry.polysaccharide(structure.polysaccharide).sources:
-            add(f"polysaccharide {structure.polysaccharide}", source)
+    for _, part in _parts(recipe):
+        structure = part.one
+        if isinstance(structure, CrystalSpec):
+            add(f"crystal {structure.crystal}", registry.crystal(structure.crystal).source)
+        if isinstance(structure, PolymerSpec) and structure.polysaccharide is not None:
+            for source in registry.polysaccharide(structure.polysaccharide).sources:
+                add(f"polysaccharide {structure.polysaccharide}", source)
     if system is not None:
-        for doi in system.provenance.get("sources", []):
-            lines.append(f"structure data: {doi}")
-    if recipe.functionalize is not None:
-        for step in recipe.functionalize.steps:
+        records = [system.provenance, *system.provenance.get("parts", {}).values()]
+        for record in records:
+            for doi in record.get("sources", []):
+                if f"structure data: {doi}" not in lines:
+                    lines.append(f"structure data: {doi}")
+    for _, part in _parts(recipe):
+        if part.functionalize is None:
+            continue
+        for step in part.functionalize.steps:
             modification = registry.modification(step.modification)
             add(f"modification {modification.id}", modification.source)
             add(f"modification {modification.id}, geometry", modification.geometry_source)
-        if recipe.functionalize.counterions is not None:
-            ion = registry.residue(recipe.functionalize.counterions.ion)
+        if part.functionalize.counterions is not None:
+            ion = registry.residue(part.functionalize.counterions.ion)
+            add(f"ion {ion.id}", ion.source)
+    if recipe.components:
+        lines.append(
+            "placement of components: rigid bodies, regions and one tolerance after "
+            "Packmol, Martinez L, Andrade R, Birgin EG, Martinez JM, J Comput Chem 30, "
+            "2157-2164 (2009), doi:10.1002/jcc.21224"
+        )
+    if recipe.ions is not None:
+        for name in _ion_species(recipe):
+            ion = registry.residue(name)
             add(f"ion {ion.id}", ion.source)
     if recipe.solvate is not None:
         solvent = registry.residue(_solvent(recipe, registry))
@@ -474,9 +553,13 @@ def _citations(recipe: Recipe, registry: Registry, system: System | None) -> lis
 
 def _planned(recipe: Recipe) -> list[str]:
     files = [f"{recipe.name}.{extension}" for extension in recipe.structure_files]
-    if recipe.functionalize is not None and recipe.functionalize.steps:
+    if any(
+        part.functionalize is not None and part.functionalize.steps for _, part in _parts(recipe)
+    ):
         files.append(f"{recipe.name}_functionalization.json")
-    if recipe.solvate is not None and recipe.solvate.packer == "packmol":
+    if (recipe.solvate is not None and recipe.solvate.packer == "packmol") or (
+        recipe.placement is not None and recipe.placement.packer == "packmol"
+    ):
         files.append("packmol/")
     files += [f"{ENGINES[entry.engine][0]}/" for entry in recipe.export]
     files.append(f"{recipe.name}.log")
@@ -556,6 +639,45 @@ def preview(recipe: Recipe, base: Path | str = ".") -> Result:
     return _run(recipe, Path(base), _resolve(Path(base), recipe.output), dry_run=False, write=False)
 
 
+def preview_layout(recipe: Recipe, base: Path | str = ".") -> Result:
+    """The pinned components of a system where the recipe puts them, in
+    memory, also when they overlap: what a display shows while components
+    are being arranged and the system cannot be put together yet. Packed
+    components, solvent, ions and the force field are left out."""
+    pinned = tuple(c for c in recipe.components if c.place.pinned is not None)
+    if not pinned:
+        raise RecipeError("there is no pinned component to show")
+    lenient = recipe.model_copy(
+        update={
+            "components": pinned,
+            "placement": PlacementSpec(tolerance=0.0),
+            "solvate": None,
+            "ions": None,
+            "forcefield": None,
+            "export": (),
+            "sweep": (),
+        }
+    )
+    return preview(lenient, base)
+
+
+def turned_rotation(
+    rotation: tuple[float, float, float] | list[float], axis: list[float], degrees: float
+) -> tuple[float, float, float]:
+    """The angles of a component (about x, then y, then z) after it is turned
+    further by ``degrees`` about ``axis``, a direction in the frame of the box."""
+    from scipy.spatial.transform import Rotation
+
+    direction = np.asarray(axis, dtype=float)
+    length = float(np.linalg.norm(direction))
+    if length < 1e-12:
+        raise RecipeError("an axis to turn about needs a direction")
+    further = Rotation.from_rotvec(np.radians(degrees) * direction / length)
+    now = Rotation.from_euler("xyz", list(rotation), degrees=True)
+    a, b, c = (further * now).as_euler("xyz", degrees=True)
+    return (round(float(a), 4) + 0.0, round(float(b), 4) + 0.0, round(float(c), 4) + 0.0)
+
+
 def run(
     recipe: Recipe,
     base: Path | str = ".",
@@ -581,6 +703,253 @@ def run(
     return _run(recipe, base, directory, dry_run=dry_run, write=True)
 
 
+def _make(recipe: Recipe, registry: Registry) -> tuple[System, Report | None, list[str]]:
+    """Build the structure of a recipe with one structure and modify it;
+    with the report of the modifications and the lines for the log."""
+    log: list[str] = []
+    report: Report | None = None
+    system = _build(recipe, registry)
+    log += [
+        f"structure: {system.n_atoms} atoms, {system.n_residues} residues, "
+        f"{system.n_chains} chains",
+    ]
+    coiled = system.provenance.get("coil")
+    if coiled:
+        log += [
+            f"coil: the torsions of each linkage are those of its definition, each changed "
+            f"by a random angle of at most {coiled['spread']:g} degrees; residues that are "
+            f"not linked are at least {coiled['clearance']:g} A apart (heavy atoms); "
+            f"{coiled['tries']} placements tried",
+            f"  radius of gyration {coiled['radius_of_gyration']:.2f} A, first to last "
+            f"residue {coiled['end_to_end']:.2f} A",
+            "  note: a coil is a starting shape drawn at random, not an equilibrium "
+            "conformation; minimize and equilibrate it before use",
+        ]
+    generated = system.provenance.get("polymer")
+    if generated:
+        log += polymer_lines(generated)
+    ended = system.provenance.get("end_group")
+    if ended:
+        log.append(
+            f"reducing end: -{ended['ending']}, the group {ended['modification']} at "
+            f"{ended['site']} of residue {ended['residue'] + 1} (in place of the hydroxyl "
+            "hydrogen)"
+        )
+    searched = system.provenance.get("torsion_search")
+    if searched:
+        log += [
+            f"torsion search: {searched['linkages_turned']} of {searched['linkages']} "
+            f"linkages are turned away from the torsions of their definitions (steps of "
+            f"{searched['step']:g} degrees; residues that are not linked are at least "
+            f"{searched['clearance']:g} A apart, heavy atoms; {searched['tries']} "
+            "placements tried)",
+            *(
+                f"  {entry['donor']} on {entry['acceptor']} ({entry['linkage']}): phi "
+                f"{entry['phi']:+g}, psi {entry['psi']:+g} degrees, {entry['count']} times"
+                for entry in searched["turned"]
+            ),
+        ]
+        if searched["linkages_turned"]:
+            log.append(
+                "  note: the turned torsions give a start without contacts, not a "
+                "conformation of lowest energy; minimize and equilibrate it before use"
+            )
+    turned = system.provenance.get("orientation")
+    if turned:
+        h, k, l = turned["up"]  # noqa: E741
+        height = float(np.ptp(system.xyz[:, 2]))
+        log.append(
+            f"orientation: crystal face ({h} {k} {l}) looks along +z, the chains run "
+            f"along x; extent along z {height:.2f} A"
+        )
+    spec = recipe.functionalize
+    if spec is not None and (spec.steps or spec.counterions is not None):
+        ions = spec.counterions
+        system, report = functionalize(
+            system,
+            [_step(step) for step in spec.steps],
+            seed=recipe.seed,
+            registry=registry,
+            counterions=None
+            if ions is None
+            else Counterions(ions.ion, ions.distance, ions.clearance),
+            min_distance=spec.min_distance,
+        )
+        log += [
+            "",
+            "functionalization:",
+            *("  " + line for line in report.summary().splitlines()),
+            "  surface charge density chosen in the recipe: per "
+            + (
+                "area of the smooth outer shape"
+                if spec.charge_area == "outer"
+                else "solvent-accessible area"
+            ),
+        ]
+    return system, report, log
+
+
+def _region(spec: RegionSpec | None) -> tuple[float, float] | Named | None:
+    if spec is None:
+        return None
+    if spec.z is not None:
+        return (float(spec.z[0]), float(spec.z[1]))
+    if spec.between is not None:
+        return Named("between", tuple(spec.between))
+    if spec.above is not None:
+        return Named("above", (spec.above,))
+    assert spec.below is not None
+    return Named("below", (spec.below,))
+
+
+def _varies(component: ComponentSpec) -> bool:
+    """Whether a copy built with another seed can differ from the first."""
+    if component.identical or component.copies == 1:
+        return False
+    structure, changes = component.structure, component.functionalize
+    return (
+        isinstance(structure, PolymerSpec)
+        or getattr(structure, "coil", None) is not None
+        or (changes is not None and bool(changes.steps))
+    )
+
+
+def _compose(
+    recipe: Recipe, registry: Registry, packmol: Path | None = None
+) -> tuple[
+    System,
+    list[dict[str, Any]],
+    dict[str, list[Report]],
+    tuple[tuple[float, float], ...] | None,
+    list[str],
+]:
+    """Build every component of a system, put them into one box and merge
+    them; with one entry of plain data for each component, the reports of
+    the modifications, the ranges of z for the solvent, and the log."""
+    log: list[str] = []
+    bodies: list[Pinned | Packed] = []
+    reports: dict[str, list[Report]] = {}
+    charges: dict[str, int] = {}
+    for index, component in enumerate(recipe.components):
+        varies = _varies(component)
+        built: list[System] = []
+        for copy in range(component.copies if varies else 1):
+            system, report, lines = _make(component_recipe(recipe, index, copy), registry)
+            built.append(system)
+            if report is not None:
+                reports.setdefault(component.name, []).append(report)
+            if copy == 0:
+                pinned = component.place.pinned
+                how = "pinned" if pinned is not None else f"{component.copies} placed at random"
+                log += [f"component {component.name} ({how}):", *("  " + line for line in lines)]
+        if varies:
+            log.append(
+                f"  each of the {component.copies} copies is built anew with its own random "
+                "numbers; the lines above are those of the first"
+            )
+        log.append("")
+        charges[component.name] = sum(formal_charge(s, registry) for s in built) * (
+            1 if varies else component.copies
+        )
+        if component.place.pinned is not None:
+            spec = component.place.pinned
+            bodies.append(Pinned(component.name, built[0], spec.position, spec.rotation))
+        else:
+            copies = tuple(built) if varies else (built[0],) * component.copies
+            bodies.append(Packed(component.name, copies, _region(component.place.region)))
+    lengths = recipe.box or BoxSpec()
+    rules = recipe.placement or PlacementSpec()
+    if rules.packer == "packmol" and packmol is not None:
+        placement = pack_components(
+            bodies,
+            lengths=(lengths.x, lengths.y, lengths.z),
+            tolerance=rules.tolerance,
+            seed=recipe.seed,
+            directory=packmol,
+        )
+    else:
+        placement = place(
+            bodies,
+            lengths=(lengths.x, lengths.y, lengths.z),
+            tolerance=rules.tolerance,
+            attempts=rules.attempts,
+            seed=recipe.seed,
+        )
+    system = combine(placement.systems, placement.labels, placement.box)
+    record = placement.record
+    system.provenance["placement"] = record
+    nearest = record["smallest_distance"]
+    log += [
+        "placement: every component is a rigid body; no two atoms of different bodies are "
+        f"closer than {rules.tolerance:g} A, periodic images included",
+        "  smallest distance between two bodies: "
+        + ("none (one body)" if nearest is None else f"{nearest:.2f} A"),
+    ]
+    if record.get("packer") == "packmol":
+        log.append(
+            "  the components that are not pinned were placed by Packmol "
+            "(doi:10.1002/jcc.21224); its input and output are in packmol/"
+        )
+    components: list[dict[str, Any]] = []
+    ranges = {entry["name"]: entry for entry in system.provenance["components"]}
+    for component, entry in zip(recipe.components, record["components"]):
+        name = component.name
+        atoms = sum(
+            part["atoms"][1] - part["atoms"][0]
+            for part in system.provenance["components"]
+            if part["name"] == name
+        )
+        centres = entry["centres"]
+        if entry["placement"] == "pinned":
+            x, y, z = centres[0]
+            log.append(f"  {name}: pinned, centre at {x:.2f} {y:.2f} {z:.2f} A")
+        else:
+            where = (
+                "the whole box"
+                if entry["region"] is None
+                else f"z from {entry['region'][0]:.2f} to {entry['region'][1]:.2f} A"
+            )
+            log.append(
+                f"  {name}: {entry['copies']} copies in {where}"
+                + (f", {entry['tries']} placements tried" if entry["tries"] else "")
+            )
+        made = reports.get(name, [])
+        components.append(
+            {
+                "name": name,
+                "type": component.structure.type,
+                "placement": entry["placement"],
+                "copies": entry["copies"],
+                "atoms": atoms,
+                "first_atom": ranges[name]["atoms"][0],
+                "formal_charge": charges[name],
+                "centres": centres,
+                "region": entry.get("region"),
+                "tries": entry["tries"],
+                "substituents": sum(report.substituents for report in made),
+                "degree_of_substitution": made[0].degree_of_substitution if made else 0.0,
+            }
+        )
+    log += [
+        "  formal charge: "
+        + ", ".join(f"{entry['name']} {entry['formal_charge']:+d}" for entry in components)
+    ]
+    zones = None
+    if recipe.solvate is not None and recipe.solvate.within is not None:
+        chosen = _region(recipe.solvate.within)
+        if isinstance(chosen, Named):
+            chosen = free_slice(chosen.kind, chosen.names, placement.pinned, placement.box)
+        assert chosen is not None
+        top = float(np.asarray(placement.box.matrix)[2, 2])
+        if not (0.0 <= chosen[0] <= top and 0.0 <= chosen[1] <= top):
+            raise RecipeError(
+                f"solvate.within: z from {chosen[0]:g} to {chosen[1]:g} A is not inside the "
+                f"box (0 to {top:.2f} A)"
+            )
+        zones = slice_zones(chosen, placement.box)
+    return system, components, reports, zones, log
+
+
 def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: bool) -> Result:
     registry = _registry(recipe, base)
     problems = check(recipe, registry)
@@ -589,10 +958,13 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
 
     log = _header(recipe, dry_run)
     if dry_run:
-        if isinstance(recipe.structure, PolymerSpec):
-            made = generate_sequence(recipe, registry).record
-            made = {"polysaccharide": recipe.structure.polysaccharide, **made}
-            log += [*polymer_lines(made), ""]
+        for prefix, part in _parts(recipe):
+            if prefix:
+                log.append(f"component {part.name} ({part.one.type})")
+            if isinstance(part.structure, PolymerSpec):
+                made = generate_sequence(part, registry).record
+                made = {"polysaccharide": part.structure.polysaccharide, **made}
+                log += [*polymer_lines(made), ""]
         log += ["would write, in " + directory.as_posix() + ":"]
         log += [f"  {name}" for name in _planned(recipe)]
         log += ["", "citations:", *(f"  {c}" for c in _citations(recipe, registry, None)), ""]
@@ -604,84 +976,25 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
     unread: list[str] = []
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        system = _build(recipe, registry)
-        log += [
-            f"structure: {system.n_atoms} atoms, {system.n_residues} residues, "
-            f"{system.n_chains} chains",
-        ]
-        coiled = system.provenance.get("coil")
-        if coiled:
-            log += [
-                f"coil: the torsions of each linkage are those of its definition, each changed "
-                f"by a random angle of at most {coiled['spread']:g} degrees; residues that are "
-                f"not linked are at least {coiled['clearance']:g} A apart (heavy atoms); "
-                f"{coiled['tries']} placements tried",
-                f"  radius of gyration {coiled['radius_of_gyration']:.2f} A, first to last "
-                f"residue {coiled['end_to_end']:.2f} A",
-                "  note: a coil is a starting shape drawn at random, not an equilibrium "
-                "conformation; minimize and equilibrate it before use",
-            ]
-        generated = system.provenance.get("polymer")
-        if generated:
-            log += polymer_lines(generated)
-        ended = system.provenance.get("end_group")
-        if ended:
-            log.append(
-                f"reducing end: -{ended['ending']}, the group {ended['modification']} at "
-                f"{ended['site']} of residue {ended['residue'] + 1} (in place of the hydroxyl "
-                "hydrogen)"
-            )
-        searched = system.provenance.get("torsion_search")
-        if searched:
-            log += [
-                f"torsion search: {searched['linkages_turned']} of {searched['linkages']} "
-                f"linkages are turned away from the torsions of their definitions (steps of "
-                f"{searched['step']:g} degrees; residues that are not linked are at least "
-                f"{searched['clearance']:g} A apart, heavy atoms; {searched['tries']} "
-                "placements tried)",
-                *(
-                    f"  {entry['donor']} on {entry['acceptor']} ({entry['linkage']}): phi "
-                    f"{entry['phi']:+g}, psi {entry['psi']:+g} degrees, {entry['count']} times"
-                    for entry in searched["turned"]
-                ),
-            ]
-            if searched["linkages_turned"]:
-                log.append(
-                    "  note: the turned torsions give a start without contacts, not a "
-                    "conformation of lowest energy; minimize and equilibrate it before use"
+        reports: dict[str, list[Report]] = {}
+        components: list[dict[str, Any]] = []
+        zones: tuple[tuple[float, float], ...] | None = None
+        if recipe.components:
+            by_program = recipe.placement is not None and recipe.placement.packer == "packmol"
+            if by_program and not write:
+                unread.append(
+                    "placement: this display places the components with the built-in "
+                    "placer; Packmol is run when the files are written"
                 )
-        turned = system.provenance.get("orientation")
-        if turned:
-            h, k, l = turned["up"]  # noqa: E741
-            height = float(np.ptp(system.xyz[:, 2]))
-            log.append(
-                f"orientation: crystal face ({h} {k} {l}) looks along +z, the chains run "
-                f"along x; extent along z {height:.2f} A"
+            system, components, reports, zones, lines = _compose(
+                recipe, registry, directory / "packmol" if by_program and write else None
             )
-        spec = recipe.functionalize
-        if spec is not None and (spec.steps or spec.counterions is not None):
-            ions = spec.counterions
-            system, report = functionalize(
-                system,
-                [_step(step) for step in spec.steps],
-                seed=recipe.seed,
-                registry=registry,
-                counterions=None
-                if ions is None
-                else Counterions(ions.ion, ions.distance, ions.clearance),
-                min_distance=spec.min_distance,
-            )
-            log += [
-                "",
-                "functionalization:",
-                *("  " + line for line in report.summary().splitlines()),
-                "  surface charge density chosen in the recipe: per "
-                + (
-                    "area of the smooth outer shape"
-                    if spec.charge_area == "outer"
-                    else "solvent-accessible area"
-                ),
-            ]
+            if by_program and write:
+                for name in ("components.inp", "components.log"):
+                    files[f"packmol:{name}"] = directory / "packmol" / name
+        else:
+            system, report, lines = _make(recipe, registry)
+        log += lines
         if recipe.cell is not None:
             cell = recipe.cell
             system = place_in_cell(
@@ -719,6 +1032,7 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 clearance=wanted.clearance,
                 region=wanted.region,
                 thickness=wanted.thickness,
+                zones=zones,
                 packer=packer,
                 seed=recipe.seed,
                 registry=registry,
@@ -737,9 +1051,14 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                     files[f"packmol:{name}"] = directory / "packmol" / name
             if wet["zones"] is not None:
                 ranges = " and ".join(f"{a:.2f} to {b:.2f} A" for a, b in wet["zones"])
-                where = {"all": "around", "above": "above", "below": "below"}[wet["region"]]
+                where = {
+                    "all": "around the structure",
+                    "above": "above the structure",
+                    "below": "below the structure",
+                    "zones": "in the region chosen",
+                }[wet["region"]]
                 log.append(
-                    f"  the solvent is {where} the structure, at z from {ranges}; that space "
+                    f"  the solvent is {where}, at z from {ranges}; that space "
                     f"is {wet['space'] / 1000.0:.3f} nm3 and the volumes below are those in it"
                 )
             log += [
@@ -754,6 +1073,41 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                     f"  to fit them, molecules were let as near as {wet['clearance']:.1f} A to "
                     f"the structure (clearance asked for: {recipe.solvate.clearance:.1f} A)"
                 )
+        if recipe.ions is not None:
+            wanted_ions = recipe.ions
+            salt = wanted_ions.salt
+            cation, anion = _ion_species(recipe)
+            system = add_ions(
+                system,
+                registry,
+                cation=cation,
+                anion=anion,
+                charge=formal_charge(system, registry),
+                neutralize=wanted_ions.neutralize,
+                concentration=None if salt is None else salt.concentration,
+                count=None if salt is None else salt.count,
+                distance=wanted_ions.distance,
+                seed=recipe.seed,
+            )
+            added = system.provenance["ions"]
+            log += [
+                "",
+                f"ions: {added['cations']} {cation} and {added['anions']} {anion}, in the "
+                "places of solvent molecules chosen at random, at least "
+                f"{added['distance']:g} A from the structure and from each other",
+            ]
+            if wanted_ions.neutralize:
+                first, second = added["neutralizing"]
+                log.append(
+                    f"  to bring the charge of {added['charge_before']:+d} to zero: {first} "
+                    f"{cation}, {second} {anion}"
+                )
+            if added["salt_units"]:
+                log.append(
+                    f"  salt: {added['salt_units']} formula units in "
+                    f"{added['volume'] / 1000.0:.3f} nm3 of solvent, "
+                    f"{added['concentration']:.4f} mol/L"
+                )
         log += ["", f"final structure: {system.n_atoms} atoms, {system.n_residues} residues"]
         if system.box is not None:
             a, b, c, alpha, beta, gamma = system.box.parameters
@@ -767,10 +1121,19 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
         for extension in recipe.structure_files if write else ():
             files[extension] = directory / f"{recipe.name}.{extension}"
             STRUCTURE_WRITERS[extension](system, files[extension])
-        if report is not None and write:
+        if (report is not None or reports) and write:
             files["functionalization"] = directory / f"{recipe.name}_functionalization.json"
+            content: dict[str, Any] = (
+                report.to_dict()
+                if report is not None
+                else {
+                    "components": {
+                        name: [made.to_dict() for made in group] for name, group in reports.items()
+                    }
+                }
+            )
             files["functionalization"].write_text(
-                json.dumps(report.to_dict(), indent=1) + "\n", encoding="utf-8", newline="\n"
+                json.dumps(content, indent=1) + "\n", encoding="utf-8", newline="\n"
             )
 
         forcefield = None
@@ -808,7 +1171,9 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
             log += ["", "topology:", *("  " + line for line in topology.report().splitlines())]
             for entry in recipe.export if write else ():
                 folder = ENGINES[entry.engine][0]
-                slab = getattr(recipe.structure, "slab", None) is not None
+                slab = any(
+                    getattr(part.structure, "slab", None) is not None for _, part in _parts(recipe)
+                )
                 written = _export(entry, system, topology, directory / folder, recipe.name, slab)
                 files.update({f"{folder}:{key}": path for key, path in written.items()})
                 if entry.cutoff is not None:
@@ -837,10 +1202,14 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
             f"the topology is incomplete: {len(topology.problems)} problems and "
             f"{len(topology.missing)} kinds of terms without parameters (see the report)"
         )
-    for n, step in enumerate(report.steps if report is not None else [], start=1):
+    every = [("", report)] if report is not None else []
+    every += [(f"{name}: ", made) for name, group in reports.items() for made in group[:1]]
+    for label, n, step in (
+        (label, n, step) for label, made in every for n, step in enumerate(made.steps, start=1)
+    ):
         if step.shortfall:
             notes.append(
-                f"functionalization step {n} ({step.modification}): {step.placed} of "
+                f"{label}functionalization step {n} ({step.modification}): {step.placed} of "
                 f"{step.target_count} requested groups were placed; {step.candidates} sites "
                 f"were in scope and {step.skipped_for_clashes} were skipped for clashes"
             )
@@ -868,8 +1237,9 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
         files["log"].write_text(text, encoding="utf-8", newline="\n")
     scene = None if write else make_scene(recipe, system, registry)
     return Result(
-        recipe, directory, False, text, files, notes, system, topology, report, charge, scene
-    )
+        recipe, directory, False, text, files, notes, system, topology, report, charge, scene,
+        components,
+    )  # fmt: skip
 
 
 def polymer_lines(made: dict[str, Any]) -> list[str]:
@@ -922,8 +1292,13 @@ def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
             for site in registry.residue(entry.residue).sites:
                 if site not in positions:
                     positions.append(site)
+        # one chain of the crystal's residue and linkage, as a sequence
+        unit = crystal.asymmetric_unit[0].residue
+        site = registry.linkage(crystal.linkage).acceptor.site
+        chain = [Unit(unit)] + [Unit(unit, n, site, crystal.linkage) for n in range(7)]
         crystals[key] = {
             "name": crystal.name,
+            "chain": format_sequence(chain),
             "positions": sorted(positions),
             # faces the literature describes, in the order to offer them
             "faces": [

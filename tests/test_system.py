@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from polysacc.core import Box, SystemBuilder
+from polysacc.core import Box, SystemBuilder, combine
 from polysacc.core.cell import cell_matrix
 
 
@@ -89,3 +89,24 @@ def test_validation_catches_broken_systems():
     system.xyz[0, 0] = np.nan
     with pytest.raises(ValueError, match="NaN"):
         system.validate()
+
+
+def test_combine_keeps_each_part_whole():
+    first, second = water_pair(), water_pair()
+    second.xyz[:] += (0.0, 0.0, 10.0)
+    second.charges[:] = 0.5
+    box = Box(np.diag([20.0, 20.0, 20.0]))
+    both = combine([first, second], ["a", "b"], box)
+    both.validate()
+    assert (both.n_atoms, both.n_residues, both.n_chains, both.n_bonds) == (12, 4, 2, 8)
+    assert both.box is box
+    assert np.all(both.bonds[4:] >= 6)
+    assert np.allclose(both.bond_lengths(), 0.96, atol=0.01)
+    assert np.all(np.isnan(both.charges[:6])) and np.all(both.charges[6:] == 0.5)
+    assert both.res_chain.tolist() == [0, 0, 1, 1]
+    assert both.provenance["components"] == [
+        {"name": "a", "atoms": [0, 6], "residues": [0, 2], "chains": [0, 1]},
+        {"name": "b", "atoms": [6, 12], "residues": [2, 4], "chains": [1, 2]},
+    ]
+    with pytest.raises(ValueError, match="one label"):
+        combine([first], ["a", "b"])

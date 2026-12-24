@@ -44,6 +44,10 @@ class Scene:
     faces: dict[Hkl, NDArray[np.float64]] = field(default_factory=dict)
     # what the crystal definition says about a face, where it says anything
     face_notes: dict[Hkl, str] = field(default_factory=dict)
+    # for a system of components: the component of each atom (-1 for solvent
+    # and the ions added to it) and the names the numbers stand for
+    component: NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
+    component_names: list[str] = field(default_factory=list)
 
     @property
     def n_atoms(self) -> int:
@@ -179,6 +183,13 @@ def make_scene(recipe: Recipe, system: System, registry: Registry) -> Scene:
                 if text:
                     notes[hkl] = text
 
+    component = np.full(system.n_atoms, -1, dtype=np.int64)
+    names: list[str] = []
+    for part in system.provenance.get("components", []):
+        if part["name"] not in names:
+            names.append(part["name"])
+        component[part["atoms"][0] : part["atoms"][1]] = names.index(part["name"])
+
     return Scene(
         xyz=np.asarray(system.xyz, dtype=float),
         elements=system.elements,
@@ -198,4 +209,6 @@ def make_scene(recipe: Recipe, system: System, registry: Registry) -> Scene:
         box=None if system.box is None else np.asarray(system.box.matrix, dtype=float),
         faces=faces,
         face_notes=notes,
+        component=component,
+        component_names=names,
     )

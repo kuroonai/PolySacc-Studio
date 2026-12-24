@@ -175,6 +175,7 @@ def solvate(
     clearance: float = 2.4,
     region: Region = "all",
     thickness: float | None = None,
+    zones: Sequence[Zone] | None = None,
     packer: Packer | None = None,
     seed: int = 0,
     chain_id: str = "W",
@@ -206,6 +207,10 @@ def solvate(
         Depth, in angstrom, of the layer of solvent, measured from the
         highest (or lowest) atom of the structure. The rest of the box stays
         empty. Without it the solvent goes as far as the box does.
+    zones
+        Ranges of z, in angstrom, that take the solvent, in place of
+        ``region`` and ``thickness``: for a box with several structures,
+        where "above the structure" says nothing.
     packer
         A function that places the molecules in place of the lattice
         described above, for example by running a packing program.
@@ -243,10 +248,17 @@ def solvate(
     matrix = np.asarray(box.matrix, dtype=float)
 
     per_volume = density * 1e-24 * AVOGADRO / float(weights.sum())  # molecules per A^3
-    zones = None
     space = box.volume
-    if region != "all" or thickness is not None:
+    given = zones is not None
+    if zones is not None:
+        if region != "all" or thickness is not None:
+            raise ValueError("solvent is limited by ranges of z or by a side, not both")
+        zones = tuple((float(low), float(high)) for low, high in zones)
+        if not zones or any(high - low <= 1e-6 for low, high in zones):
+            raise ValueError("a range of z for the solvent has no height")
+    elif region != "all" or thickness is not None:
         zones = solvent_zones(system, region, thickness)
+    if zones is not None:
         space = box.volume / float(matrix[2, 2]) * sum(high - low for low, high in zones)
     solute_volume = excluded_volume(system.xyz, system.elements, matrix, zones=zones)
     free_volume = space - solute_volume
@@ -325,7 +337,7 @@ def solvate(
         "density": density,
         "achieved_density": mass / (free_volume * 1e-24 * AVOGADRO) if free_volume > 0 else 0.0,
         "box_volume": box.volume,
-        "region": region,
+        "region": "zones" if given else region,
         "zones": None if zones is None else [list(zone) for zone in zones],
         "space": space,
         "packer": "lattice" if packer is None else "program",

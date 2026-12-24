@@ -432,6 +432,63 @@ class System:
                 raise ValueError(f"duplicate atom names in residue index {res}")
 
 
+def combine(parts: Sequence[System], labels: Sequence[str], box: Box | None = None) -> System:
+    """Return one system made of ``parts``, in their order, in ``box``.
+
+    Nothing is moved: the coordinates are those of the parts. Atoms,
+    residues, chains and bonds keep their order within a part. The record
+    ``provenance["components"]`` says which atoms, residues and chains came
+    from which part (half-open ranges, with the label of the part), and
+    ``provenance["parts"]`` keeps the record of the first part of each label.
+    """
+    if len(parts) != len(labels):
+        raise ValueError("one label is needed for each part")
+    if not parts:
+        raise ValueError("there is nothing to combine")
+
+    def joined(arrays: list[NDArray[Any]]) -> NDArray[Any]:
+        width = max(max(a.dtype.itemsize // 4, 1) for a in arrays)
+        return np.concatenate([a.astype(f"<U{width}") for a in arrays])
+
+    atoms = np.cumsum([0] + [part.n_atoms for part in parts])
+    residues = np.cumsum([0] + [part.n_residues for part in parts])
+    chains = np.cumsum([0] + [part.n_chains for part in parts])
+    record: list[dict[str, Any]] = []
+    kept: dict[str, dict[str, Any]] = {}
+    for index, (part, label) in enumerate(zip(parts, labels)):
+        record.append(
+            {
+                "name": label,
+                "atoms": [int(atoms[index]), int(atoms[index + 1])],
+                "residues": [int(residues[index]), int(residues[index + 1])],
+                "chains": [int(chains[index]), int(chains[index + 1])],
+            }
+        )
+        kept.setdefault(label, dict(part.provenance))
+    system = System(
+        names=joined([part.names for part in parts]),
+        elements=joined([part.elements for part in parts]),
+        xyz=np.vstack([np.asarray(part.xyz, dtype=float).reshape(-1, 3) for part in parts]),
+        resindex=np.concatenate([part.resindex + residues[i] for i, part in enumerate(parts)]),
+        charges=np.concatenate([part.charges for part in parts]),
+        types=joined([part.types for part in parts]),
+        res_defs=joined([part.res_defs for part in parts]),
+        res_names=joined([part.res_names for part in parts]),
+        res_chain=np.concatenate([part.res_chain + chains[i] for i, part in enumerate(parts)]),
+        res_seq=np.concatenate([part.res_seq for part in parts]),
+        res_mods=[dict(m) for part in parts for m in part.res_mods],
+        res_links=[dict(m) for part in parts for m in part.res_links],
+        chain_ids=joined([part.chain_ids for part in parts]),
+        chain_periodic=np.concatenate([part.chain_periodic for part in parts]),
+        bonds=np.vstack([part.bonds.reshape(-1, 2) + atoms[i] for i, part in enumerate(parts)]),
+        bond_image=np.vstack([part.bond_image.reshape(-1, 3) for part in parts]),
+        box=box,
+        provenance={"components": record, "parts": kept},
+    )
+    system.validate()
+    return system
+
+
 class SystemBuilder:
     """Accumulates atoms, residues, chains and bonds, then makes a System."""
 

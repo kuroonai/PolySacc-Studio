@@ -15,12 +15,15 @@ from polysacc.recipe.run import (
     Result,
     catalog,
     check,
+    component_recipe,
     generate_sequence,
     options,
     polymer_lines,
     polymer_values,
     preview,
+    preview_layout,
     run,
+    turned_rotation,
 )
 from polysacc.recipe.scene import Scene
 from polysacc.recipe.settings import (
@@ -52,6 +55,7 @@ __all__ = [
     "available",
     "catalog",
     "check",
+    "component_recipe",
     "expand",
     "find_program",
     "format_installation",
@@ -69,9 +73,11 @@ __all__ = [
     "polymer_lines",
     "polymer_values",
     "preview",
+    "preview_layout",
     "run",
     "save_recipe",
     "save_settings",
     "settings_path",
     "sweep",
+    "turned_rotation",
 ]
