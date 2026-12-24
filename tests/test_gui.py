@@ -10,6 +10,7 @@ import os
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -955,7 +956,7 @@ def test_the_window_keeps_every_tutorial_recipe_as_it_is(window):
     """A tutorial recipe opened in the window and saved again is the same recipe."""
     folder = Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
     recipes = sorted(folder.glob("*.yaml"))
-    assert len(recipes) == 12
+    assert len(recipes) == 14
     for path in recipes:
         recipe = load_recipe(path)
         window.set_recipe(recipe)
@@ -1058,3 +1059,170 @@ def test_polymer_in_the_form(window):
     assert dialog.value() == {**branch, "pattern": "random", "spacing": 0, "generations": 3 - 2}
     exact = BranchDialog(window._options, {"link": "DGalpa1-6", "positions": [2, 7]})
     assert exact.value() == {"link": "DGalpa1-6", "length": 1, "positions": [2, 7]}
+
+
+def test_a_system_is_put_together_on_its_page(window, application, tmp_path):
+    """Components are added, designed on the other pages, placed by typing,
+    and the recipe of the form gives the files the command line gives."""
+    composer = window.composer
+    assert window.pages.tabText(4) == "5  System" and not composer.isChecked()
+    assert not window.composing() and window.recipe().structure is not None
+    composer.setChecked(True)  # the first component is added with the tick
+    assert window.composing() and composer.names() == ["slab"]
+    assert window.structure.title() == "Structure of the component slab"
+    assert window.structure.by_slab.isChecked()
+    # the pages Structure and Modifications design the component that is selected
+    window.structure.slab_width.setValue(3)
+    window.structure.slab_layers.setValue(2)
+    window.structure.repeats.setValue(2)
+    window.modifications.set_steps(
+        [{"modification": "sulfate", "fraction": 0.5, "positions": ["O6"], "faces": [[1, 1, 0]]}]
+    )
+    window.modifications.changed.emit()
+    composer.duplicate()
+    assert composer.names() == ["slab", "slab_2"] and composer.current() == 1
+    composer.name.setText("upper")
+    composer.name.editingFinished.emit()
+    composer.position_set["z"].setChecked(True)
+    composer.position["z"].setValue(50.0)
+    composer.rotation["x"].setValue(180.0)
+    composer.list.setCurrentRow(0)
+    assert window.modifications.title() == "Modifications of the component slab"
+    composer.position_set["z"].setChecked(True)
+    composer.position["z"].setValue(10.0)
+    composer.add("chain")
+    assert composer.current() == 2 and not composer.movable()
+    assert window.structure.kind.currentData() == "chain"
+    window.structure.sequence.setText("DGlcpb1-4DGlcpb1-4DGlcpb1-OH")
+    composer.copies.setValue(2)
+    composer.region.kind.setCurrentIndex(composer.region.kind.findData("between"))
+    composer.region.first.setCurrentText("slab")
+    composer.region.second.setCurrentText("upper")
+    for axis in "xy":
+        composer.box_set[axis].setChecked(False)
+    composer.box["z"].setValue(70.0)
+    window.export.solvate.setChecked(True)
+    composer.solvent_region.kind.setCurrentIndex(composer.solvent_region.kind.findData("between"))
+    composer.solvent_region.first.setCurrentText("slab")
+    composer.solvent_region.second.setCurrentText("upper")
+    composer.neutralize.setChecked(True)
+    window.name.setText("pair")
+    window.seed.setValue(3)
+
+    recipe = window.recipe()
+    assert [c.name for c in recipe.components] == ["slab", "upper", "chain"]
+    assert recipe.components[1].place.pinned.rotation == (180.0, 0.0, 0.0)
+    assert recipe.components[1].functionalize.steps[0].modification == "sulfate"
+    assert recipe.components[2].place.region.between == ("slab", "upper")
+    assert recipe.components[2].functionalize is None and recipe.components[2].copies == 2
+    assert recipe.box.z == 70.0 and recipe.box.x is None
+    assert recipe.solvate.within.between == ("slab", "upper") and recipe.ions.neutralize
+    assert recipe.cell is None and recipe.placement is None
+
+    _settle(window, application)
+    assert window.status.state.text() == "up to date"
+    assert "slab: pinned" in window.status.values["surface"].text()
+    assert window.status.labels["surface"].text() == "Components"
+    assert "chain: 2 placed at random" in window.status.values["surface"].text()
+    assert "upper:" in window.status.values["ds"].text()
+    assert window.status.summary["formal_charge"] == 0
+    # the lengths the periodic slabs fix are shown
+    assert composer.box["x"].value() == pytest.approx(20.76, abs=0.01)
+    if window.view is not None:
+        assert window.view.scene.component_names == ["slab", "upper", "chain"]
+        window.view.colour_box.setCurrentText("Component")
+        assert "colour 2: upper" in window.view.legend.text()
+
+    window.output.set_text(str(tmp_path / "gui"))
+    assert window.start(dry_run=False)
+    _wait(window, application)
+    assert window.error is None
+    assert window.save_recipe(tmp_path / "recipe.yaml")
+    assert main(["run", str(tmp_path / "recipe.yaml"), "-o", str(tmp_path / "cli")]) == 0
+    assert _digests(tmp_path / "gui") == _digests(tmp_path / "cli")
+    # opened again, the form shows the same system
+    saved = load_recipe(tmp_path / "recipe.yaml")
+    assert saved.components == recipe.components
+    assert window.open_recipe(tmp_path / "recipe.yaml") and window.recipe() == saved
+    assert composer.names() == ["slab", "upper", "chain"]
+
+    # without the tick the form is one structure again, with nothing of the system
+    composer.setChecked(False)
+    single = window.recipe()
+    assert single.structure is not None and not single.components
+    assert single.box is None and single.ions is None and single.solvate.within is None
+    assert window.structure.title() == "Structure"
+    window.new_recipe()
+    assert not composer.isChecked() and composer.components == []
+
+
+def test_components_are_moved_by_hand_and_overlaps_are_shown(window, application):
+    pytest.importorskip("pyvistaqt")
+    composer = window.composer
+    composer.add("chain")
+    window.structure.sequence.setText("DGlcpb1-4DGlcpb1-4DGlcpb1-OH")
+    composer.placement.setCurrentIndex(composer.placement.findData("pinned"))
+    composer.duplicate()
+    assert composer.names() == ["chain", "chain_2"] and composer.movable()
+    _settle(window, application)
+    # both at the middle of the box: they overlap, are marked and still shown
+    assert "chain_2 and chain overlap" in window.status.state.text()
+    assert composer._flagged == {"chain", "chain_2"}
+    view = window.view
+    assert view.scene.component_names == ["chain", "chain_2"]
+    assert view.movable == 1 and not view.move_button.isHidden()
+
+    # a drag to the right across the picture moves the selected component
+    view.renderer.look_along("z")
+    kind, shift = view.drag_values(40.0, 0.0, False)
+    assert kind == "move" and abs(shift[2]) < 1e-6 and np.linalg.norm(shift) > 0.5
+    kind, (axis, degrees) = view.drag_values(40.0, 0.0, True)
+    assert kind == "turn" and degrees == 20.0 and abs(abs(axis[2]) - 1.0) < 1e-6
+    before = [composer.position[a].value() for a in "xyz"]
+    assert not composer.position_set["x"].isChecked()
+    view.moved.emit(12.0, 0.0, 0.0)
+    after = [composer.position[a].value() for a in "xyz"]
+    assert all(composer.position_set[a].isChecked() for a in "xyz")
+    assert after == pytest.approx([42.0, 30.0, 30.0], abs=0.01) and before != after
+    view.turned.emit([0.0, 0.0, 1.0], 90.0)
+    assert composer.selected_rotation() == pytest.approx([0.0, 0.0, 90.0])
+    _settle(window, application)
+    assert window.status.state.text() == "up to date" and composer._flagged == set()
+    pinned = window.recipe().components[1].place.pinned
+    assert pinned.position == pytest.approx((42.0, 30.0, 30.0), abs=0.01)
+    assert pinned.rotation == (0.0, 0.0, 90.0)
+
+    # a click on an atom selects its component; a kind dropped on the view is added
+    view.component_clicked.emit("chain")
+    assert (
+        composer.current() == 0 and window.structure.title() == "Structure of the component chain"
+    )
+    view.dropped.emit("polymer")
+    assert composer.names() == ["chain", "chain_2", "polymer"]
+    assert window.structure.kind.currentData() == "polymer" and not composer.movable()
+    assert view.move_button.isHidden()
+    composer.remove()
+    assert composer.names() == ["chain", "chain_2"]
+
+
+def test_the_region_editor_and_the_dragged_kinds(application):
+    from PySide6.QtCore import QMimeData
+
+    from polysacc.gui.composer import MIME_PREFIX, Palette, RegionEditor, dragged_kind
+
+    editor = RegionEditor()
+    editor.set_names(["a", "b"])
+    assert editor.data() is None
+    for region in ({"between": ["a", "b"]}, {"above": "b"}, {"below": "a"}, {"z": [5.0, 25.0]}):
+        editor.load(region)
+        assert editor.data() == region
+    editor.load({"above": "gone"})  # a name from a file that is not pinned here is kept
+    assert editor.data() == {"above": "gone"}
+    editor.load(None)
+    assert editor.data() is None
+    palette = Palette()
+    data = palette.mimeData([palette.item(2)])
+    assert data.text() == MIME_PREFIX + "chain" and dragged_kind(data) == "chain"
+    other = QMimeData()
+    other.setText("something else")
+    assert dragged_kind(other) is None and dragged_kind(QMimeData()) is None

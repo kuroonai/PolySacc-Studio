@@ -51,6 +51,7 @@ from PySide6.QtWidgets import (
 )
 
 from polysacc import __version__
+from polysacc.gui.composer import ComposerPanel
 from polysacc.gui.panels import (
     DirectoryField,
     ExportPanel,
@@ -72,9 +73,11 @@ from polysacc.recipe import (
     options,
     parse_recipe,
     preview,
+    preview_layout,
     run,
     save_recipe,
     save_settings,
+    turned_rotation,
 )
 
 RECIPE_FILTER = "Recipe files (*.yaml *.yml);;All files (*)"
@@ -185,6 +188,10 @@ class MainWindow(QMainWindow):
         self.structure = StructurePanel(self._options)
         self.modifications = ModificationsPanel(self._options)
         self.export = ExportPanel(self._options)
+        self.composer = ComposerPanel(self._options, self._new_structure)
+        # the component of a system that the pages Structure and Modifications show
+        self._component = -1
+        self._switching = False
         self.check_button = QPushButton("Check")
         self.check_button.setToolTip("Check the recipe and list the files; write nothing")
         self.export_button = QPushButton("Build and export")
@@ -198,6 +205,7 @@ class MainWindow(QMainWindow):
             ("2  Structure", self.structure),
             ("3  Modifications", self.modifications),
             ("4  Force field and files", self.export),
+            ("5  System", self.composer),
         ):
             page = QWidget()
             column = QVBoxLayout(page)
@@ -266,6 +274,10 @@ class MainWindow(QMainWindow):
         else:
             self.view = StructureView()
             self.view.use.connect(self._use_selection)
+            self.view.component_clicked.connect(self.composer.select)
+            self.view.dropped.connect(self.composer.add)
+            self.view.moved.connect(self._component_moved)
+            self.view.turned.connect(self._component_turned)
             self.tabs.addTab(self.view, "3D view")
         self.tabs.addTab(self.log, "Log")
         right_column.addWidget(self.tabs, 1)
@@ -308,6 +320,9 @@ class MainWindow(QMainWindow):
         self.check_button.clicked.connect(lambda: self.start(dry_run=True))
         self.export_button.clicked.connect(lambda: self.start(dry_run=False))
         self.structure.changed.connect(self._structure_changed)
+        self.structure.changed.connect(self._design_changed)
+        self.modifications.changed.connect(self._design_changed)
+        self.composer.selected.connect(self._component_selected)
         self.seed.valueChanged.connect(self.structure.polymer.set_seed)
         for signal in (
             self.name.textChanged,
@@ -316,6 +331,7 @@ class MainWindow(QMainWindow):
             self.structure.changed,
             self.modifications.changed,
             self.export.changed,
+            self.composer.changed,
         ):
             signal.connect(self._touched)
         self._structure_changed()
@@ -695,15 +711,126 @@ class MainWindow(QMainWindow):
         )
 
     # ------------------------------------------------------------- the recipe
+    def _new_structure(self, kind: str) -> dict[str, Any]:
+        """The structure of a component that is added to a system."""
+        crystal = self.structure.defaults()
+        if kind == "crystal":
+            return crystal
+        if kind == "slab":
+            return {
+                "type": "crystal",
+                "crystal": crystal["crystal"],
+                "slab": {"hkl": crystal["faces"][0]["hkl"], "width": 4, "layers": 4},
+                "repeats": 4,
+                "periodic_chain": True,
+            }
+        polysaccharides = self._options["polysaccharides"]
+        if kind == "polymer" and polysaccharides:
+            return {"type": "polymer", "polysaccharide": next(iter(polysaccharides)), "length": 10}
+        return {"type": "chain", "sequence": self._options["crystals"][crystal["crystal"]]["chain"]}
+
+    def composing(self) -> bool:
+        """Whether the form describes a system of several components."""
+        return self.composer.isChecked() and bool(self.composer.components)
+
+    def _component_selected(self, row: int) -> None:
+        """Show the design of another component on the pages Structure and
+        Modifications (or, with -1, leave the system for one structure)."""
+        self._component = row if self.composer.isChecked() else -1
+        if 0 <= row < len(self.composer.components) and self.composer.isChecked():
+            component = self.composer.components[row]
+            self._switching = True
+            self.structure.load(component["structure"])
+            self._structure_changed()
+            self.modifications.load(component.get("functionalize"))
+            self._switching = False
+        self._design_title()
+        self._movable()
+
+    def _design_title(self) -> None:
+        """Say on the two pages whose design they show."""
+        name = None
+        if self.composing() and 0 <= self._component < len(self.composer.components):
+            name = self.composer.components[self._component]["name"]
+        for panel, title in ((self.structure, "Structure"), (self.modifications, "Modifications")):
+            panel.setTitle(title + (f" of the component {name}" if name else ""))
+
+    def _design_changed(self) -> None:
+        if self._switching or not self.composing():
+            return
+        self.composer.set_design(self.structure.data(), self.modifications.data())
+
+    def _movable(self) -> None:
+        """Tell the view which component a drag moves: the selected one, if it
+        is pinned and the view shows the system."""
+        if self.view is None:
+            return
+        scene = self.view.scene
+        number = None
+        if self.composing() and self.composer.movable() and scene is not None:
+            name = self.composer.components[self.composer.current()]["name"]
+            if name in getattr(scene, "component_names", []):
+                number = scene.component_names.index(name)
+        self.view.set_movable(number)
+
+    def _component_centre(self) -> list[float] | None:
+        """Where the selected component is in the view: the centre of its box."""
+        scene = self.view.scene if self.view is not None else None
+        if scene is None or self.view.movable is None:
+            return None
+        xyz = scene.xyz[scene.component == self.view.movable]
+        return [float(v) for v in (xyz.min(axis=0) + xyz.max(axis=0)) / 2.0]
+
+    def _component_moved(self, dx: float, dy: float, dz: float) -> None:
+        centre = self._component_centre()
+        if centre is not None:
+            moved = [round(c + d, 2) for c, d in zip(centre, (dx, dy, dz))]
+            self.composer.set_position(moved)
+
+    def _component_turned(self, axis: list[float], degrees: float) -> None:
+        if self._component_centre() is None:
+            return
+        try:
+            rotation = turned_rotation(self.composer.selected_rotation(), axis, degrees)
+        except ERRORS as error:
+            self._failed(str(error))
+            return
+        self.composer.set_rotation(list(rotation))
+
     def recipe_data(self) -> dict[str, Any]:
         """The form as recipe data, not yet checked."""
+        if self.composing():
+            self._design_changed()
+            system = self.composer.data()
+            files = self.export.data()
+            files.pop("cell", None)
+            if files.get("solvate") is not None:
+                solvate = dict(files["solvate"])
+                solvate.pop("region", None)
+                solvate.pop("thickness", None)
+                solvate["within"] = system["within"]
+                files["solvate"] = solvate
+            return {
+                **{key: value for key, value in self._kept.items() if key != "ions"},
+                "name": self.name.text().strip(),
+                "seed": self.seed.value(),
+                "components": system["components"],
+                "box": system["box"],
+                "placement": system["placement"],
+                **files,
+                "ions": system["ions"] if files.get("solvate") is not None else None,
+                "output": self.output.text() or ".",
+            }
+        files = self.export.data()
+        if files.get("solvate") is not None:  # the region of a system is not for one structure
+            files["solvate"] = {k: v for k, v in files["solvate"].items() if k != "within"}
         return {
             **self._kept,
             "name": self.name.text().strip(),
             "seed": self.seed.value(),
             "structure": self.structure.data(),
             "functionalize": self.modifications.data(),
-            **self.export.data(),
+            **files,
             "output": self.output.text() or ".",
         }
 
@@ -714,13 +841,23 @@ class MainWindow(QMainWindow):
     def set_recipe(self, recipe: Recipe) -> None:
         data = recipe.model_dump(mode="json")
         self._kept = {key: data[key] for key in ("definitions", "sweep") if data[key]}
+        if not data["components"] and data["ions"]:
+            self._kept["ions"] = data["ions"]  # salt for one structure: no widgets, kept
         self.name.setText(data["name"])
         self.seed.setValue(data["seed"])
         self.output.set_text(None if data["output"] == "." else data["output"])
-        self.structure.load(data["structure"])
-        self._structure_changed()
-        self.modifications.load(data["functionalize"])
         self.export.load(data)
+        self._switching = True
+        self.composer.load(data)
+        self._switching = False
+        if data["components"]:
+            self._component_selected(self.composer.current())
+        else:
+            self._component = -1
+            self.structure.load(data["structure"])
+            self._structure_changed()
+            self.modifications.load(data["functionalize"])
+            self._design_title()
         self._set_modified(False)
 
     def _structure_changed(self) -> None:
@@ -768,8 +905,18 @@ class MainWindow(QMainWindow):
     def _preview_done(self, result: Any) -> None:
         if not self._stale:
             self.status.show_summary(result.summary())
+            self.composer.flag(set())
             if self.view is not None:
                 self.view.set_scene(result.scene)
+            box = result.system.box if result.system is not None else None
+            if result.components and box is not None:
+                # the lengths the periodic components fix are shown, not asked for
+                for axis, length in zip("xyz", box.parameters[:3]):
+                    if not self.composer.box_set[axis].isChecked():
+                        self.composer.box[axis].blockSignals(True)
+                        self.composer.box[axis].setValue(length)
+                        self.composer.box[axis].blockSignals(False)
+            self._movable()
 
     def _use_selection(self, scope: dict[str, Any]) -> None:
         """What was picked in the 3D view becomes where a modification step goes."""
@@ -778,6 +925,20 @@ class MainWindow(QMainWindow):
     def _preview_failed(self, message: str) -> None:
         self.preview_error = message
         self.status.show_problem(message)
+        if not self.composing():
+            return
+        # components that cannot be put together yet (they overlap, or a copy
+        # finds no place): mark those the message names and show the pinned
+        # ones where they are, so that they can be moved apart
+        words = set(message.replace(":", " ").replace(",", " ").split())
+        self.composer.flag({name for name in self.composer.names() if name in words})
+        try:
+            shown = preview_layout(self.recipe().model_copy(update={"sweep": ()}), self._base())
+        except ERRORS:
+            return
+        if self.view is not None:
+            self.view.set_scene(shown.scene)
+            self._movable()
 
     def _preview_finished(self) -> None:
         task, self._preview = self._preview, None
@@ -797,10 +958,15 @@ class MainWindow(QMainWindow):
         self.name.setText("system")
         self.seed.setValue(0)
         self.output.set_text(None)
+        self._switching = True
+        self.composer.load({})
+        self._switching = False
+        self._component = -1
         self.structure.load(self.structure.defaults())
         self._structure_changed()
         self.modifications.load(None)
         self.export.load({})
+        self._design_title()
         self.log.clear()
         self._set_modified(False)
 

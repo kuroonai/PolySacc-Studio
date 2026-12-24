@@ -31,11 +31,13 @@ from PySide6.QtWidgets import (
 )
 
 STYLES = ("Ball and stick", "Sticks", "Lines", "Spheres")
-COLOURINGS = ("Element", "Chain", "Modification", "Partial charge")
+COLOURINGS = ("Element", "Chain", "Modification", "Partial charge", "Component")
 MODES = ("Atom", "Residue", "Chain", "Crystal face", "Measure")
 # Above this many visible atoms everything is drawn as lines and points, which
 # stay quick to turn; spheres and sticks are real geometry and do not.
 DETAIL_LIMIT = 30000
+# what a kind of component that is dragged from the form carries, as text
+DROP_PREFIX = "polysacc-component:"
 
 # Display colours of the elements (the usual CPK-like scheme of viewers).
 ELEMENT_COLOURS = {
@@ -65,6 +67,9 @@ PALETTE = (
 )  # fmt: skip
 PLAIN = (170, 170, 170)
 SELECTED = (255, 235, 0)
+SELECTED_EDGE = (255, 120, 0)
+# pixels of a drag with Shift for a turn of one degree
+PIXELS_PER_DEGREE = 2.0
 MEASURED = (0, 220, 220)
 
 
@@ -104,6 +109,11 @@ class Renderer:
             names = sorted(set(scene.group.tolist()) - {""})
             table = {name: PALETTE[n % len(PALETTE)] for n, name in enumerate(names)}
             colours = _lookup(table, scene.group, PLAIN)
+        elif self.colouring == "Component" and len(scene.component) == scene.n_atoms:
+            # grey: solvent and the ions added to it
+            shades = np.array(PALETTE)[scene.component % len(PALETTE)]
+            shades[scene.component < 0] = PLAIN
+            colours = shades
         elif self.colouring == "Partial charge" and not np.isnan(scene.charges).any():
             # red for negative, white for none, blue for positive; full colour at 1 e
             q = np.clip(scene.charges, -1.0, 1.0)[:, None]
@@ -121,6 +131,12 @@ class Renderer:
             names = sorted(set(self.scene.group.tolist()) - {""})
             return "grey: not modified" + "".join(
                 f"; colour {n + 1}: {name}" for n, name in enumerate(names)
+            )
+        if self.colouring == "Component":
+            if not self.scene.component_names:
+                return "components are coloured in a system of several components"
+            return "; ".join(
+                f"colour {n + 1}: {name}" for n, name in enumerate(self.scene.component_names)
             )
         if self.colouring == "Partial charge":
             if np.isnan(self.scene.charges).any():
@@ -285,6 +301,35 @@ class Renderer:
                              pickable=False, render=False)  # fmt: skip
         plotter.render()
 
+    def outline(self, low: Any = None, high: Any = None) -> None:
+        """A box from ``low`` to ``high``: where a component that is being
+        moved will go. Without corners the box is taken away."""
+        plotter = self.plotter
+        plotter.remove_actor("outline", render=False)
+        if low is not None and high is not None:
+            bounds = [low[0], high[0], low[1], high[1], low[2], high[2]]
+            edges = pv.Box(bounds).extract_all_edges()
+            plotter.add_mesh(edges, color=SELECTED_EDGE, line_width=3, name="outline",
+                             pickable=False, render=False)  # fmt: skip
+        plotter.render()
+
+    def screen_axes(self) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+        """The directions to the right, upwards and into the picture, in the
+        frame of the scene."""
+        camera = self.plotter.renderer.GetActiveCamera()
+        into = np.array(camera.GetDirectionOfProjection(), dtype=float)
+        up = np.array(camera.GetViewUp(), dtype=float)
+        right = np.cross(into, up)
+        right /= max(float(np.linalg.norm(right)), 1e-12)
+        up = np.cross(right, into)
+        return right, up, into
+
+    def pixels_per_angstrom(self, point: NDArray[np.float64]) -> float:
+        """How many pixels one angstrom across the picture is, at ``point``."""
+        right, _, _ = self.screen_axes()
+        pixels, _ = self.project(np.array([point, point + right]))
+        return max(float(np.hypot(*(pixels[1] - pixels[0]))), 1e-9)
+
     # --------------------------------------------------------------- picking
     def size(self) -> tuple[int, int]:
         """Width and height of the picture in pixels. Before the render window
@@ -353,6 +398,14 @@ class StructureView(QWidget):
 
     # a selection to use in a modification step, as fields of the step
     use = Signal(dict)
+    # in a system of components: the component of the atom that was clicked
+    component_clicked = Signal(str)
+    # the component that is being moved was dragged: by this much (angstrom),
+    # or, with Shift, turned about this direction by this many degrees
+    moved = Signal(float, float, float)
+    turned = Signal(list, float)
+    # a kind of component was dropped on the view
+    dropped = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -365,6 +418,18 @@ class StructureView(QWidget):
         self.selection: dict[str, Any] = {}
         self.measured: list[int] = []
         self._press: tuple[float, float] | None = None
+        # the component that can be dragged (its number in the scene), and a drag of it
+        self.movable: int | None = None
+        self._drag: dict[str, Any] | None = None
+        self.move_button = QPushButton("Move component")
+        self.move_button.setCheckable(True)
+        self.move_button.setVisible(False)
+        self.move_button.setToolTip(
+            "On: dragging moves the selected pinned component across the picture, and "
+            "dragging with Shift turns it about the direction you look along. Off: "
+            "dragging turns the view"
+        )
+        self.setAcceptDrops(True)
 
         self.style_box = QComboBox()
         self.style_box.addItems(STYLES)
@@ -426,7 +491,8 @@ class StructureView(QWidget):
         for button in self.along.values():
             camera.addWidget(button)
         picking = QHBoxLayout()
-        for control in (QLabel("Click selects"), self.mode, self.clear_button, self.use_button):
+        for control in (QLabel("Click selects"), self.mode, self.clear_button, self.use_button,
+                        self.move_button):  # fmt: skip
             picking.addWidget(control)
         picking.addStretch(1)
         picking.addWidget(self.details)
@@ -496,6 +562,8 @@ class StructureView(QWidget):
         """A left click that does not drag selects the atom under the pointer.
         The event is passed on, so turning and zooming work as before."""
         if watched is self.plotter and isinstance(event, QMouseEvent):
+            if self._drag_event(event):
+                return True  # the view does not turn while a component is dragged
             if event.button() == Qt.MouseButton.LeftButton:
                 point = event.position()
                 if event.type() == QEvent.Type.MouseButtonPress:
@@ -506,6 +574,83 @@ class StructureView(QWidget):
                     if moved <= 4:
                         self.click(point.x(), point.y())
         return False
+
+    # ------------------------------------------------ moving a component
+    def set_movable(self, component: int | None) -> None:
+        """Say which component of the scene the button "Move component" moves;
+        ``None`` hides the button."""
+        self.movable = component
+        self.move_button.setVisible(component is not None)
+        if component is None:
+            self.move_button.setChecked(False)
+
+    def _movable_atoms(self) -> NDArray[np.int64]:
+        scene = self.scene
+        if scene is None or self.movable is None or len(scene.component) != scene.n_atoms:
+            return np.zeros(0, dtype=np.int64)
+        atoms: NDArray[np.int64] = np.nonzero(scene.component == self.movable)[0]
+        return atoms
+
+    def drag_values(self, dx: float, dy: float, shift: bool) -> tuple[str, Any]:
+        """What a drag by ``dx``, ``dy`` pixels (to the right, upwards) of the
+        component means: ("move", displacement in angstrom) or, with Shift,
+        ("turn", (direction, degrees))."""
+        right, up, into = self.renderer.screen_axes()
+        if shift:
+            return "turn", ([float(v) for v in -into], dx / PIXELS_PER_DEGREE)
+        atoms = self._movable_atoms()
+        centre = self.scene.xyz[atoms].mean(axis=0)
+        scale = self.renderer.pixels_per_angstrom(centre)
+        return "move", (right * dx + up * dy) / scale
+
+    def _drag_event(self, event: QMouseEvent) -> bool:
+        """Handle the mouse while a component is moved; true if the event is used up."""
+        if not self.move_button.isChecked() or not len(self._movable_atoms()):
+            self._drag = None
+            return False
+        point = event.position()
+        kind = event.type()
+        if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            atoms = self._movable_atoms()
+            self._drag = {
+                "start": (point.x(), point.y()),
+                "low": self.scene.xyz[atoms].min(axis=0),
+                "high": self.scene.xyz[atoms].max(axis=0),
+            }
+            return True
+        if self._drag is None:
+            return False
+        dx = point.x() - self._drag["start"][0]
+        dy = self._drag["start"][1] - point.y()
+        shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        what, value = self.drag_values(dx, dy, shift)
+        if kind == QEvent.Type.MouseMove:
+            if what == "move":
+                self.renderer.outline(self._drag["low"] + value, self._drag["high"] + value)
+            else:
+                self.renderer.outline(self._drag["low"], self._drag["high"])
+                self.info.setPlainText(f"Turn by {value[1]:+.1f} degrees")
+            return True
+        if kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            self._drag = None
+            self.renderer.outline()
+            if abs(dx) + abs(dy) > 4:
+                if what == "move":
+                    self.moved.emit(float(value[0]), float(value[1]), float(value[2]))
+                else:
+                    self.turned.emit(value[0], float(value[1]))
+            return True
+        return False
+
+    def dragEnterEvent(self, event: Any) -> None:
+        if event.mimeData().hasText() and event.mimeData().text().startswith(DROP_PREFIX):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event: Any) -> None:
+        text = event.mimeData().text() if event.mimeData().hasText() else ""
+        if text.startswith(DROP_PREFIX):
+            event.acceptProposedAction()
+            self.dropped.emit(text[len(DROP_PREFIX) :])
 
     def click(self, x: float, y: float) -> None:
         """Select at a position of the plotter widget (pixels from its top left)."""
@@ -535,6 +680,10 @@ class StructureView(QWidget):
         mode = self.mode.currentText()
         info = scene.atom_info(atom)
         text = describe_atom(info)
+        if len(scene.component) == scene.n_atoms and scene.component[atom] >= 0:
+            name = scene.component_names[int(scene.component[atom])]
+            text = f"Component {name}\n" + text
+            self.component_clicked.emit(name)
         self.selection = {"mode": mode, "atom": atom, "atoms": [atom]}
         if mode == "Measure":
             if len(self.measured) == 4:

@@ -74,6 +74,35 @@ def describe(summary: dict[str, Any]) -> dict[str, str]:
         text["charge"] += f", sum of partial charges {summary['net_charge']:+.4f}"
     if ions:
         text["charge"] += f" (with {ions})"
+    added = summary.get("ions") or {}
+    if added.get("cations") or added.get("anions"):
+        text["charge"] += (
+            f"; in the solvent {added['cations']} {added['cation']} and "
+            f"{added['anions']} {added['anion']}"
+        )
+    components = summary.get("components") or []
+    if components:
+        # a system of several components: one entry for each in place of the
+        # numbers of one structure
+        text["surface"] = "; ".join(
+            f"{c['name']}: "
+            + ("pinned" if c["placement"] == "pinned" else f"{c['copies']} placed at random")
+            + f", {c['atoms']:,} atoms, charge {c['formal_charge']:+d}"
+            for c in components
+        )
+        groups = [c for c in components if c["substituents"]]
+        text["ds"] = (
+            "; ".join(
+                f"{c['name']}: {c['substituents']} groups"
+                + (
+                    f" (first copy {c['degree_of_substitution']:.4f})"
+                    if c["copies"] > 1
+                    else f" ({c['degree_of_substitution']:.4f})"
+                )
+                for c in groups
+            )
+            or "0 (no groups added)"
+        )
     topology = summary["topology"]
     if topology is None:
         text["topology"] = "not assigned"
@@ -112,12 +141,14 @@ class StatusPanel(QGroupBox):
         form = QFormLayout(self)
         form.addRow(top)
         self.values: dict[str, QLabel] = {}
+        self.labels: dict[str, QLabel] = {}
         for key, label in ROWS:
             value = QLabel("-")
             value.setWordWrap(True)
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             self.values[key] = value
             form.addRow(label, value)
+            self.labels[key] = form.labelForField(value)  # type: ignore[assignment]
         # a text box, not a label: long warnings wrap and scroll
         self.warnings = QPlainTextEdit("none")
         self.warnings.setReadOnly(True)
@@ -129,6 +160,12 @@ class StatusPanel(QGroupBox):
         text = describe(summary)
         for key, value in self.values.items():
             value.setText(text[key])
+        # a system of components has other things in two of the rows
+        names = dict(ROWS)
+        if summary.get("components"):
+            names.update(ds="Groups added", surface="Components")
+        for key, label in self.labels.items():
+            label.setText(names[key])
         self.warnings.setPlainText(text["warnings"])
         topology = summary["topology"]
         incomplete = topology is not None and not topology["complete"]
