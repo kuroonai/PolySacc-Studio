@@ -122,7 +122,9 @@ jobs:
         shell: bash
         run: |
           curl -fsSL -o toppar.tgz "https://mackerell.umaryland.edu/download.php?filename=CHARMM_ff_params_files/toppar_c36_feb26.tgz"
-          echo "b344e0e1b9756713f35b7ce217ef5f296483ed1d  toppar.tgz" | shasum -a 1 -c -
+          # sha1sum on Linux and in Git Bash on Windows, shasum on macOS
+          if command -v sha1sum >/dev/null; then check="sha1sum -c -"; else check="shasum -a 1 -c -"; fi
+          echo "b344e0e1b9756713f35b7ce217ef5f296483ed1d  toppar.tgz" | $check
           tar -xzf toppar.tgz
       - name: Install (Windows)
         if: runner.os == 'Windows'
