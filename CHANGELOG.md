@@ -3,6 +3,41 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
+## Unreleased
+
+- Systems of several components: a recipe with `components` builds several
+  structures into one box (`docs/COMPOSER.md`). Each component has its own
+  `structure` and `functionalize`; it is pinned at a position and rotation,
+  or a number of copies are placed at random in the whole box or in a range
+  of z (`z`, `between`, `above`, `below`). No two atoms of different
+  components are closer than a tolerance (2.0 A, after Packmol); a build
+  that cannot keep it stops and names the components. Copies of a component
+  with anything random in it are built anew, each with its own random
+  numbers. The placing is built in; `placement: {packer: packmol}` hands the
+  components that are not pinned to Packmol.
+- `solvate.within` limits the solvent of such a system to a region.
+- `ions`: salt by concentration or number, and the fewest ions that bring
+  the total charge to zero, in the places of solvent molecules; also for a
+  recipe with one structure.
+- The window: page 5, System. Components are added by dragging a kind into
+  the list or the 3D view; pages 2 and 3 design the component that is
+  selected; a pinned component is placed by typing or, with "Move
+  component", by dragging it in the 3D view (Shift turns it); components
+  that overlap are marked and still shown. The 3D view can colour by
+  component.
+- Tutorials 13 (two charged surfaces with water, ions and chains between
+  them) and 14 (several chains in salt water).
+- A website with the instructions, tutorials and screenshots is built from
+  the repository (`website/`, `mkdocs.yml`, `.github/workflows/pages.yml`).
+
+### Checked
+
+Tutorial 13 (GLYCAM06j-1): GROMACS 2025.4 reads the files and the starter
+minimization converges in 337 steps; LAMMPS runs its minimization to the
+end. Tutorial 14 (CHARMM36): GROMACS converges in 1,173 steps without a
+warning of grompp; NAMD 3.0.3 runs its 1,000 steps. The same slab system
+with 12 chains was placed by Packmol 100.4.0 in under two seconds.
+
 ## 0.3.1 (2026-12-23)
 
 - The window: while the form is folded away (F9, or the largest 3D view,

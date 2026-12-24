@@ -1,0 +1,267 @@
+# Systems of several components
+
+A recipe with one `structure` builds one crystal, chain or polysaccharide.
+A recipe with `components` builds several of them into one simulation box:
+two surfaces that enclose water, ions and chains; a number of chains in salt
+water; a fibril with chains next to it. Every component is built and modified
+exactly as a single structure is, then all are put together, solvent and
+ions are added, and one set of files is written.
+
+The way components are put together follows the program Packmol (Martinez,
+Andrade, Birgin and Martinez, J. Comput. Chem. 2009, 30, 2157-2164,
+doi:10.1002/jcc.21224): every component is a rigid body; it is either
+*pinned* at a place you give or a number of copies are *placed at random* in
+a region; and no two atoms of different bodies may be closer than a
+tolerance. That rule is what keeps a box from blowing up in the first steps
+of a minimization. The placing itself is built in, so Packmol is not needed;
+it can be asked for when a region is crowded.
+
+## A first example
+
+```yaml
+name: slabs_chains
+seed: 13
+components:
+- name: lower
+  structure:                     # the keys of a recipe's `structure`
+    type: crystal
+    crystal: cellulose_Ibeta
+    slab: {hkl: [1, 1, 0], width: 4, layers: 4}
+    repeats: 4
+    periodic_chain: true
+  functionalize:                 # the keys of a recipe's `functionalize`
+    steps:
+    - {modification: sulfate, fraction: 0.25, positions: [O6], faces: [[1, 1, 0]]}
+    counterions: {ion: sodium}
+  place:
+    pinned: {position: [null, null, 14.0]}
+- name: upper
+  structure: {...}               # the same slab
+  functionalize: {...}
+  place:
+    pinned: {position: [null, null, 76.0], rotation: [180, 0, 0]}
+- name: chains
+  structure: {type: polymer, polysaccharide: dextran, length: 8}
+  copies: 4
+  place:
+    region: {between: [lower, upper]}
+box: {z: 120.0}
+solvate:
+  within: {between: [lower, upper]}
+forcefield: {id: glycam06}
+export:
+- {engine: gromacs}
+```
+
+`polysacc run` builds it like any other recipe; `--dry-run`, sweeps
+(`--set components.2.copies=2,4,8`) and the log work as they do for one
+structure. Tutorials 13 and 14 are two complete examples.
+
+## Components
+
+| Key | Meaning |
+| --- | --- |
+| `name` | Used in regions, in messages and in the log. Unique. |
+| `structure` | As in a recipe with one structure: `crystal`, `chain` or `polymer`. |
+| `functionalize` | As in a recipe with one structure, for this component alone. |
+| `place` | `pinned`, or `region`, or nothing (placed at random in the whole box). |
+| `copies` | How many are placed at random (default 1). A pinned component is one copy. |
+| `identical` | `true`: every copy is the same structure. |
+
+Copies are built anew, each with its own random numbers, when the component
+has anything random in it (a coil, a polysaccharide written by the
+generator, a random substitution). The chains of a solution then differ, as
+real chains do. The first copy is the structure the component gives when it
+is built alone with the seed of the recipe. `identical: true` builds the
+component once and places copies of it.
+
+Counterions that a component's `functionalize` asks for stay next to their
+groups and belong to the component: they move with every copy. To have the
+counterions free in the solvent, leave `counterions` out and use
+`ions: {neutralize: true}`.
+
+## Placing
+
+### Pinned
+
+```yaml
+place:
+  pinned:
+    position: [null, null, 14.0]   # angstrom, from the corner of the box
+    rotation: [180, 0, 0]          # degrees about x, then y, then z
+```
+
+`position` is where the centre of the component's bounding box goes. An axis
+left out (`null`) keeps the coordinate the component was built with in a
+direction in which it is periodic, and puts it at the middle of the box
+otherwise. `rotation` turns the component about that centre: first about x,
+then about y, then about z (the axes of the box).
+
+A component that is periodic (a slab, a periodic crystal, infinite chains)
+has to be pinned. It can be moved, and turned only so that each of its
+periodic box vectors stays itself or becomes its opposite: `[180, 0, 0]`
+turns a slab over, so that the face that looked up looks down.
+
+### Placed at random
+
+```yaml
+copies: 4
+place:
+  region: {between: [lower, upper]}
+```
+
+Each copy is turned at random and tried at random places in its region until
+one is found where every atom is at least the tolerance from every atom
+placed before (and from the periodic images of the copy itself). After
+`placement.attempts` tries without success the build stops and says how many
+copies were placed. The same seed gives the same places.
+
+Regions are ranges along z, the height of the box:
+
+| Region | The space |
+| --- | --- |
+| none | the whole box |
+| `z: [20, 60]` | between two heights, in angstrom |
+| `between: [a, b]` | going up from the top of `a` to the bottom of `b` |
+| `above: a` | from the top of `a` up to the next pinned component |
+| `below: a` | from the bottom of `a` down to the next pinned component |
+
+The box is periodic. If `b` lies below `a`, `between: [a, b]` therefore goes
+through the top of the box: with two slabs, `between: [lower, upper]` is the
+gap they enclose and `between: [upper, lower]` is the other gap, through the
+box boundary. `above` and `below` end at the periodic image of the lowest or
+highest component when there is no other one in the way. Every atom of a
+copy lies inside its region. Only pinned components can be named.
+
+## The box
+
+Along a direction in which a pinned component is periodic, the box has the
+length of that component, and `box` must not give one. Along the other
+directions `box` gives the lengths:
+
+```yaml
+box: {z: 120.0}            # two periodic slabs fix x and y
+box: {x: 70, y: 70, z: 70} # chains only
+```
+
+Two periodic components in one box must have the same box vectors along
+their periodic directions (within 0.01 A). Two copies of the same slab do;
+two different faces or crystals in general do not, and the build then stops
+with both sets of lengths. Make them equal or build one of them finite.
+
+The box of a system is periodic in all three directions.
+
+## Tolerance, and Packmol
+
+```yaml
+placement:
+  tolerance: 2.0     # angstrom; the default
+  attempts: 1000     # tries for each copy; the default
+  packer: builtin    # or packmol
+```
+
+2.0 A is the value the Packmol documentation gives as usual for systems at
+room temperature. It shapes the starting configuration and is not a
+force-field parameter. Hydrogen atoms count. Pinned components are checked
+too: if two of them overlap, the build stops and names both with the
+distance of their nearest atoms. A tolerance of 0 switches the check off.
+
+Random tries find a place easily in a dilute system and fail in a crowded
+one (many long chains in a narrow gap). `packer: packmol` then hands the
+components that are not pinned to Packmol, which moves the molecules until
+they fit. The pinned ones are still placed and checked here. Name the
+program once with `polysacc config --tool packmol COMMAND`
+([CLI.md](CLI.md), "Packmol"); its input and output are kept in `packmol/`
+in the output directory. As for solvent, Packmol is used for boxes with
+right angles only, and the live display of the window uses the built-in
+placer.
+
+## Solvent and ions
+
+`solvate` fills the free volume of the box, as for one structure. In a
+periodic box with two slabs that includes the gap through the box boundary.
+`within` limits the solvent to a region; the rest of the box stays empty:
+
+```yaml
+solvate:
+  within: {between: [lower, upper]}
+```
+
+An empty part of the box is vacuum. That is fine at constant volume; a run
+with pressure coupling along z would close it. If you want no empty part and
+both walls the same, one slab with water above it is enough: in the periodic
+box its own image is the second wall (tutorial 4).
+
+`ions` puts ions in the places of solvent molecules chosen at random, at
+least `distance` (4 A by default) from every atom that is not solvent and
+from each other:
+
+```yaml
+ions:
+  neutralize: true              # the fewest ions that bring the charge to zero
+  salt: {concentration: 0.15}   # mol/L of the volume the solvent fills; or count: 20
+```
+
+The species are sodium and chloride unless `salt` names others
+(`salt: {cation: calcium, anion: chloride, count: 4}`), or, without salt,
+`ions: {neutralize: true, cation: potassium}`. A formula unit of calcium
+chloride is one calcium and two chloride ions. `ions` needs `solvate`, and
+works for a recipe with one structure as well.
+
+## What the log says
+
+```
+component lower (pinned):
+  structure: 5376 atoms, 256 residues, 32 chains
+  ...
+component chains (4 placed at random):
+  ...
+  each of the 4 copies is built anew with its own random numbers; the lines above are those of the first
+
+placement: every component is a rigid body; no two atoms of different bodies are closer than 2 A, periodic images included
+  smallest distance between two bodies: 2.20 A
+  lower: pinned, centre at 18.07 23.78 14.00 A
+  upper: pinned, centre at 18.07 23.78 76.00 A
+  chains: 4 copies in z from 27.96 to 62.04 A, 7 placements tried
+  formal charge: lower +0, upper +0, chains +0
+```
+
+`NAME_functionalization.json` holds the report of every component (one for
+each copy that was built).
+
+## In the window
+
+Page **5 System**. Tick **A system of several components**; the first
+component is added.
+
+- **Adding:** drag a kind (surface, crystal, chain, polysaccharide) from the
+  row at the top into the list or into the 3D view, or double-click it.
+- **Designing:** the pages **2 Structure** and **3 Modifications** show the
+  component that is selected in the list, and say so in their titles.
+  Everything that can be set for one structure can be set for it.
+- **Placing:** choose **Pinned** or **Placed at random**. For a pinned
+  component type the centre and the angles, or switch on **Move component**
+  under the 3D view and drag it: a drag moves it across the picture, a drag
+  with Shift turns it about the direction you look along. A box shows where
+  it goes while you drag; on release the numbers are written into the fields
+  and can be corrected there. Look along x, y or z first to move in a plane
+  of the box.
+- **Overlaps:** components that cannot be put together are marked in red in
+  the list, the summary says which and by how much, and the view shows the
+  pinned components where they are so that they can be moved apart.
+- **Box, solvent, ions:** lower on the same page. Solvent itself is switched
+  on at page 4.
+- A click on an atom selects its component. Colour **Component** in the 3D
+  view gives each component its own colour.
+
+The recipe the window saves is the one the command line runs.
+
+## Limits of this version
+
+- Regions are ranges of z. Spheres, cylinders and limits on the orientation
+  of a copy are not there; pin a molecule that has to lie a certain way.
+- Molecules are rigid while they are placed. A chain is not bent to fit.
+- Copies that were placed at random cannot be moved by hand afterwards.
+- There are no bonds between components.
+- AMBER files cannot be written for a system with infinite chains, as for
+  one structure ([EXPORT.md](EXPORT.md)).

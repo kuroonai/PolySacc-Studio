@@ -1,0 +1,57 @@
+# Tutorial 13: two sulfated (110) surfaces of cellulose I-beta that face each
+# other, with water, sodium ions and dextran chains between them.
+kind: recipe
+name: slabs_chains
+seed: 13                         # decides the sulfated sites, the chains and where they go
+structure_files: [gro]
+components:
+- name: lower
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    slab: {hkl: [1, 1, 0], width: 4, layers: 4}   # (110) looks along +z
+    repeats: 4                   # unit cells along the chains, which run along x
+    periodic_chain: true
+  functionalize:
+    steps:
+    - modification: sulfate
+      fraction: 0.25             # a quarter of the O6 sites of the upper face
+      positions: [O6]
+      faces: [[1, 1, 0]]
+    counterions: {ion: sodium}
+  place:
+    pinned: {position: [null, null, 14.0]}       # height of its centre, angstrom
+- name: upper
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    slab: {hkl: [1, 1, 0], width: 4, layers: 4}
+    repeats: 4
+    periodic_chain: true
+  functionalize:
+    steps:
+    - modification: sulfate
+      fraction: 0.25
+      positions: [O6]
+      faces: [[1, 1, 0]]
+    counterions: {ion: sodium}
+  place:
+    pinned:
+      position: [null, null, 76.0]
+      rotation: [180, 0, 0]      # turned over: its sulfated face looks down
+- name: chains
+  structure:
+    type: polymer
+    polysaccharide: dextran
+    length: 8
+  copies: 4
+  place:
+    region: {between: [lower, upper]}
+box: {z: 120.0}                  # x and y are those of the periodic surfaces
+solvate:
+  within: {between: [lower, upper]}   # water in the gap only; the rest of the box is empty
+forcefield: {id: glycam06}
+export:
+- {engine: gromacs}
+- {engine: lammps}
+output: out/13_slabs_with_chains

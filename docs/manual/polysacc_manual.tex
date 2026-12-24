@@ -167,6 +167,10 @@ other polysaccharides are partly in place.
   side chains, at random with a seed or evenly spaced. Thirteen named polysaccharides
   (dextran, amylopectin, glycogen, galactomannans and others) carry numbers from the
   literature.
+\item \textbf{Systems of several components} (Section~\ref{sec:system}; in versions
+  after 0.3.1): surfaces, crystals and chains in one box, each with its own
+  modifications, placed by hand or at random without overlaps, with water in a chosen
+  region, salt and neutralizing ions.
 \item \textbf{Functionalization}: sulfate half-ester, carboxylate (oxidized C6),
   phosphate, amine, acetyl and methyl groups, placed by hydroxyl position, crystal
   face, surface or interior, chain end or exact site; to a degree of substitution or a surface degree
@@ -1978,12 +1982,192 @@ topology and parameter files stay the same. CHARMM36 was parameterized with 12\A
 keep the default unless you have a reason.
 
 % ---------------------------------------------------------------- 7
+% ---------------------------------------------------------------- systems
+\section{Systems of several components}\label{sec:system}
+
+Everything so far builds one structure. A \emph{system of components} puts several
+of them into one simulation box: two surfaces that enclose water, ions and chains;
+a number of chains in salt water; a fibril with chains next to it. This is in
+versions after 0.3.1. Each component is built and modified exactly as a single
+structure is, so Sections~\ref{sec:build} and~\ref{sec:func} apply to every one of
+them. They are then put together, solvent and ions are added, and one set of files
+is written.
+
+The way components are put together follows the program Packmol (Mart\'{\i}nez et
+al., J.~Comput.\ Chem.\ 2009, 30, 2157; doi:10.1002/jcc.21224). Every component is a
+rigid body. It is either \emph{pinned} at a place you give, or a number of copies
+are \emph{placed at random} in a region. No two atoms of different components may be
+closer than a \emph{tolerance}, 2.0\A{} unless you set another; that rule keeps a
+box from blowing up in the first steps of a minimization. The placing is built in;
+Packmol is not needed, and can be asked for when a region is crowded.
+
+\subsection{In a recipe}
+
+A recipe has \code{components} in place of \code{structure}:
+
+\begin{lstlisting}
+name: slabs_chains
+seed: 13
+components:
+- name: lower
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    slab: {hkl: [1, 1, 0], width: 4, layers: 4}
+    repeats: 4
+    periodic_chain: true
+  functionalize:
+    steps:
+    - {modification: sulfate, fraction: 0.25, positions: [O6], faces: [[1, 1, 0]]}
+    counterions: {ion: sodium}
+  place:
+    pinned: {position: [null, null, 14.0]}
+- name: upper
+  structure: {...}              # the same slab and groups
+  place:
+    pinned: {position: [null, null, 76.0], rotation: [180, 0, 0]}
+- name: chains
+  structure: {type: polymer, polysaccharide: dextran, length: 8}
+  copies: 4
+  place:
+    region: {between: [lower, upper]}
+box: {z: 120.0}
+solvate:
+  within: {between: [lower, upper]}
+forcefield: {id: glycam06}
+export:
+- {engine: gromacs}
+\end{lstlisting}
+
+\code{polysacc run} builds it like any other recipe; the dry run, batch runs
+(\code{--set components.2.copies=2,4,8}) and the log work as for one structure.
+
+\begin{tabularx}{\textwidth}{@{}P{3.6cm}L@{}}
+\toprule
+Key & Meaning \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{components}: a list, one entry for each} \\
+\code{name} & used in regions, in messages and in the log \\
+\code{structure}, \code{functionalize} & as in a recipe with one structure, for
+  this component alone \\
+\code{place} & \code{pinned} with \code{position} (\AA, from the corner of the box;
+  where the centre of the component goes) and \code{rotation} (degrees about $x$,
+  then $y$, then $z$); or \code{region}; or nothing: placed at random in the whole
+  box \\
+\code{copies} & how many are placed at random (default 1) \\
+\code{identical} & every copy is the same structure (default no) \\
+\midrule
+\code{box} & \code{x}, \code{y}, \code{z}: the lengths along the directions in which
+  no component is periodic \\
+\code{placement} & \code{tolerance} (default 2.0\A), \code{attempts} for each copy
+  (default 1000), \code{packer}: \code{builtin} or \code{packmol} \\
+\code{solvate.within} & a region for the solvent; without it the solvent fills all
+  free volume \\
+\code{ions} & \code{neutralize}; \code{salt} with \code{concentration} (mol/L) or
+  \code{count}, and \code{cation} and \code{anion}; also for one structure \\
+\bottomrule
+\end{tabularx}
+
+\paragraph{Pinned components.} A position left out for an axis (\code{null}) keeps
+the coordinate the component was built with in a direction in which it is periodic,
+and puts it at the middle of the box otherwise. A component that is periodic (a
+slab, a periodic crystal, infinite chains) has to be pinned. It can be moved, and
+turned only so that its periodic directions stay: \code{rotation: [180, 0, 0]} turns
+a slab over, so that the face that looked up looks down. Two periodic components in
+one box must have the same lengths along their periodic directions; two copies of
+the same slab do.
+
+\paragraph{Components placed at random.} Each copy is turned at random and tried at
+random places in its region until one is found where every atom keeps the tolerance
+to everything placed before. If a copy finds no place in \code{attempts} tries, the
+build stops and says how many were placed. A component with anything random in it (a
+coil, a polysaccharide written by the generator, a random substitution) is built
+anew for every copy, so the chains of a solution differ; \code{identical: true}
+places copies of one structure.
+
+\paragraph{Regions} are ranges along $z$, the height of the box: two heights
+(\code{z: [20, 60]}), the space between two pinned components
+(\code{between: [a, b]}, going up from the top of \code{a} to the bottom of
+\code{b}), or the space above or below one (\code{above: a}, \code{below: a}). The
+box is periodic: with two slabs, \code{between: [lower, upper]} is the gap they
+enclose, and \code{between: [upper, lower]} the other gap, through the top of the
+box.
+
+\paragraph{Solvent and ions.} Without \code{within}, water fills all free volume,
+in a box with two slabs also the gap through the box boundary. With
+\code{within: \{between: [lower, upper]\}} it fills the enclosed gap only and the
+rest of the box stays empty. An empty part is vacuum: fine at constant volume, but a
+run with pressure coupling along $z$ would close it. \code{ions} puts ions in the
+places of water molecules chosen at random, at least 4\A{} from the structure and
+from each other: the fewest that bring the total charge to zero, and salt. The
+counterions that a component's own \code{functionalize} asks for stay next to their
+groups and move with the component.
+
+\paragraph{Packmol.} \code{placement: \{packer: packmol\}} hands the components that
+are not pinned to Packmol, which moves the molecules until they fit; use it when the
+built-in placer reports that a copy finds no place. Name the program in the settings
+(Section~\ref{sec:running}). The pinned components are placed and checked by
+PolySacc Studio in both cases.
+
+\subsection{In the window}
+
+Page \menu{5 System}. Tick \menu{A system of several components}; the first
+component is added (Figure~\ref{fig:system}).
+
+\begin{itemize}
+\item \textbf{Adding.} Drag a kind (\menu{Surface}, \menu{Crystal}, \menu{Chain},
+  \menu{Polysaccharide}) from the row at the top into the list or into the 3D view,
+  or double-click it. \menu{Duplicate} copies the selected component with its
+  design.
+\item \textbf{Designing.} Pages 2 and 3 show the component that is selected in the
+  list and say so in their titles. Everything that can be set for one structure can
+  be set for it.
+\item \textbf{Placing.} Choose \menu{Pinned} or \menu{Placed at random}. For a pinned
+  component, type the centre and the angles, or switch on \menu{Move component}
+  under the 3D view and drag: a drag moves the component across the picture, a drag
+  with Shift turns it about the direction you look along. A box shows where it goes;
+  on release the numbers are written into the fields, where you can correct them.
+  Look along $x$, $y$ or $z$ first to move in a plane of the box.
+\item \textbf{Overlaps.} Components that cannot be put together are marked in red in
+  the list, the summary says which and by how much, and the view shows the pinned
+  components where they are so that you can move them apart.
+\item \textbf{Box, solvent, ions.} Lower on the same page. A box length is greyed
+  where a periodic component fixes it. Water itself is switched on at page 4.
+\item A click on an atom selects its component. The colouring \menu{Component} gives
+  each component its own colour.
+\end{itemize}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{window_system.png}
+\caption{Page 5 with the system of tutorial 13: two sulfated surfaces (blue and
+orange), four dextran chains (green) and water between them. The summary lists the
+components.}\label{fig:system}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{window_solution.png}
+\caption{The system of tutorial 14: six chains of oxidized cellulose placed at
+random, each a different coil, with sodium and chloride ions (the water is
+hidden).}
+\end{figure}
+
+\subsection{Limits}
+
+Regions are ranges of $z$ only. Molecules are rigid while they are placed; a chain
+is not bent to fit. Copies placed at random cannot be moved by hand afterwards; pin
+a molecule that has to lie in a certain place. There are no bonds between
+components. AMBER files cannot be written for a system with infinite chains, as for
+one structure. The details are in \code{docs/COMPOSER.md}.
+
+% ---------------------------------------------------------------- window
 \section{The window}\label{sec:window}
 
 \subsection{Layout and menus}
 
 Start the window with \code{polysacc studio}, or \code{polysacc studio recipe.yaml}
-to open a recipe. The four pages of the form follow the order of the work:
+to open a recipe. The pages of the form follow the order of the work:
 
 \begin{tabularx}{\textwidth}{@{}P{3.6cm}L@{}}
 \toprule
@@ -1998,11 +2182,14 @@ Page & What you set there \\
 4 Force field and files & water (density, where it goes, what places it), the box
   lengths and the place of the structure in it, the force field and water model, the
   engines and the cut-off, the formats of the structure file \\
+5 System & several components in one box: the components and where each goes, the
+  box, the region of the solvent, ions (Section~\ref{sec:system}; in versions after
+  0.3.1) \\
 \bottomrule
 \end{tabularx}
 
 The form is on the left, one page per stage: \menu{1 Project}, \menu{2 Structure},
-\menu{3 Modifications}, \menu{4 Force field and files}. The summary of the structure,
+\menu{3 Modifications}, \menu{4 Force field and files}, \menu{5 System}. The summary of the structure,
 the 3D view and the log are on the right. The mouse wheel scrolls the page; a box with
 choices or a number changes with the wheel only after you have clicked it.
 
@@ -2486,7 +2673,7 @@ antiparallel chains displaced along the chain axis. Rebuild any such structure.
 
 \section{Where to read more}
 
-\textbf{Tutorials.} The directory \code{docs/tutorials} has twelve worked examples,
+\textbf{Tutorials.} The directory \code{docs/tutorials} has fourteen worked examples,
 each with a recipe that runs as it is, the same build step by step on the command
 line, and the same build in the window: a dry nanocrystal; a fibril of infinite
 chains in water; a sulfated nanocrystal with counterions; a sulfated (110) surface
@@ -2495,11 +2682,12 @@ with water films placed by Packmol; a bulk crystal; a batch of runs; a single
 chain in water for AMBER; a methyl cellulose chain as a random coil in water; and,
 with the polymer generator, a dextran from the named polysaccharide, an arabinoxylan
 described by backbone and side chains, and a chitosan chain with chloride
-counterions.
+counterions; and two systems of several components: two charged surfaces with water,
+ions and dextran chains between them, and six chains in salt water.
 
 The \code{docs} directory of the source holds the detailed documents:
 \code{GUI.md} (the window), \code{CLI.md} (commands and recipes), \code{BUILDER.md}
-(sequences), \code{POLYMERS.md} (the polymer generator and the sources of the named
+(sequences), \code{COMPOSER.md} (systems of several components), \code{POLYMERS.md} (the polymer generator and the sources of the named
 polysaccharides), \code{FORCEFIELDS.md} (force fields, water models, your own parameters),
 \code{EXPORT.md} (file formats, the checks made against each simulation program, and
 the energy comparison between programs) and \code{ARCHITECTURE.md} (the design).

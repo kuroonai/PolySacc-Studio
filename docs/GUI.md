@@ -99,6 +99,8 @@ to them. Stopping a program inside the Windows Subsystem for Linux ends the
 | Modifications | the steps, applied from top to bottom, each edited in a dialog: modification, amount (degree of substitution, surface degree of substitution, fraction, number, or exact sites; see "Amounts on a surface" in `CLI.md`), positions, surface or interior, crystal faces, chains, residues, chain end, pattern; counterions; the smallest allowed distance to a new group; the area the surface charge density is given for |
 | Solvent, force field and engines | water around the structure and its density (see `EXPORT.md`, "Adding water"); where the water goes (everywhere, only above or only below the structure), a limit on the depth of the water layer, and what places the molecules (the built-in lattice or Packmol); the lengths of the box along x, y and z, and whether the structure is in the middle, at the bottom or at the top of the box (see `CLI.md`, "The simulation cell and where the water goes"); the force field, its files and water model; the engines to write for; the cut-off; structure file formats |
 
+| System | switched on with a tick: several components in one box. The components (added by dragging a kind into the list or the 3D view, or by a double click), and for the one that is selected its name, whether it is pinned or placed at random, the centre and the angles or the number of copies and the region; the lengths of the box, the tolerance and what places the copies; the region of the solvent, neutralizing ions and salt. Pages 2 and 3 then show the component that is selected (see `COMPOSER.md`) |
+
 Engines that do not fit the chosen force field cannot be ticked. The positions
 offered for a step are those of the chosen crystal.
 
@@ -179,7 +181,9 @@ lines so that they stay quick to turn.
 
 ## Limits of this version
 
-- The view shows one structure and no hydrogen bonds or labels; for analysis
+- In a system of components, copies placed at random cannot be moved by
+  hand, and regions are ranges of z.
+- The view shows no hydrogen bonds or labels; for analysis
   of a trajectory use a molecular viewer.
 - A crystal built as a block of unit cells has the faces (100) and (010) for
   face selection; other faces can be typed in the step dialog.

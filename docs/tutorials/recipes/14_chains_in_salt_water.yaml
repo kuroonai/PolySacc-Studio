@@ -1,0 +1,26 @@
+# Tutorial 14: six coiled chains of oxidized cellulose (carboxylate at C6) in salt water.
+kind: recipe
+name: oxidized_solution
+seed: 14                         # decides each coil, its oxidized residues and its place
+structure_files: [gro]
+components:
+- name: chain
+  structure:
+    type: chain
+    sequence: "{DGlcpb1-4}15DGlcpb1-OH"
+    coil: {spread: 40.0}         # every copy is another random coil
+  functionalize:
+    steps:
+    - modification: carboxylate
+      fraction: 0.5              # every second residue, placed at random
+  copies: 6
+box: {x: 70.0, y: 70.0, z: 70.0}
+solvate: {}
+ions:
+  neutralize: true               # sodium for the carboxylate groups
+  salt: {concentration: 0.1}     # and 0.1 mol/L sodium chloride
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+- {engine: namd}
+output: out/14_chains_in_salt_water

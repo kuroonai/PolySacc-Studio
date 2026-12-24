@@ -14,7 +14,7 @@ RECIPES = sorted((Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
 
 def test_there_is_a_recipe_for_every_tutorial():
     pages = sorted(p.name[:2] for p in RECIPES[0].parents[1].glob("[0-9][0-9]_*.md"))
-    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 12
+    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 14
 
 
 @pytest.mark.parametrize("path", RECIPES, ids=lambda p: p.stem)
@@ -56,3 +56,23 @@ def test_the_generated_polysaccharides_build_what_their_pages_say():
         placed = result.report.counterions if result.report else {}
         assert sum(placed.values()) == ions
         assert result.formal_charge == 0
+
+
+def test_the_systems_of_components_build_what_their_pages_say():
+    """Tutorials 13 and 14, without the force field."""
+    recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("13")))
+    result = preview(recipe.model_copy(update={"forcefield": None, "export": ()}))
+    system = result.system
+    assert (system.n_atoms, system.n_residues) == (17581, 2587)
+    assert [round(float(v), 2) for v in system.box.parameters[:3]] == [41.52, 47.73, 120.0]
+    lower, upper, chains = result.components
+    assert lower["substituents"] == upper["substituents"] == 8 and chains["copies"] == 4
+    assert system.provenance["solvent"]["molecules"] == 2027
+    assert result.formal_charge == 0 and result.warnings == []
+
+    recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("14")))
+    result = preview(recipe.model_copy(update={"forcefield": None, "export": ()}))
+    assert result.system.n_atoms == 34354 and result.components[0]["formal_charge"] == -48
+    ions = result.system.provenance["ions"]
+    assert (ions["cations"], ions["anions"], ions["salt_units"]) == (68, 20, 20)
+    assert result.formal_charge == 0

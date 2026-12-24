@@ -28,7 +28,7 @@ and TIP3P water are read from AmberTools 26 files (`water_directory`), added
 in Phase 5.
 On 2026-12-19 the user asked to start the later phases while Phase 6 stays
 open (other polysaccharides are parked; the work is on cellulose): from
-Phase 10 the tutorials (`docs/tutorials/`, now twelve worked examples; at first eight with
+Phase 10 the tutorials (`docs/tutorials/`, now fourteen worked examples; at first eight with
 recipes; a ninth, a coiled chain, was added on 2026-12-19 with the random-coil
 option for chains, `structure.coil`), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
 `tools/profile_builds.py`), and later that day the license review
@@ -59,8 +59,9 @@ before the release"; `packaging/install_test.sh`; the Linux bundle needs
 glibc 2.38 or newer and must be built with the Qt display libraries present).
 Open in Phase 10: the macOS disk image has not been tried by a person;
 installers are unsigned (`packaging/README.md`, "Signing"). The repository is
-private and `gh` is not installed here, so the result of the release workflow
-and the draft release are checked and published by the user.
+public (since 2026-12-23; it was private before) and `gh` is not installed
+here, so the result of the release workflow and the draft release are
+checked and published by the user.
 Next work, by the user's instruction of 2026-12-21: the builder gaps listed
 in `docs/BUILDER.md` under "Not yet done" (chains of other polysaccharides
 from a sequence). Crystals and surfaces stay cellulose-only. GROMOS
@@ -84,6 +85,14 @@ tutorials 10 to 12. Open builder gaps are in `docs/BUILDER.md`, "Not yet
 done". Version 0.3.1 (2026-12-23) is a correction release: the Windows
 uninstaller clears the search path, and the page names stay above a large
 3D view.
+After 0.3.1, by the user's instruction of 2026-12-23 (design approved that
+day, `docs/design/SYSTEM_COMPOSER.md`): systems of several components in one
+box (`docs/COMPOSER.md`: recipe key `components`, pinned or placed at random
+after the model of Packmol, `box`, `placement`, `solvate.within`, `ions`;
+page 5 of the window with placement by dragging; tutorials 13 and 14), and a
+website built from `website/` by `.github/workflows/pages.yml` (the
+repository is public since 2026-12-23; switching GitHub Pages on is the
+user's step). Not released yet.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development
@@ -157,7 +166,7 @@ src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, vali
                 gui (widgets only; optional install)
 tests/          pytest suite; run with .venv, see README.md
 tools/          development scripts (regenerate data files; engine comparison; profiling)
-docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, POLYMERS.md, CLI.md, GUI.md,
+docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, POLYMERS.md, COMPOSER.md, CLI.md, GUI.md,
                 PERFORMANCE.md, DEVELOPER.md, LICENSE_REVIEW.md, manual/,
                 tutorials/ (pages, recipes/, files/)
 CITATION.cff, CHANGELOG.md

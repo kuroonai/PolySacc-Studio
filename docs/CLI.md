@@ -464,6 +464,13 @@ DXylpb1-4}], length: 24, branches: [{link: LArafa1-3, fraction: 0.25}]}`;
 the keys are in `POLYMERS.md`. The log gives the sequence, so the same
 molecule can be kept as a `chain`.
 
+A recipe can describe several structures in one box instead: `components`
+(each with a `name`, a `structure`, its own `functionalize`, `copies` and
+`place`) in place of `structure`, with `box`, `placement`,
+`solvate.within` and `ions`. The keys are in `COMPOSER.md`. `ions`
+(`neutralize`, `salt: {concentration: 0.15}`) also works with one structure
+that is solvated.
+
 Relative paths in a recipe are taken from the directory of the recipe file. A
 key that is not known is an error, with its place in the file.
 

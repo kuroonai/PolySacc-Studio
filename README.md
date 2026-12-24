@@ -40,6 +40,11 @@ lists what each version holds. What works:
   glucuronoxylan, alginates, homogalacturonan, konjac glucomannan, barley
   beta-glucan): `polysacc build polymer dextran --length 200`
   (see `docs/POLYMERS.md`)
+- systems of several components in one box (after 0.3.1): surfaces, crystals
+  and chains, each with its own modifications, pinned by hand or placed at
+  random without overlaps, with solvent in a chosen region, salt and
+  neutralizing ions; from a recipe file or page 5 of the window
+  (see `docs/COMPOSER.md`)
 - functionalization: sulfate half-ester, carboxylate (oxidized C6), phosphate
   (three protonation states), amine (C6), acetyl and methyl groups, placed by
   hydroxyl position (O2, O3, O6; O1 and O4 on the chain ends), crystal face,
@@ -79,9 +84,13 @@ groups, and its files carry no license), a GPU path (a build of 418,000 atoms
 takes under a minute on one core; `docs/PERFORMANCE.md`), and signed
 installers.
 
-Start with the tutorials in `docs/tutorials/`: twelve worked examples with
+Start with the tutorials in `docs/tutorials/`: fourteen worked examples with
 recipes, command lines and the steps in the window, among them a sulfated
 (110) surface under water.
+
+Website with the instructions, tutorials and screenshots:
+<https://kuroonai.github.io/PolySacc-Studio/> (built from `website/` and
+`docs/` by `tools/make_site.py` and MkDocs).
 
 See the manual (`docs/manual/polysacc_manual.pdf`), the roadmap in
 `CLAUDE.md` and the design in `docs/ARCHITECTURE.md`.
