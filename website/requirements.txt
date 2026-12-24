@@ -1,0 +1,2 @@
+# Only for building the website; not a dependency of the program.
+mkdocs-material>=9.5,<10

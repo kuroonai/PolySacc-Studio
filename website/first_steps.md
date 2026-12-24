@@ -1,0 +1,76 @@
+# First steps
+
+After [installing](install.md) the program and the force-field files.
+
+## On the command line
+
+```bash
+# a cellulose I-beta crystal bounded by (110) and (1-10) faces, 20 residues long
+polysacc build crystal cellulose_Ibeta --face 1 1 0 6 --face 1 -1 0 6 --dp 20 -p my_cnc
+# sulfate half-esters on surface O6 groups, with sodium counterions
+polysacc functionalize sulfate --ds 0.05 --positions O6 --location surface \
+    --counterion sodium -p my_cnc
+# CHARMM36 in water; files and starter inputs for GROMACS and NAMD
+polysacc export gromacs namd --forcefield charmm36 --solvate 12 -p my_cnc
+```
+
+Each command updates `my_cnc/recipe.yaml` and runs it. The directory then
+holds the structure, one directory for each simulation program with topology,
+coordinates and starter inputs for minimization and equilibration, and a log
+with every number of the build, the warnings and the citations.
+
+`polysacc minimize my_cnc` runs the starter minimization in an installed
+program. See the [command-line reference](reference/CLI.md).
+
+## From a recipe
+
+A recipe is one YAML file for a whole build:
+
+```yaml
+name: sulfated_cnc
+seed: 3
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  faces:
+  - {hkl: [1, 1, 0], layers: 6}
+  - {hkl: [1, -1, 0], layers: 6}
+  dp: 20
+functionalize:
+  steps:
+  - {modification: sulfate, ds: 0.05, positions: [O6], location: surface}
+  counterions: {ion: sodium}
+solvate: {padding: 12.0}
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+```
+
+```bash
+polysacc run sulfated_cnc.yaml --dry-run     # check it; write nothing
+polysacc run sulfated_cnc.yaml               # build and write the files
+polysacc run sulfated_cnc.yaml --set structure.dp=10,20,40    # a batch
+```
+
+The same seed always gives the same structure.
+
+## In the window
+
+`polysacc studio` (or the start-menu entry) opens a form with one page for
+each stage: project, structure, modifications, force field and files, and
+the system of several components. The 3D view and the summary follow every
+change, and warnings about missing parameters appear before anything is
+written. File > Save writes the same recipe file the command line reads.
+
+![The page Modifications](img/window_modifications.png)
+
+1. Page **2 Structure**: choose the crystal, its faces and its length.
+2. Page **3 Modifications**: add a group, the positions and the degree of
+   substitution; choose the counterion.
+3. Page **4 Force field and files**: the force field, water, and the
+   simulation programs.
+4. **Build > Build and export** (Ctrl+B), then **Build > Run the
+   minimization** if a program is linked.
+
+The [tutorials](tutorials/index.md) go through fourteen builds step by step,
+each on the command line and in the window.

@@ -1,0 +1,60 @@
+# The website (GitHub Pages). The pages are put together by
+# tools/make_site.py from website/ and docs/ into build/site_src;
+# .github/workflows/pages.yml builds and publishes them.
+site_name: PolySacc Studio
+site_description: Polysaccharide structure and simulation-input builder for GROMACS, CHARMM, NAMD, AMBER and LAMMPS
+site_url: https://kuroonai.github.io/PolySacc-Studio/
+repo_url: https://github.com/kuroonai/PolySacc-Studio
+repo_name: kuroonai/PolySacc-Studio
+docs_dir: build/site_src
+site_dir: build/site
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.top
+    - content.code.copy
+  palette:
+    - scheme: default
+      primary: teal
+      toggle: {icon: material/brightness-7, name: Dark}
+    - scheme: slate
+      primary: teal
+      toggle: {icon: material/brightness-4, name: Light}
+markdown_extensions:
+  - admonition
+  - tables
+  - attr_list
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - toc: {permalink: true}
+nav:
+  - Home: index.md
+  - Install: install.md
+  - First steps: first_steps.md
+  - Systems of components: composer.md
+  - Screenshots: screenshots.md
+  - Tutorials:
+      - Overview: tutorials/index.md
+      - 1 Nanocrystal, dry: tutorials/01_nanocrystal.md
+      - 2 Fibril in water: tutorials/02_fibril_in_water.md
+      - 3 Sulfated nanocrystal: tutorials/03_sulfated_cnc.md
+      - 4 Sulfated (110) surface: tutorials/04_sulfated_110_slab.md
+      - 5 Slab with water films: tutorials/05_slab_water_films.md
+      - 6 Bulk crystal: tutorials/06_bulk_crystal.md
+      - 7 Batch of runs: tutorials/07_sweep.md
+      - 8 Chain in water: tutorials/08_chain_in_water.md
+      - 9 Methyl cellulose coil: tutorials/09_methyl_cellulose_coil.md
+      - 10 Dextran: tutorials/10_dextran.md
+      - 11 Arabinoxylan: tutorials/11_arabinoxylan.md
+      - 12 Chitosan: tutorials/12_chitosan.md
+      - 13 Surfaces with chains: tutorials/13_slabs_with_chains.md
+      - 14 Chains in salt water: tutorials/14_chains_in_salt_water.md
+  - Reference:
+      - Command line: reference/CLI.md
+      - The window: reference/GUI.md
+      - Sequences: reference/BUILDER.md
+      - Polymer generator: reference/POLYMERS.md
+      - Force fields: reference/FORCEFIELDS.md
+      - Written files: reference/EXPORT.md
+      - Manual (PDF): manual/polysacc_manual.pdf
