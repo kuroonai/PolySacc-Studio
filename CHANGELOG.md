@@ -3,7 +3,7 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
-## Unreleased
+## 0.4.1 (2026-12-23)
 
 - The window: what is built, one structure or a system of several
   components, is now the first choice on page 1 (it was a tick on a fifth
@@ -13,6 +13,11 @@ All notable changes to PolySacc Studio. Versions follow
   the page Structure at once, so that you choose what it is, and the pages
   Structure and Modifications have a box that says which component they
   show and switches to another. Recipes and the files written are unchanged.
+- The manual has the pictures of the window as it is now.
+
+The installers of this version were not run on clean systems: the builder,
+the recipes and the files written are those of 0.4.0, which were run
+(below); only the window differs, and its automated tests pass.
 
 ## 0.4.0 (2026-12-23)
 
