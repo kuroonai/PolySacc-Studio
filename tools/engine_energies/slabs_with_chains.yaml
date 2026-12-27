@@ -1,0 +1,49 @@
+# The fourth reference system of the engine comparison: two sulfated (110)
+# surfaces of cellulose I-beta that face each other, with chains of methyl
+# cellulose, water and sodium ions between them. make_systems.py sets the
+# force field and writes the files; nothing is exported from here.
+kind: recipe
+name: slabs_with_chains
+seed: 17
+components:
+- name: lower
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    slab: {hkl: [1, 1, 0], width: 6, layers: 4}   # (110) looks along +z
+    repeats: 6                   # unit cells along the chains, which run along x
+    periodic_chain: true
+  functionalize:
+    steps:
+    - {modification: sulfate, fraction: 0.25, positions: [O6], faces: [[1, 1, 0]]}
+  place:
+    pinned: {position: [null, null, 14.0]}
+- name: upper
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    slab: {hkl: [1, 1, 0], width: 6, layers: 4}
+    repeats: 6
+    periodic_chain: true
+  functionalize:
+    steps:
+    - {modification: sulfate, fraction: 0.25, positions: [O6], faces: [[1, 1, 0]]}
+  place:
+    pinned:
+      position: [null, null, 62.0]
+      rotation: [180, 0, 0]      # turned over: its sulfated face looks down
+- name: chains
+  structure:
+    type: chain
+    sequence: "{DGlcpb1-4}7DGlcpb1-OH"
+  functionalize:
+    steps:
+    - {modification: methyl, ds: 1.8, positions: [O2, O3, O6]}   # methyl cellulose
+  copies: 3
+  place:
+    region: {between: [lower, upper]}
+box: {padding: 10.0}             # x and y are those of the surfaces; z is fitted to them
+solvate:
+  within: {between: [lower, upper]}   # water in the gap only
+ions:
+  neutralize: true               # sodium for the sulfate groups, free in the water

@@ -18,6 +18,7 @@ from polysacc.recipe import (
     run,
 )
 
+CHARMM36 = Path(__file__).resolve().parents[1] / "reference/forcefields/charmm36/toppar"
 SLAB = {
     "type": "crystal",
     "crystal": "cellulose_Ibeta",
@@ -332,3 +333,32 @@ def test_packmol_places_the_components_when_asked(tmp_path, monkeypatch):
     assert "inside box 0. 0. 0. 30.0000 40.0000 50.0000" in text
     assert "outside box -30.0000 -40.0000 5.0000 60.0000 80.0000 45.0000" in text
     assert text.count("structure c.xyz\n  number 1\nend structure") == 1
+
+
+def test_charmm_segments_of_components_with_the_same_chain_names(tmp_path):
+    # two slabs number their chains alike; CHARMM finds a residue by segment
+    # and number, so the bonds across the box of the second slab need names
+    # of their own (found by the engine comparison of 2026-12-26)
+    from polysacc.export.charmm import _segments, image_patches
+
+    if not CHARMM36.is_dir():
+        pytest.skip("CHARMM36 files are not available")
+    lower, upper, chains = SLABS["components"]
+    slab = {**SLAB, "repeats": 3}
+    data = edited(
+        SLABS,
+        components=[{**lower, "structure": slab}, {**upper, "structure": slab}, chains],
+        forcefield={"id": "charmm36", "directory": str(CHARMM36)},
+    )
+    result = preview(parse_recipe(data))
+    system, topology = result.system, result.topology
+    ids = [str(name) for name in system.chain_ids.tolist()]
+    assert len(set(ids)) < len(ids)  # the chain names do repeat
+    segments = np.array(_segments(system))
+    chain_of_atom = system.res_chain[system.resindex]
+    assert len({(s, c) for s, c in zip(segments.tolist(), chain_of_atom.tolist())}) == len(ids)
+    assert len(set(segments.tolist())) == len(ids)
+    # the first chain of each name keeps it, so plain structures are as before
+    assert segments[0] == ids[0] and "W" in segments
+    commands = image_patches(system, topology).commands
+    assert len(commands) == len(set(commands)) > 0

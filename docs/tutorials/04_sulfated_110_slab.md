@@ -173,7 +173,7 @@ recipe wrote, for comparison or to start from:
 | `slab110_functionalization.json` | every site that was modified |
 | `gromacs/slab110.gro`, `slab110.top` | coordinates and topology |
 | `gromacs/em.mdp`, `nvt.mdp`, `npt.mdp` | starter inputs: minimization, equilibration |
-| `lammps/slab110.data`, `slab110.settings`, `in.min` | data file, force-field settings, minimization input |
+| `lammps/slab110.data`, `slab110.settings`, `in.min`, `in.nvt`, `in.npt` | data file, force-field settings, starter inputs: minimization, equilibration |
 | `gromacs/minimize_gromacs.log`, `lammps/minimize_lammps.log` | what the programs printed in our run |
 
 The force-field files themselves are not included; the topologies above
@@ -202,4 +202,5 @@ minimizations ended without an error. Then equilibrate: `nvt.mdp` first. For
 constant pressure only the height of the box should change, because the x and y
 lengths are those of the crystal lattice. For a slab `npt.mdp` is written that
 way: semi-isotropic pressure coupling with no compressibility in x and y
-(`pcoupltype = semiisotropic`, `compressibility = 0 4.5e-5`).
+(`pcoupltype = semiisotropic`, `compressibility = 0 4.5e-5`). The LAMMPS input
+`in.npt` does the same with `fix npt ... z 1.0 1.0 1000.0`.

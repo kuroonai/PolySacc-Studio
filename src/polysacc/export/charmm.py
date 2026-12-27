@@ -65,12 +65,25 @@ def _title(topology: Topology, what: str) -> list[str]:
 
 
 def _segments(system: System) -> list[str]:
-    """Segment name of every atom: the chain identifier."""
-    chain = system.chain_ids[system.res_chain[system.resindex]]
-    names = [str(c) for c in chain.tolist()]
-    if any(len(n) > 8 for n in names):
+    """Segment name of every atom: the chain identifier. CHARMM finds a
+    residue by its segment and number (the image patches do), so no two chains
+    may share a name: where chain identifiers repeat, as in a system of several
+    components, each later chain of that name is called ``S`` and its number
+    in the system instead."""
+    ids = [str(c) for c in system.chain_ids.tolist()]
+    taken = set(ids)
+    seen: set[str] = set()
+    for chain, name in enumerate(ids):
+        if name in seen:
+            number = chain + 1
+            while f"S{number}" in taken:
+                number += len(ids)
+            name = ids[chain] = f"S{number}"
+            taken.add(name)
+        seen.add(name)
+    if any(len(n) > 8 for n in ids):
         raise ExportError("a chain identifier is longer than 8 characters; CHARMM cannot hold it")
-    return names
+    return [ids[c] for c in system.res_chain[system.resindex].tolist()]
 
 
 def _index_section(count: int, label: str, table: np.ndarray, per_line: int) -> list[str]:
@@ -436,40 +449,70 @@ def _cutoffs(cutoff: float | None) -> tuple[float, float, float]:
     return off - SWITCH_WIDTH, off, off + LIST_MARGIN
 
 
+_KINDS = {
+    "min": "minimization",
+    "nvt": "constant-volume equilibration (100 ps, 300 K)",
+    "npt": "constant-pressure equilibration (100 ps, 300 K, 1 atm)",
+}
+
+
 def format_charmm_input(
     system: System,
     topology: Topology,
     name: str,
     patches: ImagePatches | None = None,
     cutoff: float | None = None,
+    kind: str = "min",
+    only_z: bool = False,
 ) -> str:
-    """A CHARMM input file that reads the files and minimizes.
+    """A CHARMM input file that reads the files and minimizes (``kind``
+    ``min``), or runs 100 ps at 300 K at constant volume (``nvt``) or at
+    1 atm (``npt``).
 
     ``patches`` (from ``image_patches``) is needed for a structure with bonds
     across the box; the input then reads ``name_charmm.psf``. ``cutoff``
     (angstrom) replaces the 12 A of the CHARMM36 parameter files.
+
+    The dynamics use the settings of the GROMACS and AMBER starter files: a
+    time step of 2 fs with the bonds to hydrogen held fixed (SHAKE), 300 K
+    with the Hoover thermostat, 50 000 steps. ``nvt`` starts from the
+    coordinates the minimization wrote, ``npt`` from the restart file of
+    ``nvt``. CHARMM changes the lengths of the box that its crystal type
+    lets change: for the dynamics a box with right angles is named
+    orthorhombic, so each length changes on its own (also in plain water);
+    with ``only_z`` (a surface slab) the pistons of x and y have no mass and
+    only z changes.
     """
+    if kind not in ("min", "nvt", "npt"):
+        raise ExportError(f"unknown run kind {kind!r}")
+    if kind != "min" and system.box is None:
+        raise ExportError("the nvt and npt inputs need a periodic box")
     on, off, reach = _cutoffs(cutoff)
     cuts = f"cutnb {reach:.1f} ctofnb {off:.1f} ctonnb {on:.1f}"
     if patches is None:
         patches = image_patches(system, topology)
-    lines = [*_title(topology, "minimization input"), "*", ""]
+    lines = [*_title(topology, f"{_KINDS[kind]} input"), "*", ""]
     lines += [
         f"read rtf card name {name}.rtf",
         f"read para card flex name {name}.prm",
         f"read psf card name {name}{'' if patches is None else '_charmm'}.psf",
-        f"read coor card name {name}.crd",
+        f"read coor card name {name}{'' if kind == 'min' else '_min'}.crd",
         "",
     ]
     if system.box is not None:
         a, b, c, alpha, beta, gamma = system.box.parameters
+        shape = f"triclinic {a:.6f} {b:.6f} {c:.6f} {alpha:.6f} {beta:.6f} {gamma:.6f}"
+        if kind != "min" and max(abs(angle - 90.0) for angle in (alpha, beta, gamma)) < 1e-6:
+            # the crystal type decides which lengths the pressure may change, and
+            # the restart file of nvt must name the type that npt uses
+            shape = f"orthorhombic {a:.6f} {b:.6f} {c:.6f} 90.0 90.0 90.0"
         nonbonded = [
             f"atom vatom vfswitch {cuts} -",
             "       ewald pmewald kappa 0.34 order 6 "
             f"fftx {_fft_size(a)} ffty {_fft_size(b)} fftz {_fft_size(c)}",
         ]
         lines += [
-            f"crystal define triclinic {a:.6f} {b:.6f} {c:.6f} {alpha:.6f} {beta:.6f} {gamma:.6f}",
+            f"crystal define {shape}",
             f"crystal build cutoff {reach:.1f} noper 0",
             *_image_centering(system, topology),
         ]
@@ -492,6 +535,52 @@ def format_charmm_input(
         lines += [f"energy {nonbonded[0]}", nonbonded[1]]
     else:
         lines.append(f"energy atom vatom vfswitch {cuts}")
+    if kind != "min":
+        water = " fast" if len(find_waters(system, topology)) else ""
+        lines += [
+            "",
+            "! bonds to hydrogen are held fixed, as the time step of 2 fs needs"
+            + ("; water is rigid" if water else ""),
+            f"shake bonh param{water}",
+            "",
+            *([f"open read unit 11 card name {name}_nvt.rst"] if kind == "npt" else []),
+            f"open write unit 12 card name {name}_{kind}.rst",
+            f"open write unit 13 file name {name}_{kind}.dcd",
+        ]
+        dynamics = [
+            "     nprint 500 iprfrq 5000 ntrfrq 5000 -",
+            "     iunwri 12 iuncrd 13 iunvel -1 kunit -1 nsavc 5000 nsavv 0 -",
+            "     inbfrq -1 imgfrq -1 -",
+        ]
+        thermostat = "     hoover reft 300.0 tmass 2000.0 tbath 300.0 firstt 300.0"
+        if kind == "nvt":
+            lines += [
+                "! change iseed for another set of starting velocities",
+                "dyna cpt leap start timestep 0.002 nstep 50000 iseed 20261 -",
+                "     iunrea -1 -",
+                *dynamics,
+                thermostat,
+            ]
+        else:
+            if only_z:
+                lines += [
+                    "! a surface slab: only the piston of z has a mass, so x and y keep the",
+                    "! lattice of the crystal",
+                    "calc pmass = int ( ?natom * 0.12 )",
+                ]
+                piston = "pmxx 0.0 pmyy 0.0 pmzz @pmass"
+            else:
+                lines.append("calc pmass = int ( ?natom * 0.12 )")
+                piston = "pmass @pmass"
+            lines += [
+                "dyna cpt leap restart timestep 0.002 nstep 50000 -",
+                "     iunrea 11 -",
+                *dynamics,
+                f"     pcons pint pref 1.0 {piston} pgamma 20.0 -",
+                thermostat,
+            ]
+        lines += [f"write coor card name {name}_{kind}.crd", "stop", ""]
+        return "\n".join(lines)
     if len(find_waters(system, topology)):
         lines += ["", "! for dynamics, hold water rigid: shake bonh param fast"]
     lines += [
@@ -506,15 +595,35 @@ def format_charmm_input(
 
 
 def format_namd_input(
-    system: System, topology: Topology, name: str, cutoff: float | None = None
+    system: System,
+    topology: Topology,
+    name: str,
+    cutoff: float | None = None,
+    kind: str = "min",
+    only_z: bool = False,
 ) -> str:
-    """A NAMD configuration that reads the files and minimizes."""
+    """A NAMD configuration that reads the files and minimizes (``kind``
+    ``min``), or runs 100 ps at 300 K at constant volume (``nvt``) or at
+    1 atm (``npt``).
+
+    The dynamics use the settings of the GROMACS and AMBER starter files: a
+    time step of 2 fs with the bonds to hydrogen held fixed, 300 K with the
+    Langevin thermostat, 50 000 steps; ``npt`` adds the Langevin piston.
+    ``nvt`` starts from what the minimization wrote, ``npt`` from what
+    ``nvt`` wrote. With ``only_z`` (a surface slab) the box changes along z
+    only; with chains bonded across the box each length changes on its own.
+    """
+    if kind not in ("min", "nvt", "npt"):
+        raise ExportError(f"unknown run kind {kind!r}")
+    if kind != "min" and system.box is None:
+        raise ExportError("the nvt and npt inputs need a periodic box")
     on, off, reach = _cutoffs(cutoff)
-    lines = [f"# {line[2:]}" for line in _title(topology, "NAMD minimization input")]
+    lines = [f"# {line[2:]}" for line in _title(topology, f"NAMD {_KINDS[kind]} input")]
+    start = {"min": name, "nvt": f"{name}_min", "npt": f"{name}_nvt"}[kind]
     lines += [
         f"structure          {name}.psf",
         f"coordinates        {name}.pdb",
-        f"binCoordinates     {name}.coor",
+        f"binCoordinates     {start}.coor",
         "paraTypeCharmm     on",
         f"parameters         {name}.prm",
         "exclude            scaled1-4",
@@ -524,21 +633,75 @@ def format_namd_input(
         "vdwForceSwitching  on",
         f"switchdist         {on:.1f}",
         f"pairlistdist       {reach:.1f}",
-        "temperature        0",
     ]
-    if len(find_waters(system, topology)):
-        lines += ["rigidBonds         water", "useSettle          on"]
+    if kind == "min":
+        lines.append("temperature        0")
+        if len(find_waters(system, topology)):
+            lines += ["rigidBonds         water", "useSettle          on"]
+    else:
+        lines += [
+            "# bonds to hydrogen are held fixed, as the time step of 2 fs needs",
+            "rigidBonds         all",
+            "useSettle          on",
+            "timestep           2.0",
+            "langevin           on",
+            "langevinDamping    1.0",
+            "langevinTemp       300.0",
+            "langevinHydrogen   off",
+        ]
+        if kind == "nvt":
+            lines += [
+                "# change the seed for another set of starting velocities",
+                "temperature        300.0",
+                "seed               20261",
+            ]
+        else:
+            lines.append(f"binVelocities      {start}.vel")
     if system.box is not None:
         m = system.box.matrix
+        if kind == "min":
+            lines += [
+                f"cellBasisVector1   {m[0, 0]:.6f} {m[0, 1]:.6f} {m[0, 2]:.6f}",
+                f"cellBasisVector2   {m[1, 0]:.6f} {m[1, 1]:.6f} {m[1, 2]:.6f}",
+                f"cellBasisVector3   {m[2, 0]:.6f} {m[2, 1]:.6f} {m[2, 2]:.6f}",
+            ]
+        else:
+            lines.append(f"extendedSystem     {start}.xsc")
         lines += [
-            f"cellBasisVector1   {m[0, 0]:.6f} {m[0, 1]:.6f} {m[0, 2]:.6f}",
-            f"cellBasisVector2   {m[1, 0]:.6f} {m[1, 1]:.6f} {m[1, 2]:.6f}",
-            f"cellBasisVector3   {m[2, 0]:.6f} {m[2, 1]:.6f} {m[2, 2]:.6f}",
             "PME                yes",
             "PMEGridSpacing     1.0",
             "wrapAll            off",
         ]
-    lines += [f"outputName         {name}_min", "minimize           1000", ""]
+    if kind == "npt":
+        lines += [
+            "useGroupPressure   yes",
+            "langevinPiston        on",
+            "langevinPistonTarget  1.01325",
+            "langevinPistonPeriod  100.0",
+            "langevinPistonDecay   50.0",
+            "langevinPistonTemp    300.0",
+        ]
+        if only_z:
+            lines += [
+                "# a surface slab: the box changes along z only, so x and y keep the lattice",
+                "useFlexibleCell    yes",
+                "useConstantArea    yes",
+            ]
+        elif is_periodic_molecule(system):
+            lines += [
+                "# chains bonded across the box: each box length changes on its own",
+                "useFlexibleCell    yes",
+            ]
+    lines.append(f"outputName         {name}_{kind}")
+    if kind == "min":
+        lines += ["minimize           1000", ""]
+    else:
+        lines += [
+            "outputEnergies     500",
+            "dcdFreq            5000",
+            "run                50000   ;# 100 ps",
+            "",
+        ]
     return "\n".join(lines)
 
 
@@ -571,10 +734,14 @@ def write_charmm(
     *,
     allow_incomplete: bool = False,
     cutoff: float | None = None,
+    only_z: bool = False,
 ) -> dict[str, Path]:
     """Write ``name.psf``, ``name.crd``, ``name.pdb``, ``name.rtf``, ``name.prm`` (and
     ``name_charmm.psf`` for a structure with bonds across the box) and the
-    starter inputs ``charmm_min.inp`` and ``namd_min.conf``.
+    starter inputs ``charmm_min.inp`` and ``namd_min.conf``; for a structure
+    with a box also ``charmm_nvt.inp``, ``charmm_npt.inp``, ``namd_nvt.conf``
+    and ``namd_npt.conf``. ``only_z`` (a surface slab) makes the ``npt``
+    inputs change the box along z only.
 
     The PDB file carries the same coordinates as the CRD file, for NAMD, which
     takes the atom names from it and the full-precision coordinates from
@@ -607,4 +774,16 @@ def write_charmm(
     write_text(files["prm"], format_prm(topology, find_waters(system, topology)))
     write_text(files["charmm"], format_charmm_input(system, topology, name, patches, cutoff))
     write_text(files["namd"], format_namd_input(system, topology, name, cutoff))
+    if system.box is not None:
+        for kind in ("nvt", "npt"):
+            files[f"charmm_{kind}"] = directory / f"charmm_{kind}.inp"
+            files[f"namd_{kind}"] = directory / f"namd_{kind}.conf"
+            write_text(
+                files[f"charmm_{kind}"],
+                format_charmm_input(system, topology, name, patches, cutoff, kind, only_z),
+            )
+            write_text(
+                files[f"namd_{kind}"],
+                format_namd_input(system, topology, name, cutoff, kind, only_z),
+            )
     return files

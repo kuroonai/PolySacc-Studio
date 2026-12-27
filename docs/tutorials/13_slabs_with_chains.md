@@ -17,7 +17,7 @@ components:
     type: crystal
     crystal: cellulose_Ibeta
     slab: {hkl: [1, 1, 0], width: 4, layers: 4}
-    repeats: 4
+    repeats: 5
     periodic_chain: true
   functionalize:
     steps:
@@ -34,7 +34,7 @@ components:
   copies: 4
   place:
     region: {between: [lower, upper]}
-box: {z: 120.0}
+box: {padding: 10.0}
 solvate:
   within: {between: [lower, upper]}
 ```
@@ -43,8 +43,10 @@ solvate:
 
 `lower` and `upper` are the slab of tutorial 4 with a quarter of the O6
 sites of its upper face sulfated. A slab is periodic along x and y and has
-to be pinned. `position: [null, null, 14.0]` leaves x and y as built and
-puts the centre of the slab at a height of 14 A. The second slab is turned
+to be pinned. `position: [null, null, 14.0]` leaves x and y to the program, which puts
+the slab in the middle of the box there, and gives the height of its centre.
+The two heights, 14 and 76 A, say how far the slabs are apart; where they
+end up in the box is decided by the box (below). The second slab is turned
 by 180 degrees about x, so the face that looked up, the one with the
 sulfate groups, looks down into the gap.
 
@@ -53,14 +55,20 @@ sulfate groups, looks down into the gap.
 bottom of the upper one. Each copy is written and built anew, so the four
 chains are not the same.
 
-The box has the lengths of the slabs along x and y; `box` gives the height.
+The box has the lengths of the slabs along x and y. Along z no length is
+given, so the box is fitted to the two slabs: what they span, plus the
+`padding` of 10 A below the lower and above the upper one (109.92 A). A
+length that is typed (`box: {z: 120.0}`) is used as it is, and the heights
+of the slabs are then places in that box. The slabs are five unit cells long
+so that a chain, which is up to 35 A long, stays farther than the cut-off
+from its own periodic image however it turns; with four the log says so.
 
 ## Where the water goes
 
 The box is periodic, so there are two gaps: the one the slabs enclose, and
 the one from the top of the upper slab through the top of the box to the
 bottom of the lower slab. `within: {between: [lower, upper]}` puts water in
-the first only; the other, 33 A wide, stays empty. Without `within` both are
+the first only; the other, 20 A wide (twice the padding), stays empty. Without `within` both are
 filled. An empty gap is right for a run at constant volume; with pressure
 coupling along z it would close.
 
@@ -68,20 +76,20 @@ coupling along z it would close.
 
 ```
 placement: every component is a rigid body; no two atoms of different bodies are closer than 2 A, periodic images included
-  smallest distance between two bodies: 2.20 A
-  lower: pinned, centre at 18.07 23.78 14.00 A
-  upper: pinned, centre at 18.07 23.78 76.00 A
-  chains: 4 copies in z from 27.96 to 62.04 A, 7 placements tried
+  smallest distance between two bodies: 3.35 A
+  lower: pinned, centre at 25.95 23.87 23.96 A
+  upper: pinned, centre at 25.95 23.87 85.96 A
+  chains: 4 copies in z from 37.92 to 72.00 A, 15 placements tried
   formal charge: lower +0, upper +0, chains +0
 
-solvent: 2027 molecules of water
-  the solvent is in the region chosen, at z from 27.96 to 62.04 A; ...
+solvent: 2584 molecules of water
+  the solvent is in the region chosen, at z from 37.92 to 72.00 A; ...
 ```
 
-Result: 17,581 atoms and 2,587 residues; each slab has 8 sulfate groups and
-8 sodium ions; box 41.52 x 47.73 x 120.00 A; net charge 0. The starter
-minimization of GROMACS converges in 337 steps, and that of LAMMPS runs to
-the end.
+Result: 21,956 atoms and 3,276 residues; each slab has 10 sulfate groups and
+10 sodium ions; box 51.90 x 47.73 x 109.92 A; net charge 0. The starter
+minimization of GROMACS converges in 422 steps, and that of LAMMPS runs to
+its limit of 2000 steps without an error.
 
 AMBER files are not written: the chains of the slabs are bonded to their
 periodic images, which the AMBER programs do not handle
@@ -99,8 +107,9 @@ tick **z** under **Centre at** and type 14. **Duplicate**, name the copy
 `upper`, set z to 76 and the first angle to 180. Double-click
 **Polysaccharide** and press **Design this component...**; choose
 dextran with length 8. On the page System set **Placed at random**, 4
-copies, **Between two components**, lower and upper. Untick x and y under
-**Box lengths** and set z to 120. Page **5 Force field and files**: tick
+copies, **Between two components**, lower and upper. Untick x, y and z under
+**Box lengths**: the box is then fitted to the slabs, with the padding
+below the lengths. Page **5 Force field and files**: tick
 **Fill a box with water**, GLYCAM06j-1, GROMACS and LAMMPS. Page System:
 **Solvent in** between lower and upper.
 
@@ -116,4 +125,6 @@ same is done with **Move component**.)
   Packmol place the chains (it placed 12 in this gap in under two seconds).
 - Counterions in the water, not next to the groups: leave `counterions` out
   of both slabs and add `ions: {neutralize: true}`.
-- A narrower or wider gap: change the height of `upper` and the box.
+- A narrower or wider gap: change the height of `upper`; the box follows.
+- More or less empty space behind the slabs: change `box.padding`, or type
+  `box.z`.

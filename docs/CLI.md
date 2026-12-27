@@ -43,6 +43,7 @@ cnc_functionalization.json    every modified site, the achieved degree of substi
 cnc.log                       version, inputs, seed, reports, citations
 gromacs/  cnc.top cnc.gro em.mdp nvt.mdp npt.mdp
 charmm/   cnc.psf cnc.crd cnc.pdb cnc.coor cnc.rtf cnc.prm charmm_min.inp namd_min.conf
+          charmm_nvt.inp charmm_npt.inp namd_nvt.conf namd_npt.conf
 ```
 
 Each command runs the whole recipe again, so the files always belong together.
@@ -375,6 +376,13 @@ with right angles only. Cite Martinez et al., J. Comput. Chem. 2009, 30, 2157
 The log checks every periodic width of the box against the cut-off of each
 engine: a width below twice the cut-off is a warning that names the
 direction. Make the structure larger there, or lower the cut-off.
+
+Each molecule is also checked against its own image: one whose extent along
+a periodic direction plus the cut-off exceeds the width of the box there
+would interact with itself, and is named in a warning with the width that
+would do. A chain that fits as it lies but would meet its image when it
+turns is named too. Chains bonded across the box are endless on purpose and
+are not reported.
 
 ### The cut-off
 

@@ -16,9 +16,9 @@ files = write_gromacs(typed, topology, "out/gromacs")   # returns {kind: path}
 | Engine | Function | Files | Force fields |
 |---|---|---|---|
 | GROMACS | `write_gromacs` | `system.top`, `system.gro`, `em.mdp`, `nvt.mdp` (and `npt.mdp` with a box) | CHARMM36, GLYCAM06 |
-| CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.coor`, `system.rtf`, `system.prm`, `charmm_min.inp` (and `system_charmm.psf` with bonds across the box), `namd_min.conf` | CHARMM36 |
+| CHARMM, NAMD | `write_charmm` | `system.psf`, `system.crd`, `system.pdb`, `system.coor`, `system.rtf`, `system.prm`, `charmm_min.inp` (and `system_charmm.psf` with bonds across the box), `namd_min.conf` (and `charmm_nvt.inp`, `charmm_npt.inp`, `namd_nvt.conf`, `namd_npt.conf` with a box) | CHARMM36 |
 | AMBER | `write_amber` | `system.prmtop`, `system.inpcrd`, `min.in` (and `nvt.in`, `npt.in` with a box) | GLYCAM06 |
-| LAMMPS | `write_lammps` | `system.data`, `system.settings`, `in.min` | CHARMM36, GLYCAM06 |
+| LAMMPS | `write_lammps` | `system.data`, `system.settings`, `in.min` (and `in.nvt`, `in.npt` with a box) | CHARMM36, GLYCAM06 |
 
 Every topology file is self-contained: it holds exactly the parameters the
 structure uses, so no force-field directory is needed at run time. The header
@@ -112,6 +112,17 @@ and Tildesley, Computer Simulation of Liquids, 2nd ed., 2017, section 1.6.3).
 A run of a recipe checks this for the cut-off of each engine and warns with
 the direction that is too narrow. The builders themselves always look at the
 nearest image when they measure distances.
+
+A box that passes can still be too small for what is in it. A molecule whose
+extent along a periodic direction plus the cut-off exceeds the width of the
+box there has atoms within the cut-off of its own image: a long chain across
+a narrow box, or one that links two surfaces and is longer than they are
+wide. Such a molecule is named in a warning, with its component and the
+width that would do (`molecule_image_problems`). A chain or polysaccharide
+that fits as it lies, but is longer than the narrowest periodic width less
+the cut-off, would meet its image when it turns; that is a warning as well.
+Chains bonded to their own image along a direction are endless there by
+design and are not looked at in it; water and ions are not looked at.
 
 In the written files water is rigid, the way each engine expects it:
 `[ settles ]` in GROMACS (with the flexible form under `#ifdef FLEXIBLE`), the
@@ -397,6 +408,14 @@ periodic image. For a chain bonded to its own image, three things are written
   names the image (for example `Z0Z0P1R1`: one box length along the third
   lattice vector).
 
+The command finds a residue by its segment and its number, so no two chains
+may have the same segment name. A segment is named after its chain. In a
+system of several components the names of chains repeat (two slabs both
+number their chains from 1); each later chain of a name is then called `S`
+and its number in the system (`S49`, ...). Before 2026-12-26 the names
+repeated, and CHARMM patched the first slab twice and the second not at all
+(van der Waals energy +218 642 instead of -4 222 kcal/mol at the start).
+
 Two more things follow from how CHARMM treats a crystal:
 
 - `system.crd` is turned to the orientation CHARMM gives a box without right
@@ -520,6 +539,26 @@ The reference (`single_point_energy`) has no non-bonded part with a box.
 AMBER files are not written for the crystal with chains across the box (see
 "Rules that apply to every format").
 
+**A system of several components** (added on 2026-12-26;
+`tools/engine_energies/slabs_with_chains.yaml`): two sulfated (110) surface
+slabs with chains bonded across the box, three chains of methyl cellulose,
+water and sodium between them, 35 100 atoms.
+
+| Force field | Program | Bonded | van der Waals | Electrostatic | Total |
+|---|---|---|---|---|---|
+| CHARMM36 | reference | 99308.7808 | | | |
+| | GROMACS | 99308.8432 | -4277.7008 | 67158.2218 | 162189.2925 |
+| | LAMMPS | 99308.7803 | -4222.5376 | 67162.4930 | 162248.7358 |
+| | NAMD | 99308.7520 | -4222.3778 | 67160.9897 | 162247.3639 |
+| | CHARMM | 99308.7808 | -4222.5382 | 67161.8470 | 162248.0897 |
+| GLYCAM06 | reference | 53463.0996 | | | |
+| | GROMACS | 53463.3843 | -5332.8442 | 108424.6654 | 156555.2103 |
+| | LAMMPS | 53463.0992 | -5332.7272 | 108423.9722 | 156554.3442 |
+
+The first run of this system found the repeated segment names in the CHARMM
+files ("CHARMM: bonds across the box" above); the row of CHARMM is from the
+corrected files.
+
 **Stated tolerance.** With the same functional form, the engines agree with
 each other and with the reference within:
 
@@ -586,6 +625,44 @@ sander -O -i min.in -p system.prmtop -c system.inpcrd -o min.out -r min.rst
 ```bash
 lmp -in in.min
 ```
+
+### Equilibration after the minimization
+
+For a structure with a box every engine also gets two starter inputs for
+equilibration: 100 ps at constant volume, then 100 ps at constant pressure,
+both at 300 K with a time step of 2 fs and the bonds to hydrogen held fixed.
+Each reads what the step before it wrote, so they run in this order:
+
+| Engine | Constant volume | Constant pressure |
+|---|---|---|
+| GROMACS | `gmx grompp -f nvt.mdp -c em.gro -p system.top -o nvt.tpr`, `gmx mdrun -deffnm nvt` | `gmx grompp -f npt.mdp -c nvt.gro -t nvt.cpt -p system.top -o npt.tpr`, `gmx mdrun -deffnm npt` |
+| AMBER | `sander -O -i nvt.in -p system.prmtop -c min.rst -o nvt.out -r nvt.rst` | `sander -O -i npt.in -p system.prmtop -c nvt.rst -o npt.out -r npt.rst` |
+| LAMMPS | `lmp -in in.nvt` (reads `system_min.data`) | `lmp -in in.npt` (reads `system_nvt.data`) |
+| CHARMM | `charmm -i charmm_nvt.inp` (reads `system_min.crd`) | `charmm -i charmm_npt.inp` (reads `system_nvt.rst`) |
+| NAMD | `namd3 namd_nvt.conf` (reads `system_min.coor`) | `namd3 namd_npt.conf` (reads `system_nvt.coor`, `.vel`, `.xsc`) |
+
+What each engine uses:
+
+| | Thermostat | Barostat | Bonds to hydrogen |
+|---|---|---|---|
+| LAMMPS | Nose-Hoover (`fix nvt`, 100 fs) | Nose-Hoover (`fix npt`, 1000 fs) | `fix shake` (hydrogens by their mass, water by its angle type) |
+| CHARMM | Hoover (`dyna cpt`, `tmass 2000`) | Langevin piston (`pcons`, piston mass of 0.12 amu per atom, the rule of the inputs written by CHARMM-GUI) | `shake bonh param` |
+| NAMD | Langevin (damping 1 /ps) | Langevin piston (period 100 fs, decay 50 fs) | `rigidBonds all` |
+
+At constant pressure the box changes as the structure allows, in every engine
+the same way: all lengths together for molecules in water; for a surface slab
+only the height (`z` in LAMMPS, `useConstantArea` in NAMD, a piston mass along
+z only in CHARMM), so that the crystal keeps its lattice; for other structures
+with chains bonded across the box each length on its own. CHARMM is the one
+exception: its crystal type decides what may change, so a box with right
+angles is named orthorhombic and each length changes on its own, also in plain
+water. A structure without
+a box gets the minimization input only.
+
+These files are starting points, not a protocol: temperature, length, output
+and the coupling should be set to what the study needs. They were run in the
+engines on 2026-12-26 (shortened to 500 steps each: a chain in water with both
+force fields, a surface slab in water and a crystal of endless chains).
 
 To compare numbers, not just see the run finish: for a finite structure, the
 energy the engine prints at step 0 with no cut-off should match

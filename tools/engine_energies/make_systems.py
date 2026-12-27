@@ -2,9 +2,11 @@
 
 Usage: python tools/engine_energies/make_systems.py OUT_DIR
 
-Three systems for each force field: a finite functionalized crystal with
-counterions and no box, a sulfated chain with sodium in water, and a crystal
-with chains bonded across the box. ``summary.json`` holds the reference
+Four systems for each force field: a finite functionalized crystal with
+counterions and no box, a sulfated chain with sodium in water, a crystal
+with chains bonded across the box, and a system of several components (two
+sulfated surfaces with chains of methyl cellulose, water and sodium between
+them; the recipe ``slabs_with_chains.yaml`` next to this file). ``summary.json`` holds the reference
 energies of ``polysacc.validate.energy.single_point_energy``.
 
 The force-field files are read from ``reference/forcefields`` (see
@@ -18,14 +20,19 @@ import json
 import sys
 from pathlib import Path
 
+import yaml
+
 from polysacc.build import Supercell, build_chain, build_crystal, solvate
 from polysacc.chem import Counterions, Scope, Step, Target, functionalize
 from polysacc.defs import Registry
 from polysacc.export import write_amber, write_charmm, write_gromacs, write_lammps
+from polysacc.export.common import is_periodic_molecule
 from polysacc.ff import assign, load_forcefield
+from polysacc.recipe import parse_recipe, preview
 from polysacc.validate.energy import single_point_energy
 
-REPO = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
 FORCEFIELDS = REPO / "reference" / "forcefields"
 
 
@@ -61,10 +68,19 @@ def main(out: Path) -> None:
             registry=registry,
         ),
     }
+    composed = yaml.safe_load((HERE / "slabs_with_chains.yaml").read_text(encoding="utf-8"))
     summary = {}
     for ff_id, forcefield in forcefields.items():
-        for name, structure in cases.items():
-            system, topology = assign(structure, forcefield, registry=registry)
+        for name, structure in [*cases.items(), ("slabs_with_chains", None)]:
+            if structure is None:
+                # a system of several components is built from its recipe; the
+                # force-field files are found as a user's are (docs/FORCEFIELDS.md)
+                built = preview(parse_recipe({**composed, "forcefield": {"id": ff_id}}), REPO)
+                if built.system is None or built.topology is None:
+                    raise SystemExit(f"{ff_id}/{name}: not built: {built.warnings}")
+                system, topology = built.system, built.topology
+            else:
+                system, topology = assign(structure, forcefield, registry=registry)
             if not topology.complete:
                 raise SystemExit(f"{ff_id}/{name}: incomplete topology")
             base = out / ff_id / name
@@ -72,7 +88,7 @@ def main(out: Path) -> None:
             write_lammps(system, topology, base / "lammps")
             if ff_id == "charmm36":
                 write_charmm(system, topology, base / "charmm")
-            elif name != "periodic_crystal":  # AMBER does not apply the box to bonds
+            elif not is_periodic_molecule(system):  # AMBER does not apply the box to bonds
                 write_amber(system, topology, base / "amber")
             energy = single_point_energy(system, topology)
             summary[f"{ff_id}/{name}"] = {

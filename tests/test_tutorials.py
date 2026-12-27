@@ -63,11 +63,11 @@ def test_the_systems_of_components_build_what_their_pages_say():
     recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("13")))
     result = preview(recipe.model_copy(update={"forcefield": None, "export": ()}))
     system = result.system
-    assert (system.n_atoms, system.n_residues) == (17581, 2587)
-    assert [round(float(v), 2) for v in system.box.parameters[:3]] == [41.52, 47.73, 120.0]
+    assert (system.n_atoms, system.n_residues) == (21956, 3276)
+    assert [round(float(v), 2) for v in system.box.parameters[:3]] == [51.9, 47.73, 109.92]
     lower, upper, chains = result.components
-    assert lower["substituents"] == upper["substituents"] == 8 and chains["copies"] == 4
-    assert system.provenance["solvent"]["molecules"] == 2027
+    assert lower["substituents"] == upper["substituents"] == 10 and chains["copies"] == 4
+    assert system.provenance["solvent"]["molecules"] == 2584
     assert result.formal_charge == 0 and result.warnings == []
 
     recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("14")))

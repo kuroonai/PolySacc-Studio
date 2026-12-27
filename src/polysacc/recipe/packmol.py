@@ -25,7 +25,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from polysacc.build import Named, Packed, Packing, Pinned, Placement, free_slice, place
-from polysacc.build.place import smallest_distance
+from polysacc.build.place import PADDING, smallest_distance
 from polysacc.core.system import System
 from polysacc.recipe.model import RecipeError
 from polysacc.recipe.settings import TOOLS, Settings, find_tool, load_settings
@@ -251,6 +251,7 @@ def pack_components(
     components: Sequence[Pinned | Packed],
     *,
     lengths: tuple[float | None, float | None, float | None] = (None, None, None),
+    padding: float = PADDING,
     tolerance: float = TOLERANCE,
     seed: int = 0,
     directory: Path | str,
@@ -280,7 +281,7 @@ def pack_components(
             s.box is not None and any(s.box.periodic) for s in component.copies
         ):
             raise RecipeError(f"{component.name} is periodic and has to be pinned")
-    base = place(pinned, lengths=lengths, tolerance=tolerance, seed=seed)
+    base = place(pinned, lengths=lengths, padding=padding, tolerance=tolerance, seed=seed)
     matrix = np.asarray(base.box.matrix, dtype=float)
     if np.any(np.abs(matrix - np.diag(np.diag(matrix))) > 1e-6):
         raise RecipeError(

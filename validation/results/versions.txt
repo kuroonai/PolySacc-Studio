@@ -1,5 +1,5 @@
 Runs of 2026-12-26 on Linux 6.18.33.2-microsoft-standard-WSL2
-Input files written by PolySacc Studio 0.4.1.
+Input files written by PolySacc Studio 0.4.2.
 GROMACS version:     2025.4-Ubuntu_2025.4_1
 Large-scale Atomic/Molecular Massively Parallel Simulator - 10 Dec 2025
 Info: NAMD 3.0.3 for Linux-x86_64-multicore-CUDA

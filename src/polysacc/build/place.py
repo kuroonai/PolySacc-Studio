@@ -38,6 +38,10 @@ Kind = Literal["between", "above", "below"]
 # and pressure ("tolerance 2.0").
 TOLERANCE = 2.0
 ATTEMPTS = 1000
+# Free space, in angstrom, left on each side of the pinned components along a
+# direction whose box length is taken from them: the padding a single
+# structure is given by default (recipe, ``structure.padding``).
+PADDING = 10.0
 # Box vectors of two periodic structures count as equal within this, in angstrom.
 MATCH = 0.01
 AXES = "xyz"
@@ -59,9 +63,9 @@ class Named:
 @dataclass(frozen=True)
 class Pinned:
     """One body at a set place. ``position`` is where the centre of its
-    bounding box goes, in the frame of the box; ``None`` for an axis keeps
-    the coordinate it was built with where the body is periodic, and puts it
-    at the middle of the box otherwise. ``rotation`` is three angles in
+    bounding box goes, in the frame of the box; ``None`` for an axis puts it
+    at the middle of the box (a periodic body fills the box there, so all of
+    it lies inside). ``rotation`` is three angles in
     degrees, about x, then y, then z, about that centre."""
 
     name: str
@@ -182,12 +186,17 @@ def pin(system: System, position: Position, rotation: Sequence[float], box: Box)
     """The structure turned and moved to its place in ``box``."""
     turned = turn(system, rotation)
     centre = _centre(turned.xyz)
-    middle = np.asarray(box.matrix, dtype=float).sum(axis=0) / 2.0
+    matrix = np.asarray(box.matrix, dtype=float)
+    middle = matrix.sum(axis=0) / 2.0
     shift = np.zeros(3)
     for axis, (wanted, periodic) in enumerate(zip(position, _periodic(system))):
         if wanted is not None:
             shift[axis] = float(wanted) - centre[axis]
-        elif not periodic:
+        elif periodic:
+            # along its own box vector the body is moved by whole atoms' width only:
+            # the middle of its atoms goes to the middle of that box vector
+            shift += (0.5 - (centre @ np.linalg.inv(matrix))[axis]) * matrix[axis]
+        else:
             shift[axis] = middle[axis] - centre[axis]
     return replace(turned, xyz=turned.xyz + shift, box=None, provenance=dict(turned.provenance))
 
@@ -322,6 +331,41 @@ def _inside(name: str, system: System, source: System, box: Box) -> None:
             )
 
 
+def _fitted(
+    fixed: list[Pinned],
+    lengths: tuple[float | None, float | None, float | None],
+    padding: float,
+) -> tuple[list[Pinned], tuple[float | None, float | None, float | None]]:
+    """The lengths with those that are missing taken from the pinned
+    components, and the components at their places in that box."""
+    periodic = [any(_periodic(c.system)[axis] for c in fixed) for axis in range(3)]
+    missing = [axis for axis in range(3) if lengths[axis] is None and not periodic[axis]]
+    if not missing or not fixed:
+        return fixed, lengths
+    # where each component lies along the missing directions: at its position,
+    # or with its centre at zero when none is given
+    spans = []
+    for component in fixed:
+        xyz = turn(component.system, component.rotation).xyz
+        centre = _centre(xyz)
+        low, high = xyz.min(axis=0) - centre, xyz.max(axis=0) - centre
+        at = np.array([0.0 if p is None else float(p) for p in component.position])
+        spans.append((at + low, at + high, at))
+    found = list(lengths)
+    moved = [list(component.position) for component in fixed]
+    for axis in missing:
+        bottom = min(float(low[axis]) for low, _, _ in spans)
+        top = max(float(high[axis]) for _, high, _ in spans)
+        found[axis] = top - bottom + 2.0 * padding
+        for number, (_, _, at) in enumerate(spans):
+            moved[number][axis] = float(at[axis]) - bottom + padding
+    placed = [
+        replace(component, position=(position[0], position[1], position[2]))
+        for component, position in zip(fixed, moved)
+    ]
+    return placed, (found[0], found[1], found[2])
+
+
 def _try_copy(
     body: System,
     region: Slice | None,
@@ -333,7 +377,14 @@ def _try_copy(
     matrix = np.asarray(box.matrix, dtype=float)
     turn_matrix = Rotation.random(random_state=rng).as_matrix()
     xyz = (body.xyz - _centre(body.xyz)) @ turn_matrix.T
-    centre = rng.random(3) @ matrix
+    # the whole copy inside the box along every direction in which it fits;
+    # anywhere along one in which it is longer than the box
+    fractions = xyz @ np.linalg.inv(matrix)
+    below_box, above_box = -fractions.min(axis=0), fractions.max(axis=0)
+    fits = below_box + above_box <= 1.0
+    low_box = np.where(fits, below_box, 0.0)
+    room = np.where(fits, 1.0 - below_box - above_box, 1.0)
+    centre = (low_box + rng.random(3) * room) @ matrix
     if region is not None:
         low, high = region
         if high <= low:
@@ -350,6 +401,7 @@ def place(
     components: Sequence[Pinned | Packed],
     *,
     lengths: tuple[float | None, float | None, float | None] = (None, None, None),
+    padding: float = PADDING,
     tolerance: float = TOLERANCE,
     attempts: int = ATTEMPTS,
     seed: int = 0,
@@ -360,8 +412,16 @@ def place(
     in the order given, copy by copy, each by up to ``attempts`` random trials
     that are kept only if every atom is at least ``tolerance`` from every atom
     of the bodies placed before and from the periodic images of the copy
-    itself. The box is periodic in all three directions. The same ``seed``
-    gives the same result.
+    itself, and so that all of it lies inside the box where it fits. The box
+    is periodic in all three directions. The same ``seed`` gives the same
+    result.
+
+    A box length that is not given, along a direction in which no pinned
+    component is periodic, is taken from the pinned components: what they
+    span there plus ``padding`` on each side. Positions along such a
+    direction say where the components lie relative to each other; the whole
+    is moved so that the lowest atom is ``padding`` above the bottom of the
+    box.
     """
     names = [component.name for component in components]
     if len(set(names)) != len(names):
@@ -375,6 +435,7 @@ def place(
                         "structure cannot be placed at random"
                     )
     fixed = [c for c in components if isinstance(c, Pinned)]
+    fixed, lengths = _fitted(fixed, lengths, padding)
     box = compose_box([(c.name, c.system) for c in fixed], lengths)
     matrix = np.asarray(box.matrix, dtype=float)
     if tolerance * 2.0 > float(np.linalg.norm(matrix, axis=1).min()):

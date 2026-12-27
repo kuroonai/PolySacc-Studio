@@ -1125,6 +1125,56 @@ def test_the_box_is_checked_against_the_minimum_image_convention(tmp_path):
     assert "pcoupltype               = semiisotropic" in npt
 
 
+@needs_charmm36
+def test_equilibration_inputs_for_lammps_charmm_and_namd(tmp_path):
+    forcefield = {"id": "charmm36", "directory": str(CHARMM36)}
+    engines = [{"engine": "lammps", "cutoff": 6.0}, {"engine": "charmm", "cutoff": 6.0}]
+    wet = parse_recipe({**WET_SLAB, "forcefield": forcefield, "export": engines})
+    run(wet, output=tmp_path / "slab")
+    lammps, charmm = tmp_path / "slab" / "lammps", tmp_path / "slab" / "charmm"
+    nvt, npt = (lammps / "in.nvt").read_text(), (lammps / "in.npt").read_text()
+    name = wet.name
+    assert f"read_data       {name}_min.data" in nvt and f"read_data       {name}_nvt.data" in npt
+    assert f"write_data      {name}_min.data" in (lammps / "in.min").read_text()
+    assert re.search(r"^fix +constraints all shake 1.0e-6 200 0 m 1.008 a \d+$", nvt, re.M)
+    assert "timestep        2.0" in nvt and "run             50000" in nvt
+    assert "velocity        all create 300.0" in nvt and "velocity" not in npt
+    assert "fix             thermostat all nvt temp 300.0 300.0 100.0" in nvt
+    # a slab: at constant pressure only the height of the box changes
+    assert "fix             barostat all npt temp 300.0 300.0 100.0 z 1.0 1.0 1000.0" in npt
+    assert "dcd" not in nvt  # a dump style that not every LAMMPS program has
+
+    nvt, npt = (charmm / "charmm_nvt.inp").read_text(), (charmm / "charmm_npt.inp").read_text()
+    assert f"name {name}_min.crd" in nvt and "shake bonh param" in nvt
+    assert "dyna cpt leap start" in nvt and "dyna cpt leap restart" in npt
+    assert "timestep 0.002 nstep 50000" in nvt and "hoover reft 300.0" in nvt
+    assert "pcons" not in nvt and "pmxx 0.0 pmyy 0.0 pmzz @pmass" in npt
+    # the restart file of nvt names the crystal type, which npt must use too
+    assert "crystal define orthorhombic" in nvt and "crystal define orthorhombic" in npt
+    nvt, npt = (charmm / "namd_nvt.conf").read_text(), (charmm / "namd_npt.conf").read_text()
+    assert f"binCoordinates     {name}_min.coor" in nvt and "rigidBonds         all" in nvt
+    assert f"binCoordinates     {name}_nvt.coor" in npt and "binVelocities" in npt
+    assert "langevinPiston        on" in npt and "useFlexibleCell" not in nvt
+    assert "useConstantArea    yes" in npt and "run                50000" in npt
+
+    # a crystal of endless chains without a slab: every box length changes on its own
+    bulk = {**CRYSTAL, "repeats": 2, "periodic_chain": True}
+    del bulk["dp"]
+    run(parse_recipe({"structure": bulk, "forcefield": forcefield, "export": engines}),
+        output=tmp_path / "bulk")  # fmt: skip
+    assert " aniso 1.0 1.0 1000.0" in (tmp_path / "bulk/lammps/in.npt").read_text()
+    assert "useConstantArea" not in (tmp_path / "bulk/charmm/namd_npt.conf").read_text()
+    # without a box there is nothing to equilibrate at constant volume or pressure
+    run(parse_recipe({"structure": CRYSTAL, "forcefield": forcefield, "export": engines}),
+        output=tmp_path / "dry")  # fmt: skip
+    assert sorted(path.name for path in (tmp_path / "dry/lammps").glob("in.*")) == ["in.min"]
+    assert not list((tmp_path / "dry/charmm").glob("*_nvt.*"))
+    with pytest.raises(ExportError, match="need a periodic box"):
+        format_namd_input(
+            preview(parse_recipe({"structure": CRYSTAL})).system, None, "x", kind="nvt"
+        )
+
+
 def test_command_line_cell_and_solvent_region(tmp_path, capsys):
     project = tmp_path / "slab"
     assert _cli("build", "crystal", "cellulose_Ibeta", "--slab", 1, 1, 0, 3, 3, "--repeats", 3,
@@ -1181,3 +1231,61 @@ def test_a_build_that_is_no_longer_wanted_is_stopped():
     assert len(asked) > 3
     assert not isinstance(Cancelled(), ValueError)  # not taken for a fault of the recipe
     assert preview(recipe).system is not None
+
+
+def test_a_molecule_is_checked_against_its_own_periodic_image():
+    """A box that is wide enough for the cut-off can still be too small for a
+    long chain in it: the chain is named when it comes within the cut-off of
+    its own image as it lies, or would when it turns. Chains bonded across
+    the box, water and ions are not."""
+    from dataclasses import replace
+
+    from polysacc.build import Supercell, build_chain, build_crystal, solvate
+    from polysacc.core.system import Box
+    from polysacc.defs import Registry
+    from polysacc.export import molecule_image_problems
+
+    registry = Registry.default()
+    chain = build_chain(["bDGlcp"] * 12, "b14", registry)
+    size = chain.xyz.max(axis=0) - chain.xyz.min(axis=0)
+    along = int(np.argmax(size))
+    assert size[along] > 50.0
+
+    def boxed(lengths):
+        return replace(chain, box=Box(np.diag(np.asarray(lengths, dtype=float))))
+
+    roomy = [float(np.linalg.norm(size)) + 12.5] * 3
+    assert molecule_image_problems(boxed(roomy), 12.0) == []
+    assert molecule_image_problems(chain, 12.0) == []  # no box, no image
+
+    short = list(roomy)
+    short[along] = size[along] + 8.0  # 8 A from its image along the chain
+    (problem,) = molecule_image_problems(boxed(short), 12.0)
+    assert f"spans {size[along]:.1f} A along {'abc'[along]}" in problem
+    assert "comes within 8.0 A of its own periodic image" in problem
+    assert f"at least {size[along] + 12.0:.1f} A" in problem
+    assert molecule_image_problems(boxed(short), 6.5) == []  # a shorter cut-off
+    short[along] = size[along] - 10.0
+    (problem,) = molecule_image_problems(boxed(short), 12.0)
+    assert "longer than the box" in problem
+
+    narrow = list(roomy)
+    narrow[(along + 1) % 3] = 40.0  # fits as it lies, not when it turns
+    assert molecule_image_problems(boxed(narrow), 12.0) == []  # not said to be free to turn
+    free = np.ones(chain.n_atoms, dtype=bool)
+    (problem,) = molecule_image_problems(boxed(narrow), 12.0, free)
+    assert "fits as it lies" in problem and "when it turns" in problem
+
+    # the box that solvation makes around the chain leaves it 2 x 6 A: said;
+    # the water molecules, however many, are not
+    wet = solvate(chain, padding=6.0, seed=1, registry=registry)
+    problems = molecule_image_problems(wet, 12.5)
+    assert problems and all("a molecule of" in text for text in problems)
+    assert len(problems) <= 6 and not any("3 atoms" in text for text in problems)
+
+    # chains that are bonded to their own image are endless on purpose
+    endless = build_crystal(
+        "cellulose_Ibeta", Supercell(3, 3, (True, True)), repeats=3, periodic_chain=True,
+        registry=registry,
+    )  # fmt: skip
+    assert molecule_image_problems(endless, 12.0, np.ones(endless.n_atoms, dtype=bool)) == []

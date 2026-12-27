@@ -10,7 +10,7 @@ components:
     type: crystal
     crystal: cellulose_Ibeta
     slab: {hkl: [1, 1, 0], width: 4, layers: 4}   # (110) looks along +z
-    repeats: 4                   # unit cells along the chains, which run along x
+    repeats: 5                   # unit cells along the chains, which run along x
     periodic_chain: true
   functionalize:
     steps:
@@ -26,7 +26,7 @@ components:
     type: crystal
     crystal: cellulose_Ibeta
     slab: {hkl: [1, 1, 0], width: 4, layers: 4}
-    repeats: 4
+    repeats: 5
     periodic_chain: true
   functionalize:
     steps:
@@ -47,7 +47,7 @@ components:
   copies: 4
   place:
     region: {between: [lower, upper]}
-box: {z: 120.0}                  # x and y are those of the periodic surfaces
+box: {padding: 10.0}             # x and y are those of the surfaces; z is fitted to them
 solvate:
   within: {between: [lower, upper]}   # water in the gap only; the rest of the box is empty
 forcefield: {id: glycam06}

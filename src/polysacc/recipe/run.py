@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from polysacc import __version__
 from polysacc.build import (
@@ -61,6 +62,7 @@ from polysacc.defs import Registry
 from polysacc.defs.models import ForceFieldDef, Source, WaterModel
 from polysacc.export import (
     minimum_image_problem,
+    molecule_image_problems,
     usual_cutoff,
     write_amber,
     write_charmm,
@@ -265,6 +267,21 @@ def _parts(recipe: Recipe) -> list[tuple[str, Recipe]]:
         (f"components.{index}.", component_recipe(recipe, index))
         for index in range(len(recipe.components))
     ]
+
+
+def _mobile(recipe: Recipe, system: System) -> NDArray[np.bool_]:
+    """The atoms of the molecules that are free to turn: those of chains and
+    polysaccharides, not the chains of a crystal or a surface."""
+    if recipe.structure is not None:
+        return np.full(system.n_atoms, recipe.structure.type != "crystal")
+    kinds = {component.name: component.structure.type for component in recipe.components}
+    chain_of_atom = system.res_chain[system.resindex]
+    mobile = np.zeros(system.n_atoms, dtype=bool)
+    for entry in system.provenance.get("components", ()):
+        if kinds.get(entry["name"], "crystal") != "crystal":
+            first, last = entry["chains"]
+            mobile |= (chain_of_atom >= first) & (chain_of_atom < last)
+    return mobile
 
 
 def _ion_species(recipe: Recipe) -> tuple[str, str]:
@@ -606,6 +623,7 @@ def _export(
             name,
             allow_incomplete=entry.allow_incomplete,
             cutoff=entry.cutoff,
+            only_z=slab,
         )
     if entry.engine == "amber":
         return write_amber(
@@ -624,6 +642,7 @@ def _export(
         name,
         allow_incomplete=entry.allow_incomplete,
         cutoff=entry.cutoff,
+        only_z=slab,
     )
 
 
@@ -865,6 +884,7 @@ def _compose(
         placement = pack_components(
             bodies,
             lengths=(lengths.x, lengths.y, lengths.z),
+            padding=lengths.padding,
             tolerance=rules.tolerance,
             seed=recipe.seed,
             directory=packmol,
@@ -873,6 +893,7 @@ def _compose(
         placement = place(
             bodies,
             lengths=(lengths.x, lengths.y, lengths.z),
+            padding=lengths.padding,
             tolerance=rules.tolerance,
             attempts=rules.attempts,
             seed=recipe.seed,
@@ -1211,6 +1232,14 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                         f"the cut-off of {cutoff:.1f} A"
                         + (f" ({', '.join(engines)})" if engines else "")
                     )
+                # and each molecule against its own image
+                for text in molecule_image_problems(system, cutoff, _mobile(recipe, system)):
+                    said = (", ".join(engines) + ": " if engines else "") + text
+                    if "fits as it lies" in text:
+                        # true of most chains in a box fitted around them: a note
+                        log.append("note: " + said)
+                    else:
+                        unread.append(said)
 
     notes = [str(item.message) for item in caught] + unread
     if topology is not None and not topology.complete:

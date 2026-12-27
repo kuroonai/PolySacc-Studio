@@ -105,6 +105,138 @@ def minimum_image_problem(system: System, cutoff: float) -> str | None:
     )
 
 
+# A bond drawn longer than this (A) without an image belongs to a molecule
+# that was folded into the box: its extent cannot be read from the coordinates.
+_WHOLE_BOND = 4.0
+# The smallest molecule looked at: water and ions cannot reach their own image.
+_SMALLEST_MOLECULE = 10
+
+
+def molecule_image_problems(
+    system: System,
+    cutoff: float,
+    mobile: NDArray[np.bool_] | None = None,
+    most: int = 5,
+) -> list[str]:
+    """Molecules that come within the cut-off of their own periodic image.
+
+    ``minimum_image_problem`` compares the box with the cut-off. A box that
+    passes can still be too small for what is in it: a molecule whose extent
+    along a periodic direction plus the cut-off exceeds the width of the box
+    there has atoms within the cut-off of its own image, so it interacts
+    with itself (a long chain across a narrow box). A molecule bonded to its
+    own image along a direction is meant to be endless there and is not
+    looked at in that direction.
+
+    ``mobile`` marks the atoms of molecules that are free to turn (chains in
+    a solvent, not the chains of a crystal). Such a molecule that fits as it
+    lies, but whose length exceeds the smallest periodic width less the
+    cut-off, meets its image once it turns; that is reported as well. The
+    ``most`` largest cases are returned, largest first.
+    """
+    widths = box_widths(system)
+    if widths is None or system.n_bonds == 0:
+        return []
+    assert system.box is not None
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    n = system.n_atoms
+    first, second = system.bonds[:, 0], system.bonds[:, 1]
+    graph = coo_matrix((np.ones(len(first)), (first, second)), shape=(n, n))
+    count, label = connected_components(graph, directed=False)
+    size = np.bincount(label, minlength=count)
+    # a molecule is endless along the directions in which one of its bonds crosses the box
+    endless = np.zeros((count, 3), dtype=bool)
+    np.logical_or.at(endless, label[first], system.bond_image != 0)
+    within = np.all(system.bond_image == 0, axis=1)
+    drawn = np.linalg.norm(system.xyz[second] - system.xyz[first], axis=1)
+    folded = np.zeros(count, dtype=bool)
+    np.logical_or.at(folded, label[first], within & (drawn > _WHOLE_BOND))
+
+    matrix = np.asarray(system.box.matrix, dtype=float)
+    fractional = system.xyz @ np.linalg.inv(matrix)
+    low = np.full((count, 3), np.inf)
+    high = np.full((count, 3), -np.inf)
+    np.minimum.at(low, label, fractional)
+    np.maximum.at(high, label, fractional)
+    extent = (high - low) * np.asarray(widths)  # along each box vector, in A
+    # the length of a molecule: the diagonal of the box around it
+    corner_low = np.full((count, 3), np.inf)
+    corner_high = np.full((count, 3), -np.inf)
+    np.minimum.at(corner_low, label, system.xyz)
+    np.maximum.at(corner_high, label, system.xyz)
+    length = np.linalg.norm(corner_high - corner_low, axis=1)
+
+    periodic = np.asarray(system.box.periodic, dtype=bool)
+    looked = (size >= _SMALLEST_MOLECULE) & ~folded
+    atom_of = np.full(count, n, dtype=np.int64)
+    np.minimum.at(atom_of, label, np.arange(n))  # the first atom of each molecule
+
+    parts = system.provenance.get("components", ())
+
+    def named(molecule: int) -> str:
+        residue = int(system.resindex[atom_of[molecule]])
+        chain = int(system.res_chain[residue])
+        where = f"chain {system.chain_ids[chain]}"
+        for part in parts:  # a system of several components: the component says more
+            if part["chains"][0] <= chain < part["chains"][1]:
+                where = f"the component {part['name']}"
+        return f"a molecule of {size[molecule]} atoms in {where}"
+
+    found: list[tuple[float, str]] = []
+    for molecule in np.flatnonzero(looked):
+        name = named(int(molecule))
+        lies: list[tuple[float, str]] = []
+        free = [k for k in range(3) if periodic[k] and not endless[molecule, k]]
+        for k in free:
+            excess = extent[molecule, k] + cutoff - widths[k]
+            if excess <= 1e-6:
+                continue
+            span, width, axis = extent[molecule, k], widths[k], "abc"[k]
+            if span >= width:
+                how = "it is longer than the box and lies beside its own periodic image"
+            else:
+                how = (
+                    f"it comes within {width - span:.1f} A of its own periodic image, "
+                    f"closer than the cut-off of {cutoff:.1f} A"
+                )
+            lies.append(
+                (
+                    excess,
+                    f"{name} spans {span:.1f} A along {axis} of a box {width:.1f} A wide "
+                    f"there: {how}. Make the box at least {span + cutoff:.1f} A wide along "
+                    f"{axis}, or the molecule shorter",
+                )
+            )
+        if lies:
+            found.append(max(lies))
+        elif (
+            free
+            and mobile is not None
+            and mobile[atom_of[molecule]]
+            and not endless[molecule].any()
+        ):
+            narrow = min(free, key=lambda k: widths[k])
+            excess = length[molecule] + cutoff - widths[narrow]
+            if excess > 1e-6:
+                found.append(
+                    (
+                        excess - 1e6,  # after every molecule that reaches its image as it lies
+                        f"{name} is about {length[molecule]:.1f} A long and the box is "
+                        f"{widths[narrow]:.1f} A wide along {'abc'[narrow]}: it fits as it lies, "
+                        f"but can come within the cut-off of {cutoff:.1f} A of its own periodic "
+                        f"image when it turns or stretches (a box of "
+                        f"{length[molecule] + cutoff:.1f} A leaves room in every position)",
+                    )
+                )
+    found.sort(reverse=True)
+    texts = [text for _, text in found[:most]]
+    if len(found) > most:
+        texts.append(f"and {len(found) - most} more molecules like these")
+    return texts
+
+
 def is_periodic_molecule(system: System) -> bool:
     """True if a bond crosses the box, as in a chain bonded to its own image."""
     return bool(system.n_bonds and np.any(system.bond_image != 0))

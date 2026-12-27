@@ -306,11 +306,14 @@ class ComponentSpec(_Model):
 
 class BoxSpec(_Model):
     """Lengths of the box of a system of components, in angstrom, along the
-    directions in which no component is periodic."""
+    directions in which no component is periodic. A length that is left out
+    is taken from the pinned components: what they span along that direction
+    plus ``padding`` (angstrom) on each side."""
 
     x: float | None = Field(default=None, gt=0.0)
     y: float | None = Field(default=None, gt=0.0)
     z: float | None = Field(default=None, gt=0.0)
+    padding: float = Field(default=10.0, ge=0.0)
 
 
 class PlacementSpec(_Model):
@@ -430,6 +433,14 @@ class Recipe(_Model):
     structure_files: tuple[StructureFormat, ...] = ("pdb",)
     output: str = "."
     sweep: tuple[Variation, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_empty_box(cls, data: Any) -> Any:
+        # a box that says only what holds anyway is the same recipe as none
+        if isinstance(data, dict) and data.get("box") in ({}, {"padding": 10.0}):
+            return {key: value for key, value in data.items() if key != "box"}
+        return data
 
     @model_validator(mode="after")
     def _consistent(self) -> Recipe:

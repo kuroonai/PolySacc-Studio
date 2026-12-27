@@ -140,7 +140,7 @@ def test_what_is_refused(sheet, chain):
     with pytest.raises(PlacementError, match="fixed by a"):
         place([Pinned("a", sheet)], lengths=(30.0, None, 60.0))
     with pytest.raises(PlacementError, match="needs a length along z"):
-        place([Pinned("a", sheet)])
+        place([Packed("a", (chain,))], lengths=(40.0, 40.0, None))  # nothing to fit the box to
     with pytest.raises(PlacementError, match="different names"):
         place([Pinned("a", chain), Pinned("a", chain)], lengths=box)
     with pytest.raises(PlacementError, match="'c', which is not a pinned component"):
@@ -174,3 +174,58 @@ def test_a_molecule_longer_than_the_box_does_not_meet_itself():
         for vector in images:
             delta = system.xyz[:, None, :] - (system.xyz + vector)[None, :, :]
             assert float(np.sqrt((delta**2).sum(axis=2)).min()) >= 2.0
+
+
+def test_a_box_length_that_is_not_given_is_fitted_to_the_pinned_components(sheet, chain):
+    """Along a direction in which nothing is periodic and no length is given,
+    the box is what the pinned components span plus the padding on each side;
+    their positions there say where they lie relative to each other."""
+    thick = float(np.ptp(sheet.xyz[:, 2]))
+    lower = Pinned("lower", sheet, (None, None, 5.0))
+    upper = Pinned("upper", sheet, (None, None, 45.0))
+    done = place([lower, upper], padding=8.0)
+    height = float(done.box.matrix[2, 2])
+    assert height == pytest.approx(40.0 + thick + 16.0)
+    low, high = done.pinned["lower"].xyz[:, 2], done.pinned["upper"].xyz[:, 2]
+    assert low.min() == pytest.approx(8.0) and high.max() == pytest.approx(height - 8.0)
+    assert high.mean() - low.mean() == pytest.approx(40.0, abs=1e-6)
+    # a length that is given wins, and positions are then places in the box
+    lower, upper = (
+        Pinned("lower", sheet, (None, None, 15.0)),
+        Pinned("upper", sheet, (None, None, 55.0)),
+    )
+    given = place([lower, upper], lengths=(None, None, 90.0))
+    assert float(given.box.matrix[2, 2]) == 90.0
+    z = given.pinned["lower"].xyz[:, 2]
+    assert (z.min() + z.max()) / 2.0 == pytest.approx(15.0)
+    # one component alone, with no position: in the middle of its own box
+    alone = place([Pinned("a", chain)], padding=6.0)
+    size = np.ptp(chain.xyz, axis=0)
+    assert np.diag(alone.box.matrix) == pytest.approx(size + 12.0)
+    assert alone.pinned["a"].xyz.min(axis=0) == pytest.approx([6.0, 6.0, 6.0])
+
+
+def test_the_components_lie_inside_the_box(sheet, chain):
+    """A periodic component is centred along its periodic directions (its
+    atoms reach a little over both borders alike, because its molecules are
+    kept whole), and a copy placed at random lies wholly inside the box
+    where it fits."""
+    done = place(
+        [Pinned("sheet", sheet, (None, None, 10.0)), Packed("chains", (chain,) * 6)],
+        lengths=(None, None, 60.0),
+        seed=4,
+    )
+    lengths = np.diag(done.box.matrix)
+    surface = done.pinned["sheet"].xyz
+    for axis in (0, 1):
+        over = -surface[:, axis].min()
+        assert over == pytest.approx(surface[:, axis].max() - lengths[axis]) and over < 4.0
+        middle = (surface[:, axis].min() + surface[:, axis].max()) / 2.0
+        assert middle == pytest.approx(lengths[axis] / 2.0, abs=1e-6)
+    assert len(done.systems) == 7
+    for copy in done.systems[1:]:
+        assert np.all(copy.xyz.min(axis=0) >= -1e-9)
+        assert np.all(copy.xyz.max(axis=0) <= lengths + 1e-9)
+    # a copy that is longer than the box in a direction is still placed
+    long = place([Packed("chains", (chain,))], lengths=(60.0, 60.0, 8.0), seed=1)
+    assert len(long.systems) == 1

@@ -334,8 +334,15 @@ class ComposerPanel(QGroupBox):
             self.box_set[axis].setChecked(True)
             self.box_set[axis].setToolTip(
                 "Off along a direction in which a pinned component is periodic: the box "
-                "has the length of that component there"
+                "has the length of that component there. Off along another direction: "
+                "the box is fitted to the pinned components, with the padding below"
             )
+        self.padding = _number(0.0, 1000.0, 10.0, 1.0)
+        self.padding.setSuffix(" A")
+        self.padding.setToolTip(
+            "Free space on each side of the pinned components along a direction whose "
+            "box length is not set: the box is what they span there plus twice this"
+        )
         self.tolerance = _number(0.1, 10.0, 2.0, 0.1)
         self.tolerance.setSuffix(" A")
         self.tolerance.setToolTip(
@@ -354,6 +361,7 @@ class ComposerPanel(QGroupBox):
             "Box lengths",
             _line(*(w for axis in "xyz" for w in (self.box_set[axis], self.box[axis]))),
         )
+        box_form.addRow("Padding of a fitted length", self.padding)
         box_form.addRow("Tolerance", self.tolerance)
         box_form.addRow("Tries for a copy", self.attempts)
         box_form.addRow("Placed by", self.packer)
@@ -445,6 +453,8 @@ class ComposerPanel(QGroupBox):
             self.position_set[axis].toggled.connect(self._edited)
             self.rotation[axis].valueChanged.connect(self._edited)
             self.box[axis].valueChanged.connect(self.changed)
+            if axis == "x":
+                self.padding.valueChanged.connect(self.changed)
             self.box_set[axis].toggled.connect(self._box_changed)
         for signal in (
             self.tolerance.valueChanged,
@@ -825,6 +835,8 @@ class ComposerPanel(QGroupBox):
         """The keys ``components``, ``box``, ``placement`` and ``ions`` of a
         recipe, and under ``within`` the region of the solvent."""
         box = {axis: self.box[axis].value() for axis in "xyz" if self.box_set[axis].isChecked()}
+        if self.padding.value() != 10.0:
+            box["padding"] = self.padding.value()
         placement = {
             "tolerance": self.tolerance.value(),
             "attempts": self.attempts.value(),
@@ -877,6 +889,7 @@ class ComposerPanel(QGroupBox):
             # a length the recipe does not give is the usual one, not the last system's
             self.box[axis].setValue(box[axis] if box.get(axis) is not None else 60.0)
             self.box[axis].setEnabled(self.box_set[axis].isChecked())
+        self.padding.setValue(box.get("padding", 10.0))
         placement = recipe.get("placement") or {}
         self.tolerance.setValue(placement.get("tolerance", 2.0))
         self.attempts.setValue(placement.get("attempts", 1000))

@@ -108,6 +108,15 @@ redo in the window, menus on a right click in the other lists, a build that is n
 longer wanted is stopped (`core/cancel.py`), and a release workflow that publishes with
 Linux and Windows when macOS has no runner (the macOS image is added by running the
 failed jobs again).
+After 0.4.2 (2026-12-26, not yet released; `CHANGELOG.md`, "Unreleased"): the box of a
+system is fitted to its pinned components (`box.padding`) and the components lie
+inside it; each molecule is checked against its own periodic image; starter inputs
+for equilibration also for LAMMPS, CHARMM and NAMD; unique CHARMM segment names in
+systems of several components (a fault found by the fourth validation system, two
+slabs with chains, water and ions). Next version, by the user's instruction of
+2026-12-26: visualization, all six steps of `docs/design/VISUALIZATION.md` (figure
+file, `polysacc figure`, tab Figure, image export as PNG, PDF, JPEG and more; no
+trajectories; VTK may be required), then website, manual and a release.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

@@ -3,6 +3,54 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
+## Unreleased
+
+- Starter inputs for equilibration for LAMMPS (`in.nvt`, `in.npt`), CHARMM
+  (`charmm_nvt.inp`, `charmm_npt.inp`) and NAMD (`namd_nvt.conf`,
+  `namd_npt.conf`), written for every structure with a box, as GROMACS and
+  AMBER already had: 100 ps at constant volume, then 100 ps at constant
+  pressure, at 300 K with a time step of 2 fs and the bonds to hydrogen held
+  fixed. Each reads what the step before it wrote. For a surface slab only
+  the height of the box changes at constant pressure. The commands and the
+  settings are in `docs/EXPORT.md`, "Equilibration after the minimization".
+- **Corrected: CHARMM input of a system with two components whose chains
+  are bonded across the box** (two surface slabs, since 0.4.0). Both
+  components number their chains alike, the segment names of the CHARMM
+  files repeated, and CHARMM applied the bonds across the box of the first
+  component twice and those of the second not at all: wrong energies at the
+  start (found by the comparison of the engines on the new fourth system).
+  Chains whose name is taken are now called `S` and their number in the
+  system. NAMD, GROMACS, LAMMPS and AMBER files were not affected, nor were
+  structures of one component.
+- Systems of several components: a box length that is not given, along a
+  direction in which no component is periodic, is fitted to the pinned
+  components: what they span plus `box.padding` (10 A by default) on each
+  side. Tutorial 13 no longer types the height of its box. A typed length
+  is used as before.
+- The components lie inside the box: a periodic component is centred along
+  its periodic directions (it kept the coordinates it was built with, a few
+  angstrom to one side), and a copy placed at random lies wholly inside the
+  box where it fits (only its centre did). **The files of an existing
+  recipe of a system with a seed differ from those of 0.4.2**; they are as
+  valid. Recipes of one structure are not affected.
+- Tutorial 13 has slabs of five unit cells (four before), so that its chains
+  stay clear of their own periodic images: 21,956 atoms, box 51.90 x 47.73
+  x 109.92 A.
+- Each molecule is checked against its own periodic image. A box can be
+  wide enough for the cut-off and still too small for a long chain in it:
+  a molecule whose extent along a periodic direction plus the cut-off
+  exceeds the width of the box there is named in a warning, with the
+  component it belongs to and the width that would do. A chain or
+  polysaccharide that fits as it lies but would meet its image when it
+  turns is named as well. Chains bonded to their own image, water and ions
+  are not looked at (`polysacc.export.molecule_image_problems`).
+- `validation/`: a fourth reference system for the comparison of the
+  engines, a system of several components: two sulfated (110) surfaces,
+  three chains of methyl cellulose, water and sodium between them (35,100
+  atoms; `tools/engine_energies/slabs_with_chains.yaml`). The figures are
+  drawn with colours that stay apart for readers with a colour-vision
+  deficiency, a line style for each engine and black text, as PNG and PDF.
+
 ## 0.4.2 (2026-12-26)
 
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) in the menu Edit take back and

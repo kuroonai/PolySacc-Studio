@@ -42,6 +42,7 @@ from polysacc.export.common import (
     check,
     check_cutoff,
     find_waters,
+    is_periodic_molecule,
     pairs_14,
     with_reduced_box,
     write_text,
@@ -219,6 +220,13 @@ def _build(system: System, topology: Topology) -> tuple[str, str, dict[str, floa
     return "\n".join(data) + "\n", "\n".join(settings) + "\n", factors
 
 
+_KINDS = {
+    "min": "minimization",
+    "nvt": "constant-volume equilibration (100 ps, 300 K)",
+    "npt": "constant-pressure equilibration (100 ps, 300 K, 1 atm)",
+}
+
+
 def format_lammps_input(
     system: System,
     topology: Topology,
@@ -226,17 +234,32 @@ def format_lammps_input(
     factors: dict[str, float],
     water_types: tuple[int, int] | None = None,
     cutoff: float | None = None,
+    kind: str = "min",
+    only_z: bool = False,
 ) -> str:
-    """A starter input: styles, the data and settings files, a minimization.
+    """A starter input: styles, the data and settings files, and a
+    minimization (``kind`` ``min``) or 100 ps at 300 K at constant volume
+    (``nvt``) or at 1 atm (``npt``).
 
     ``cutoff`` (angstrom) replaces the usual cut-off of the force field: 12 A
     with the switch starting 2 A before it for CHARMM36, 10 A for GLYCAM06.
+
+    The dynamics use the settings of the GROMACS and AMBER starter files: a
+    time step of 2 fs with the bonds to hydrogen held fixed (``fix shake``,
+    which also holds water rigid), 300 K, 50 000 steps. ``nvt`` starts from
+    the structure ``in.min`` wrote, ``npt`` from that of ``nvt``. With
+    ``only_z`` (a surface slab) the box changes along z only; with chains
+    bonded across the box each box length changes on its own.
     """
     check_cutoff(cutoff)
+    if kind not in ("min", "nvt", "npt"):
+        raise ExportError(f"unknown run kind {kind!r}")
+    if kind != "min" and system.box is None:
+        raise ExportError("the nvt and npt inputs need a periodic box")
     charmm = topology.family == "charmm"
     periodic = system.box is not None
     lines = [
-        f"# minimization input written by PolySacc Studio {__version__}; review before use",
+        f"# {_KINDS[kind]} input written by PolySacc Studio {__version__}; review before use",
         "units           real",
         "atom_style      full",
         f"boundary        {'p p p' if periodic else 'f f f'}",
@@ -275,7 +298,48 @@ def format_lammps_input(
             "pair_modify     mix arithmetic" + (" tail yes" if periodic else ""),
             f"special_bonds   lj 0.0 0.0 {factors['lj']:.10g} coul 0.0 0.0 {factors['coul']:.10g}",
         ]
-    lines += [f"read_data       {name}.data", f"include         {name}.settings"]
+    start = {"min": name, "nvt": f"{name}_min", "npt": f"{name}_nvt"}[kind]
+    lines += [f"read_data       {start}.data", f"include         {name}.settings"]
+    if periodic and kind != "min":
+        lines.append("kspace_style    pppm 1.0e-5")
+    if kind != "min":
+        # bonds to hydrogen by the mass of hydrogen; the angle of water makes it rigid
+        held = "m 1.008" + ("" if water_types is None else f" a {water_types[1]}")
+        lines += [
+            "# bonds to hydrogen are held fixed, as the time step of 2 fs needs"
+            + ("" if water_types is None else "; water is rigid"),
+            f"fix             constraints all shake 1.0e-6 200 0 {held}",
+            "timestep        2.0",
+            "thermo          500",
+            "thermo_style    custom step temp pe ke etotal press vol lx ly lz",
+        ]
+        if kind == "nvt":
+            lines += [
+                "# change the number 20261 for another set of starting velocities",
+                "velocity        all create 300.0 20261 dist gaussian mom yes rot no",
+                "fix             thermostat all nvt temp 300.0 300.0 100.0",
+            ]
+        else:
+            if only_z:
+                lines.append(
+                    "# a surface slab: the box changes along z only, so x and y keep the lattice"
+                )
+                coupling = "z 1.0 1.0 1000.0"
+            elif is_periodic_molecule(system):
+                lines.append("# chains bonded across the box: each box length changes on its own")
+                coupling = "aniso 1.0 1.0 1000.0"
+            else:
+                coupling = "iso 1.0 1.0 1000.0"
+            lines.append(f"fix             barostat all npt temp 300.0 300.0 100.0 {coupling}")
+        lines += [
+            "# a text trajectory, which every LAMMPS program can write",
+            f"dump            trajectory all custom 5000 {name}_{kind}.lammpstrj "
+            "id type x y z ix iy iz",
+            "run             50000   # 100 ps",
+            f"write_data      {name}_{kind}.data" + (" pair ij" if topology.pairs else ""),
+            "",
+        ]
+        return "\n".join(lines)
     if water_types is not None:
         lines += [
             "# water is flexible during this minimization. For dynamics hold it rigid:",
@@ -301,8 +365,11 @@ def write_lammps(
     *,
     allow_incomplete: bool = False,
     cutoff: float | None = None,
+    only_z: bool = False,
 ) -> dict[str, Path]:
-    """Write ``name.data``, ``name.settings`` and the starter input ``in.min``."""
+    """Write ``name.data``, ``name.settings`` and the starter inputs: ``in.min``
+    and, for a structure with a box, ``in.nvt`` and ``in.npt``. ``only_z`` (a
+    surface slab) makes ``in.npt`` change the box along z only."""
     check(system, topology, allow_incomplete)
     system = with_reduced_box(system)
     system, topology = arrange_residues(system, topology)
@@ -314,6 +381,8 @@ def write_lammps(
         "settings": directory / f"{name}.settings",
         "input": directory / "in.min",
     }
+    if system.box is not None:
+        files["nvt"], files["npt"] = directory / "in.nvt", directory / "in.npt"
     write_text(files["data"], data)
     write_text(files["settings"], settings)
     water_types = (
@@ -324,4 +393,10 @@ def write_lammps(
     write_text(
         files["input"], format_lammps_input(system, topology, name, factors, water_types, cutoff)
     )
+    for kind in ("nvt", "npt"):
+        if kind in files:
+            text = format_lammps_input(
+                system, topology, name, factors, water_types, cutoff, kind, only_z
+            )
+            write_text(files[kind], text)
     return files

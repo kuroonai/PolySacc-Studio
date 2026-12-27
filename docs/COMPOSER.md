@@ -27,7 +27,7 @@ components:
     type: crystal
     crystal: cellulose_Ibeta
     slab: {hkl: [1, 1, 0], width: 4, layers: 4}
-    repeats: 4
+    repeats: 5
     periodic_chain: true
   functionalize:                 # the keys of a recipe's `functionalize`
     steps:
@@ -45,7 +45,7 @@ components:
   copies: 4
   place:
     region: {between: [lower, upper]}
-box: {z: 120.0}
+box: {padding: 10.0}
 solvate:
   within: {between: [lower, upper]}
 forcefield: {id: glycam06}
@@ -92,9 +92,9 @@ place:
 ```
 
 `position` is where the centre of the component's bounding box goes. An axis
-left out (`null`) keeps the coordinate the component was built with in a
-direction in which it is periodic, and puts it at the middle of the box
-otherwise. `rotation` turns the component about that centre: first about x,
+left out (`null`) puts it at the middle of the box (a periodic component
+fills the box in its periodic directions; its atoms then reach over both
+borders by the same small amount, because its molecules are kept whole). `rotation` turns the component about that centre: first about x,
 then about y, then about z (the axes of the box).
 
 A component that is periodic (a slab, a periodic crystal, infinite chains)
@@ -137,12 +137,28 @@ copy lies inside its region. Only pinned components can be named.
 
 Along a direction in which a pinned component is periodic, the box has the
 length of that component, and `box` must not give one. Along the other
-directions `box` gives the lengths:
+directions `box` gives the lengths, or they are fitted:
 
 ```yaml
 box: {z: 120.0}            # two periodic slabs fix x and y
 box: {x: 70, y: 70, z: 70} # chains only
+box: {padding: 10.0}       # z fitted to the pinned components
 ```
+
+A length that is left out, along a direction in which no component is
+periodic, is taken from the pinned components: what they span there plus
+`padding` (default 10 A, the default of `structure.padding`) on each side.
+Their positions along such a direction say where they lie relative to each
+other; the whole is moved so that the lowest atom is `padding` above the
+bottom of the box. Two slabs then keep 2 x `padding` of empty space between
+their backs across the top of the box; do not make it smaller than the
+cut-off unless the backs are meant to interact. A system without a pinned
+component has nothing to fit the box to and needs all three lengths.
+
+Components placed at random lie wholly inside the box wherever they fit
+(until version 0.4.2 only their centres did, and a periodic component kept
+the coordinates it was built with; the files of an older recipe with a seed
+therefore differ from those written now, and are as valid).
 
 Two periodic components in one box must have the same box vectors along
 their periodic directions (within 0.01 A). Two copies of the same slab do;
@@ -219,10 +235,10 @@ component chains (4 placed at random):
   each of the 4 copies is built anew with its own random numbers; the lines above are those of the first
 
 placement: every component is a rigid body; no two atoms of different bodies are closer than 2 A, periodic images included
-  smallest distance between two bodies: 2.20 A
-  lower: pinned, centre at 18.07 23.78 14.00 A
-  upper: pinned, centre at 18.07 23.78 76.00 A
-  chains: 4 copies in z from 27.96 to 62.04 A, 7 placements tried
+  smallest distance between two bodies: 3.35 A
+  lower: pinned, centre at 25.95 23.87 23.96 A
+  upper: pinned, centre at 25.95 23.87 85.96 A
+  chains: 4 copies in z from 37.92 to 72.00 A, 15 placements tried
   formal charge: lower +0, upper +0, chains +0
 ```
 
