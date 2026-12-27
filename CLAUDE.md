@@ -6,7 +6,7 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Version 0.4.2 was tagged on 2026-12-26 (0.3.1, 0.4.0 and 0.4.1 on 2026-12-23, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
+**Version 0.5.0 was tagged on 2026-12-27 (0.4.2 on 2026-12-26; 0.3.1, 0.4.0 and 0.4.1 on 2026-12-23, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
 open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
@@ -119,7 +119,9 @@ slabs with chains, water and ions). By the user's instruction of
 as PNG, JPEG, TIFF, PDF, SVG and EPS, a turning movie, 3D model files; the new package
 `polysacc.draw`; tutorial 15; no trajectories; drawing needs `polysacc[gui]`, which now
 includes Pillow; the tests that draw run only where those packages are, not in CI).
-After it, by the same instruction: website, manual and a release.
+Released as version 0.5.0 on 2026-12-27 by the same instruction, with the manual
+(chapter on figures, new first page from `docs/manual/figures/cover.yaml`) and the
+website (page Features) brought up to it.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

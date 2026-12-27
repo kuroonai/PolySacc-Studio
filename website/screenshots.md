@@ -52,6 +52,18 @@ it lists what can be done with it.
 Six chains placed at random, each a different coil, with sodium and chloride
 ions ([tutorial 14](tutorials/14_chains_in_salt_water.md)).
 
+## Figures
+
+![The tab Figure](img/window_figure.png)
+
+The tab Figure draws the structure of the form for a paper or a talk:
+layers of atoms with their own style and colour, a colour key, a scale bar,
+and the image at a stated size and resolution
+([tutorial 15](tutorials/15_figures.md)).
+
+![The cross-section as a line drawing](tutorials/figures/15_cross_section.png){ width="48%" }
+![The crystal as a surface with its groups](tutorials/figures/15_groups.png){ width="48%" }
+
 ## Settings
 
 ![Settings: force fields](img/settings_forcefields.png){ width="70%" }

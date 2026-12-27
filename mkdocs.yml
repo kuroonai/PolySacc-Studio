@@ -41,9 +41,11 @@ markdown_extensions:
   - toc: {permalink: true}
 nav:
   - Home: index.md
+  - Features: features.md
   - Install: install.md
   - First steps: first_steps.md
   - Systems of components: composer.md
+  - Figures: reference/FIGURES.md
   - Screenshots: screenshots.md
   - Tutorials:
       - Overview: tutorials/index.md
@@ -61,6 +63,7 @@ nav:
       - 12 Chitosan: tutorials/12_chitosan.md
       - 13 Surfaces with chains: tutorials/13_slabs_with_chains.md
       - 14 Chains in salt water: tutorials/14_chains_in_salt_water.md
+      - 15 Figures for a paper: tutorials/15_figures.md
   - Reference:
       - Command line: reference/CLI.md
       - The window: reference/GUI.md

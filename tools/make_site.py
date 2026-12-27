@@ -27,6 +27,7 @@ REFERENCE = (
     "BUILDER.md",
     "POLYMERS.md",
     "COMPOSER.md",
+    "FIGURES.md",
     "FORCEFIELDS.md",
     "EXPORT.md",
 )

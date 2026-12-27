@@ -1,0 +1,31 @@
+# The picture on the first page of the manual:
+#   polysacc figure docs/manual/figures/cover.yaml
+# A sulfated nanocrystal (the model of tutorial 15) as atoms and bonds: on the
+# left seen down the chains, on the right from the side, the chains upright.
+# Hydrogens on carbon and the sodium ions are left out.
+kind: figure
+source: ../../tutorials/recipes/15_figures.yaml
+layers:
+- name: crystal
+  select: {kind: [polymer], modification: [none], hydrogens: polar}
+  style: sticks
+  colour: element
+  carbon: '#5E7C8A'
+  bond_radius: 0.2
+- name: sulfate
+  select: {modification: [sulfate]}
+  style: ball_and_stick
+  atom_scale: 1.3
+  bond_radius: 0.2
+- name: sodium
+  select: {kind: [ion]}
+  show: false
+light: {preset: soft, ambient_occlusion: true, outline: 0.4}
+panels:
+- {camera: {along: -z, zoom: 1.0}}
+- {camera: {along: x, up: z, zoom: 0.88}}
+columns: 2
+annotations:
+  scale_bar: {length: 10.0}
+size: {width: 170.0, height: 95.0, unit: mm, dpi: 300.0}
+output: {format: png, file: cover.png}

@@ -42,6 +42,9 @@ excludes = [
     "PySide6.QtMultimedia", "PySide6.Qt3DCore", "PySide6.QtCharts", "PySide6.QtDataVisualization",
     "PySide6.QtDesigner", "PySide6.QtBluetooth", "PySide6.QtSql", "PySide6.QtTest",
     "tkinter", "IPython", "pytest", "hypothesis", "openmm",
+    # development tools. PyVista loads its mypy plug-in whenever mypy is found,
+    # and a bundle built where mypy is installed would hold half of it and fail.
+    "mypy", "mypyc", "ruff",
 ]  # fmt: skip
 hidden = ["vtkmodules.all", "pyvistaqt"]
 

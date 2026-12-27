@@ -3,7 +3,7 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
-## Unreleased
+## 0.5.0 (2026-12-27)
 
 - **Figures.** Pictures of a model for a paper, from the program that built
   it (`docs/FIGURES.md`, tutorial 15):
@@ -37,6 +37,17 @@ All notable changes to PolySacc Studio. Versions follow
     the layers as chains).
   - Drawing needs the optional install `polysacc[gui]`, which now names
     Pillow. New package `polysacc.draw`.
+  - The feature was audited before the release by a code review and by
+    testers of the tab and of the command; the faults they found are
+    corrected and have tests (`tests/test_figure.py`,
+    `tests/test_figure_draw.py`).
+- Manual: a chapter "Figures for papers and talks", the earlier chapters
+  name the figures where they belong, and a new picture on the first page
+  (`docs/manual/figures/cover.yaml`). Website: a page Features, a fuller home
+  page and first steps.
+- Installers: a bundle built where mypy is installed no longer fails when it
+  draws (PyVista loads its mypy plug-in whenever mypy is found); the
+  development tools are left out of the bundle.
 - Starter inputs for equilibration for LAMMPS (`in.nvt`, `in.npt`), CHARMM
   (`charmm_nvt.inp`, `charmm_npt.inp`) and NAMD (`namd_nvt.conf`,
   `namd_npt.conf`), written for every structure with a box, as GROMACS and

@@ -16,7 +16,7 @@
 \usepackage{caption}
 \usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!55!black,citecolor=black]{hyperref}
 
-\graphicspath{{figures/}}
+\graphicspath{{figures/}{../tutorials/figures/}}
 \setlength{\parindent}{0pt}
 \setlength{\emergencystretch}{3em}
 \setlength{\parskip}{0.55em}
@@ -59,17 +59,18 @@
 % ---------------------------------------------------------------- title
 \begin{titlepage}
 \centering
-\vspace*{2.5cm}
+\vspace*{1.6cm}
 {\Huge\bfseries PolySacc Studio\par}
 \vspace{0.6cm}
 {\Large User manual\par}
 \vspace{0.4cm}
-{\large Version 0.4.2 (December 2026)\par}
+{\large Version 0.5.0 (December 2026)\par}
 \vspace{1.2cm}
-\includegraphics[width=0.62\textwidth]{structure_end.png}\par
-\vspace{0.2cm}
-{\small A sulfated cellulose I$\beta$ nanocrystal with sodium counterions, seen along the
-chain axis.\par}
+\includegraphics[width=0.94\textwidth]{cover.png}\par
+\vspace{0.3cm}
+{\small A sulfated cellulose I$\beta$ nanocrystal as atoms and bonds. Left: seen down
+the chains,\\ where the hydrogen-bonded sheets stand side by side. Right: from the side,
+the chains upright.\\ Sulfate groups as balls; drawn with \code{polysacc figure}.\par}
 \vfill
 {\large Builds polysaccharide structures, functionalizes them, and writes\\
 ready-to-run structure and parameter files for\\
@@ -103,6 +104,7 @@ build a first system in ten minutes & Chapter~\ref{sec:quick} \\
 know what a setting means & Chapters~\ref{sec:build} (structures),
   \ref{sec:func} (groups) and \ref{sec:export} (force field, water, files) \\
 find a button or a menu & Chapter~\ref{sec:window} \\
+make a picture of a model for a paper or a talk & Chapter~\ref{sec:figures} \\
 find an option or a recipe key & Chapters~\ref{sec:cli} and \ref{sec:recipe} \\
 understand a warning & Chapter~\ref{sec:problems} \\
 follow a complete worked example & the tutorials in \code{docs/tutorials} \\
@@ -149,8 +151,8 @@ Seed & the number that fixes every random choice; the same seed gives the same f
 
 \subsection{What works in this version}
 
-This is a development version. Cellulose is the supported case from start to finish;
-other polysaccharides are partly in place.
+Cellulose is the supported case from start to finish: crystals, surfaces, groups,
+force fields, files and pictures. Other polysaccharides are built as single molecules.
 
 \begin{itemize}
 \item \textbf{Cellulose crystals} of any size from published crystal structures:
@@ -182,6 +184,13 @@ other polysaccharides are partly in place.
   you set.
 \item \textbf{Running}: the starter minimization can be started in the simulation
   programs installed on your computer, from the window or the command line.
+\item \textbf{Figures} (Chapter~\ref{sec:figures}; since version 0.5.0): pictures of a
+  model at a stated size and resolution, as PNG, JPEG, TIFF, PDF, SVG or EPS; drawing
+  styles, molecular surfaces, colouring by group, face, charge or exposure, hydrogen
+  bonds, labels, a scale bar and a colour key, several views in one picture, a
+  turning movie and 3D model files. A figure is described by a small text file and
+  drawn from the tab \menu{Figure} or with \code{polysacc figure}, the same each
+  time.
 \end{itemize}
 
 \subsection{What it does not do yet}
@@ -192,6 +201,8 @@ other polysaccharides are partly in place.
 \item Parameter sweeps from the window (they run from the command line).
 \item Equilibration and production runs. The program writes the inputs and can start
   the energy minimization; the simulation itself is yours to run.
+\item Pictures of a trajectory. A figure shows one structure: a recipe, or one
+  structure file such as the last frame of a simulation.
 \end{itemize}
 
 % ---------------------------------------------------------------- 2
@@ -251,7 +262,9 @@ python -m pip install ".[gui]"
 \end{lstlisting}
 
 Without \code{[gui]} only the library and the command line are installed (NumPy,
-SciPy, PyYAML, pydantic). The window adds PySide6 (Qt~6), VTK, PyVista and pyvistaqt.
+SciPy, PyYAML, pydantic). The window adds PySide6 (Qt~6), VTK, PyVista and pyvistaqt,
+and Pillow for the figures. \code{polysacc figure} needs these packages as well; only a
+line drawing written as PDF, SVG or EPS is drawn with Pillow alone.
 The environment must be active in every new terminal before \code{polysacc} is found.
 
 \subsection{Building the installers from the source}\label{sec:installers}
@@ -1039,6 +1052,9 @@ each stage (Figure~\ref{fig:window}).
 \item Press \menu{Build and export}. The log lists the files written.
 \item Optional: \menu{Build > Run the minimization in > GROMACS}
   (Section~\ref{sec:running}).
+\item Optional: a picture for your notes or a paper. Turn the model in the 3D view as
+  you want it, press \menu{Figure...} there, choose a preset on the tab
+  \menu{Figure} and press \menu{Save image...} (Chapter~\ref{sec:figures}).
 \end{enumerate}
 
 \menu{File > Save recipe} stores the form as a recipe file that \code{polysacc run}
@@ -1078,6 +1094,12 @@ gromacs/  cnc.top cnc.gro em.mdp nvt.mdp npt.mdp
 Each command runs the whole recipe again, so the files always belong together.
 Add \code{--dry-run} to any of the commands to see what it would do and write nothing.
 
+A picture of the same model, 85~mm wide at 600 dots per inch, seen down the chains:
+
+\begin{lstlisting}
+polysacc figure my_cnc/recipe.yaml --preset publication --along -z -o cnc.png --width 85 --height 70 --dpi 600
+\end{lstlisting}
+
 \subsection{What to do with the files}
 
 \begin{enumerate}
@@ -1092,6 +1114,8 @@ Add \code{--dry-run} to any of the commands to see what it would do and write no
   the output to what your study needs.
 \item Keep the recipe and the log with the simulation. They are the record of how the
   system was made, and the recipe rebuilds it exactly.
+\item For a picture of the structure after the simulation, give its last frame to
+  \code{polysacc figure} as a PDB or GRO file (Chapter~\ref{sec:figures}).
 \end{enumerate}
 
 % ---------------------------------------------------------------- 4
@@ -2255,8 +2279,11 @@ System & only for a system of several components, as page 2, before Structure: t
 
 The form is on the left, one page per stage: \menu{1 Project}, \menu{2 Structure},
 \menu{3 Modifications}, \menu{4 Force field and files}; for a system of several
-components \menu{2 System} comes second and the others move down by one. The summary of the structure,
-the 3D view and the log are on the right. The mouse wheel scrolls the page; a box with
+components \menu{2 System} comes second and the others move down by one. The summary of the structure
+is on the right, and below it four tabs: \menu{3D view} (the model as you work on it),
+\menu{Figure} (pictures for papers and talks, Chapter~\ref{sec:figures}),
+\menu{Layout} (the components of a system as rectangles, Section~\ref{sec:system}) and
+\menu{Log}. The mouse wheel scrolls the page; a box with
 choices or a number changes with the wheel only after you have clicked it.
 
 The 3D view can be given more of the window. The arrow on the narrow strip between the
@@ -2274,9 +2301,10 @@ Menu & Contents \\
 File & new, open, recently opened recipes, save, open the output folder, quit \\
 Edit & undo (Ctrl+Z) and redo (Ctrl+Y) of the changes of the form, up to 100 steps;
   add a modification step; Settings \\
-View & go to a page (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); hide the
-  form (F9) or the summary (F10); largest 3D view (F11); drawing style, colouring,
-  hydrogens, solvent, box; reset the view; save an image \\
+View & go to a page (Ctrl+1 to Ctrl+4), the 3D view (F3), the log (F4) or the tab
+  Figure (F6); hide the form (F9) or the summary (F10); largest 3D view (F11); drawing
+  style, colouring, hydrogens, solvent, box; reset the view; make a figure of this
+  view \\
 Build & update the preview (F5); update while editing; check the recipe (Ctrl+T);
   build and export (Ctrl+B); run the minimization; stop the running program \\
 Tools & Settings; the installation report; what can be named in a recipe \\
@@ -2322,6 +2350,8 @@ Look along x, y, z & views along the box directions with $z$ upwards. Along $x$ 
   view down the chains of a crystal; along $y$ shows a slab from the side; along $z$
   looks down on its surface \\
 Details & shows or hides the box with the details of what is selected \\
+Figure... & opens the tab \menu{Figure} with the model seen as it is here, to write a
+  picture at a stated size (Chapter~\ref{sec:figures}) \\
 \bottomrule
 \end{tabularx}
 
@@ -2340,6 +2370,166 @@ Measure & two atoms give a distance, three an angle, four a torsion \\
 
 \menu{Use in a modification step...} opens a new step limited to what is selected: a
 site, a residue, a chain or a crystal face.
+
+% ---------------------------------------------------------------- figures
+\section{Figures for papers and talks}\label{sec:figures}
+
+The 3D view is for building. Pictures for a paper are made by a second tool: the
+tab \menu{Figure} of the window, and the command \code{polysacc figure}, which draw
+the same thing from the same description. A picture is described by a \emph{figure
+file}, so that it can be drawn again, unchanged, when the model changes.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{window_figure.png}
+\caption{The tab Figure with the nanocrystal of tutorial~15: three layers (the
+crystal as sticks, the sulfate groups as balls and sticks, the sodium ions as
+spheres), a colour key and a scale bar. The picture has the shape of the image that
+will be written.}\label{fig:figure}
+\end{figure}
+
+\subsection{From the command line}
+
+\begin{lstlisting}
+polysacc figure recipe.yaml -o cnc.png
+polysacc figure recipe.yaml --preset publication -o cnc.tif --width 85 --height 64 --dpi 600
+polysacc figure recipe.yaml --preset diagram -o cnc.pdf --along -z
+polysacc figure after_md.gro --preset surface
+polysacc figure figure.yaml
+\end{lstlisting}
+
+\code{FILE} is a recipe (the model is built in memory, without a force field), a
+structure file (PDB, GRO, CIF with every atom, XYZ) or a figure file. The ending of
+\code{-o} names the format: PNG, JPEG, TIFF, PDF, SVG or EPS. The size is given in
+mm, cm, inches or pixels with a resolution in dots per inch, which is written into
+the file; type sizes and line widths are in points at that size, so a picture made
+for a column 85~mm wide has 8-point letters in print. \code{--save-figure FILE}
+writes the figure file of what was drawn, \code{--movie turn.gif} a turn of the
+model, and \code{--geometry model.glb} the model for Blender and other programs.
+Drawing needs the packages of the window (\code{pip install "polysacc[gui]"}; the
+installers have them).
+
+\begin{tabularx}{\textwidth}{@{}P{3.4cm}L@{}}
+\toprule
+Preset & The look \\
+\midrule
+\code{publication} & white background, matte, soft shadows in the hollows, 85~mm wide
+  at 600~dpi \\
+\code{diagram} & sticks in flat colours with black edges; stays a drawing of lines
+  and circles in PDF, SVG and EPS, which can be edited in Inkscape or Illustrator \\
+\code{presentation\_dark} & black background, glossy, 1920 $\times$ 1080 pixels \\
+\code{surface} & the solvent-excluded surface, coloured by modification \\
+\code{rings} & each sugar ring as a filled polygon on thin sticks, coloured by
+  residue \\
+\bottomrule
+\end{tabularx}
+
+\subsection{The figure file}
+
+\begin{lstlisting}
+kind: figure
+source: cnc.yaml                 # the recipe or structure file, relative to this file
+preset: publication
+layers:
+- name: crystal
+  select: {hydrogens: polar}
+  style: sticks
+  carbon: grey
+- name: sulfate
+  select: {modification: [sulfate]}
+  style: ball_and_stick
+  colour: orange
+- name: sodium
+  select: {kind: [ion]}
+  style: spheres
+  colour: sky
+camera: {along: x, turn: [25, 15, 0]}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+  legend: {}
+size: {width: 85, height: 64, unit: mm, dpi: 600}
+output: {format: tiff}
+\end{lstlisting}
+
+A \textbf{layer} is a choice of atoms and how they are drawn; an atom that several
+layers choose is drawn by the last of them. Atoms are chosen by kind (polymer, ion,
+solvent), component, chain, residue, modification, hydroxyl position, element, crystal
+face, exposure to the solvent, distance from an earlier layer, or a region of space.
+A layer is drawn as balls and sticks, sticks, lines, spheres or a trace through the
+rings, and may add filled rings, a molecular surface (van der Waals, solvent
+accessible or solvent excluded) and labels. Colours follow a scheme (element, residue,
+chain, component, modification, position, face, layer, exposure, place along the
+chain, or partial charge) or are one colour; the palettes are those of Okabe and Ito
+and of viridis and cividis, which readers with a colour-vision deficiency can tell
+apart.
+
+The rest of the file sets the camera (along an axis, a box vector or the normal of a
+crystal face; turned, zoomed, in parallel projection or perspective), the light
+(matte, glossy, flat, black edges, shadows in the hollows, fading with depth), the
+periodic images, hydrogen bonds as dashed lines (a donor--acceptor distance of at
+most 3.5~\AA{} and an angle hydrogen--donor--acceptor of at most 30$^\circ$ unless
+you write other values), lines from counterions to their groups, arrows with the
+Miller indices of the crystal faces, cutting planes, and the annotations: title,
+panel letter, scale bar, colour key, axes, box lengths, measured distances, angles
+and torsions, free text and arrows. \code{panels} puts several views into one
+picture. Every key is listed in \code{docs/FIGURES.md}.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.46\textwidth]{15_cross_section.png}\hfill
+\includegraphics[width=0.5\textwidth]{15_groups.png}
+\caption{Two figures of tutorial~15. Left: the cross-section as a line drawing with
+the faces named (preset \code{diagram}; written as PDF it is a vector drawing).
+Right: the crystal as a solvent-excluded surface with the sulfate groups and the
+sodium ions on it.}\label{fig:figures}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{15_three_views.png}
+\caption{Three views in one picture (\code{panels}), coloured by the crystal face
+each residue lies on.}\label{fig:panels}
+\end{figure}
+
+\subsection{The tab Figure}
+
+The tab shows the structure of the form and draws it again when the form changes.
+Drag in the picture to turn the model, drag with Shift or the middle button to move
+it, and use the wheel for the size. The pages at its side hold the figure:
+
+\begin{tabularx}{\textwidth}{@{}P{2.2cm}L@{}}
+\toprule
+Page & What you set there \\
+\midrule
+Layers & the list of layers with the number of atoms each holds; for the chosen
+  layer its atoms, style, colours, rings, surface and labels \\
+View & look along an axis, a box vector or at a crystal face; turn, size, fit;
+  projection; take the view of the tab 3D view; views kept under a name; the box and
+  periodic images; hydrogen bonds, counterion lines, face arrows; a cutting plane \\
+Look & a preset; the background; material, shadows, black edges, fading with depth \\
+Notes & title, panel letter, scale bar, colour key, axes, box lengths, measurements,
+  typeface \\
+Image & size, resolution, format; several views; the movie; the 3D model file \\
+Text & the figure file itself, which can be edited and applied; free texts, arrows
+  and the cameras of several views are written here \\
+\bottomrule
+\end{tabularx}
+
+\menu{Save image...} writes the picture, \menu{Save figure...} the figure file (it
+names the recipe when that is saved, so that \code{polysacc figure} can draw it),
+and \menu{Open figure...} reads one and draws the structure it names. The button
+\menu{Figure...} of the 3D view, and \menu{View $\rightarrow$ Make a figure of this
+view}, bring the tab forward with the view of the 3D tab. A value that is not valid
+is refused with a message under the picture, and the figure stays as it was.
+
+\subsection{What a figure cannot do}
+
+Still models only: trajectories are not read. In PDF, SVG and EPS the model is a
+drawing of lines and circles when its look allows it (no surface, shadows or
+perspective, and not more than 60\,000 shapes); otherwise it goes into the file as a
+picture at the stated resolution under text and lines that stay sharp, and the
+program says so. The largest image is 12\,000 pixels along a side. Pictures painted
+in 3D need a graphics card or a software renderer; line drawings do not.
 
 % ---------------------------------------------------------------- 8
 \section{Settings and running the simulation programs}\label{sec:running}
@@ -2440,6 +2630,8 @@ Command & Purpose \\
 \code{polysacc export} & choose force field, solvent and engines, and write the files \\
 \code{polysacc run RECIPE} & run a recipe file from start to finish \\
 \code{polysacc minimize DIR} & run the starter minimization in a simulation program \\
+\code{polysacc figure FILE} & draw a picture of a model for a paper or a talk
+  (Section~\ref{sec:figures}) \\
 \code{polysacc config} & show or set force-field directories and programs \\
 \code{polysacc list} & show what can be named in a command or a recipe \\
 \code{polysacc studio} & open the window \\
@@ -2774,6 +2966,19 @@ The structure has more than 99\,999 atoms & The PDB format cannot hold it. Choos
 No program is set for an engine & Name it in the settings; for a program inside the
   Windows Subsystem for Linux use \code{wsl} and the program, with its full path if it
   is not on the search path there. \\
+This picture needs the drawing library & A figure was asked for where only the
+  library and the command line are installed. Install the packages of the window,
+  \code{pip install "polysacc[gui]"}; the installers hold them. \\
+The image would be larger than 12\,000 pixels along a side & Lower the resolution
+  (\code{size.dpi}, \code{--dpi}) or the size of the figure. \\
+The model is in the file as a picture & A PDF, SVG or EPS file holds the model as
+  vector shapes only with the preset \code{diagram}. With shading, a surface or
+  perspective the model is painted and put into the file as an image at the stated
+  resolution; text and lines stay vector shapes. \\
+Colouring by charge needs a force field & Partial charges exist only for a recipe
+  that names a force field whose files are located; a structure file has none. \\
+A layer selects no atom & The conditions of the layer exclude each other or name
+  something the model does not have. The figure is drawn without the layer. \\
 \bottomrule
 \end{tabularx}
 
@@ -2782,7 +2987,7 @@ antiparallel chains displaced along the chain axis. Rebuild any such structure.
 
 \section{Where to read more}
 
-\textbf{Tutorials.} The directory \code{docs/tutorials} has fourteen worked examples,
+\textbf{Tutorials.} The directory \code{docs/tutorials} has fifteen worked examples,
 each with a recipe that runs as it is, the same build step by step on the command
 line, and the same build in the window: a dry nanocrystal; a fibril of infinite
 chains in water; a sulfated nanocrystal with counterions; a sulfated (110) surface
@@ -2792,11 +2997,12 @@ chain in water for AMBER; a methyl cellulose chain as a random coil in water; an
 with the polymer generator, a dextran from the named polysaccharide, an arabinoxylan
 described by backbone and side chains, and a chitosan chain with chloride
 counterions; and two systems of several components: two charged surfaces with water,
-ions and dextran chains between them, and six chains in salt water.
+ions and dextran chains between them, and six chains in salt water; and the figures
+of a sulfated nanocrystal for a paper.
 
 The \code{docs} directory of the source holds the detailed documents:
 \code{GUI.md} (the window), \code{CLI.md} (commands and recipes), \code{BUILDER.md}
-(sequences), \code{COMPOSER.md} (systems of several components), \code{POLYMERS.md} (the polymer generator and the sources of the named
+(sequences), \code{COMPOSER.md} (systems of several components), \code{FIGURES.md} (figure files and every key of them), \code{POLYMERS.md} (the polymer generator and the sources of the named
 polysaccharides), \code{FORCEFIELDS.md} (force fields, water models, your own parameters),
 \code{EXPORT.md} (file formats, the checks made against each simulation program, and
 the energy comparison between programs) and \code{ARCHITECTURE.md} (the design).

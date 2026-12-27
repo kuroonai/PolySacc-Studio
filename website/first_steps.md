@@ -1,12 +1,25 @@
 # First steps
 
 After [installing](install.md) the program and the force-field files.
+`polysacc config` shows whether the files were found. No simulation program
+is needed to build structures and write files; one is needed only to run
+them.
+
+| Step | Command | In the window |
+| --- | --- | --- |
+| Build a structure | `polysacc build` | page 2 Structure |
+| Add groups | `polysacc functionalize` | page 3 Modifications |
+| Force field, water, files | `polysacc export` | page 4 Force field and files |
+| All of it from one file | `polysacc run recipe.yaml` | File > Open, Build and export |
+| Minimize | `polysacc minimize` | Build > Run the minimization in |
+| A picture | `polysacc figure` | the tab Figure |
 
 ## On the command line
 
 ```bash
 # a cellulose I-beta crystal bounded by (110) and (1-10) faces, 20 residues long
-polysacc build crystal cellulose_Ibeta --face 1 1 0 6 --face 1 -1 0 6 --dp 20 -p my_cnc
+polysacc build crystal cellulose_Ibeta --face 1 1 0 6 --face 1 -1 0 6 --dp 20 \
+    --name cnc -p my_cnc
 # sulfate half-esters on surface O6 groups, with sodium counterions
 polysacc functionalize sulfate --ds 0.05 --positions O6 --location surface \
     --counterion sodium -p my_cnc
@@ -19,8 +32,25 @@ holds the structure, one directory for each simulation program with topology,
 coordinates and starter inputs for minimization and equilibration, and a log
 with every number of the build, the warnings and the citations.
 
+```text
+my_cnc/
+  recipe.yaml                   the recipe of the project
+  cnc.pdb                       the structure
+  cnc_functionalization.json    every modified site, the degree of substitution reached
+  cnc.log                       version, inputs, seed, reports, warnings, citations
+  gromacs/                      cnc.top cnc.gro em.mdp nvt.mdp npt.mdp
+  charmm/                       cnc.psf cnc.crd cnc.pdb cnc.rtf cnc.prm; inputs for CHARMM and NAMD
+```
+
+Read the log first: under warnings it should say none, and the net charge of
+the system must be 0. Add `--dry-run` to any command to see what it would do
+without writing anything, and `--help` for its options.
+
 `polysacc minimize my_cnc` runs the starter minimization in an installed
-program. See the [command-line reference](reference/CLI.md).
+program. Then equilibrate with the written inputs, first at constant volume
+(`nvt`), then at constant pressure (`npt`); they are starting points, so set
+the temperature and the length of the run to what your study needs. See the
+[command-line reference](reference/CLI.md).
 
 ## From a recipe
 
@@ -52,7 +82,10 @@ polysacc run sulfated_cnc.yaml               # build and write the files
 polysacc run sulfated_cnc.yaml --set structure.dp=10,20,40    # a batch
 ```
 
-The same seed always gives the same structure.
+The same seed always gives the same structure. A batch writes one directory
+for each value and one table with the results of all of them. Keep the recipe
+and the log with the simulation: together they are the record of how the
+system was made.
 
 ## In the window
 
@@ -72,5 +105,22 @@ written. File > Save writes the same recipe file the command line reads.
 4. **Build > Build and export** (Ctrl+B), then **Build > Run the
    minimization** if a program is linked.
 
-The [tutorials](tutorials/index.md) go through fourteen builds step by step,
+The [tutorials](tutorials/index.md) go through fifteen examples step by step,
 each on the command line and in the window.
+
+## A picture of the model
+
+```bash
+# shaded, 85 mm wide at 600 dpi, seen down the chains
+polysacc figure my_cnc/recipe.yaml --preset publication --along -z \
+    -o cnc.png --width 85 --height 70 --dpi 600
+# a line drawing that stays a vector drawing
+polysacc figure my_cnc/recipe.yaml --preset diagram -o cnc.pdf
+# the last frame of a simulation
+polysacc figure after_md.gro --preset surface -o after.png
+```
+
+The tab **Figure** of the window makes the same pictures: layers of atoms
+with their own look, a scale bar, a colour key, and the size and resolution
+of the image. [Figures](reference/FIGURES.md) lists everything a picture
+can hold; [tutorial 15](tutorials/15_figures.md) makes four of them.
