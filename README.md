@@ -4,7 +4,7 @@ Polysaccharide structure and simulation-input builder. It builds
 polysaccharide structures, functionalizes them chemically, and writes complete,
 ready-to-run input files for GROMACS, CHARMM, NAMD, AMBER, and LAMMPS.
 
-**Status: version 0.4.1 (2026-12-23).** It is validated
+**Status: version 0.4.2 (2026-12-26).** It is validated
 for cellulose: crystals, nanocrystals, surfaces, fibrils and chains. Other
 polysaccharides can be built as single chains from a sequence; they are not
 validated, and there are no crystal packings for them yet. `CHANGELOG.md`
@@ -60,7 +60,8 @@ lists what each version holds. What works:
   for minimization and equilibration (the files are checked by energy against
   an independent reader; GROMACS, LAMMPS, AMBER, CHARMM and NAMD have
   minimized the reference systems, and their single-point energies agree
-  within the tolerance stated in `docs/EXPORT.md`)
+  within the tolerance stated in `docs/EXPORT.md`; the scripts, tables and
+  figures of these runs are in `validation/`)
 - solvation with water at a density you set: the number of molecules is the
   density times the box volume less the solvent-excluded volume of the
   structure (`docs/EXPORT.md`, "Adding water") (CHARMM36: TIP3P by default; SPC, SPC/E and TIP3P-PME
@@ -75,7 +76,8 @@ lists what each version holds. What works:
 
 - the `polysacc` command line, recipe files and batch runs (`docs/CLI.md`)
 - the graphical interface, `polysacc studio`: a form, live counts and a 3D view
-  with atom picking (`docs/GUI.md`)
+  with atom picking (`docs/GUI.md`); for a system of several components, a
+  plan on which the named components are dragged into place
 - running the starter minimization in an installed simulation program
   (`polysacc minimize`, or Build > Run the minimization in the window)
 
@@ -259,6 +261,7 @@ src/polysacc/
   gui/        the `polysacc studio` window: widgets only (optional install)
 tests/        test suite
 tools/        development scripts (regenerate data files, engine comparison, profiling)
+validation/   the engine runs behind the paper: scripts, result tables and figures
 docs/         manual, tutorials, architecture, force fields, export, builder, command line,
               window, performance, developer guide, license review
 packaging/    installer build and the install test

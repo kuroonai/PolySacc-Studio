@@ -463,11 +463,19 @@ all engines:
 
 - **No box** (finite functionalized crystal with sodium, 738 atoms): every
   pair counted, no cut-off, no switching.
-- **With a box** (sulfated chain with sodium in water, 4753 atoms; cellulose
+- **With a box** (sulfated chain with sodium in water, 4741 atoms; cellulose
   I-beta crystal with chains bonded across the box, 4032 atoms): particle-mesh
   Ewald at tight accuracy, water flexible. CHARMM36: Lennard-Jones force
   switch from 10 to 12 A. GLYCAM06: Lennard-Jones cut at 10 A with the
   long-range correction.
+
+The comparison was run again on 2026-12-26 with the files of version 0.4.1;
+the scripts, the tables and the figures of that run are in `validation/`
+(see its `README.md`), together with each program's starter minimization of
+the same systems. The two crystals came out the same in every printed digit.
+The chain in water has had 4741 atoms since the water placement was changed
+(it had 4753, four more water molecules, on 2026-12-17), so its rows below
+are those of the second run; its bonded energies did not change.
 
 Energies in kcal/mol. "Bonded" is bonds, angles, Urey-Bradley, dihedrals and
 impropers; the van der Waals and electrostatic columns include the 1-4 pairs.
@@ -483,10 +491,10 @@ The reference (`single_point_energy`) has no non-bonded part with a box.
 | | NAMD 3.0.3 | 2863.7590 | 1919.3139 | 1747.2645 | 6530.3374 |
 | | CHARMM c51b1 | 2863.7605 | 1919.3077 | 1747.2970 | 6530.3653 |
 | Chain in water | reference | 359.1310 | | | |
-| | GROMACS | 359.1300 | -851.2027 | 733.4202 | 241.3504 |
-| | LAMMPS | 359.1310 | -847.5786 | 733.3123 | 244.8647 |
-| | NAMD | 359.1309 | -847.5627 | 733.4675 | 245.0356 |
-| | CHARMM | 359.1310 | -847.5786 | 733.1665 | 244.7188 |
+| | GROMACS | 359.1300 | -847.1635 | 748.1644 | 260.1291 |
+| | LAMMPS | 359.1310 | -843.5590 | 748.0569 | 263.6289 |
+| | NAMD | 359.1309 | -843.5432 | 748.2098 | 263.7974 |
+| | CHARMM | 359.1310 | -843.5591 | 747.9117 | 263.4836 |
 | Crystal, chains across the box | reference | 16044.3985 | | | |
 | | GROMACS | 16044.2639 | -846.0899 | 10008.8623 | 25206.9790 |
 | | LAMMPS | 16044.3985 | -837.1575 | 10009.0369 | 25216.2779 |
@@ -502,9 +510,9 @@ The reference (`single_point_energy`) has no non-bonded part with a box.
 | | LAMMPS | 1476.8656 | 1792.8447 | 2429.4800 | 5699.1904 |
 | | sander (AmberTools 26) | 1476.8657 | 1792.8448 | 2429.3960 | 5699.1000 |
 | Chain in water | reference | 180.5004 | | | |
-| | GROMACS | 180.4989 | -529.6312 | 793.1525 | 444.0225 |
-| | LAMMPS | 180.5004 | -529.6212 | 793.2277 | 444.1070 |
-| | sander | 180.5784 | -529.6436 | 793.1215 | 444.0600 |
+| | GROMACS | 180.4989 | -527.2302 | 807.8705 | 461.1401 |
+| | LAMMPS | 180.5004 | -527.2206 | 807.9468 | 461.2267 |
+| | sander | 180.5782 | -527.2429 | 807.8409 | 461.1800 |
 | Crystal, chains across the box | reference | 8658.5748 | | | |
 | | GROMACS | 8658.4178 | -1421.6938 | 17326.8642 | 24563.5755 |
 | | LAMMPS | 8658.5748 | -1421.9436 | 17326.8511 | 24563.4823 |
@@ -524,8 +532,9 @@ each other and with the reference within:
 **Differences larger than that, and their cause.** Each was traced to a
 difference between the programs, not between the files:
 
-- *GROMACS force switch (CHARMM36, with a box): -3.62 and -8.93 kcal/mol in
-  the van der Waals energy.* GROMACS switches the Lennard-Jones force with a
+- *GROMACS force switch (CHARMM36, with a box): -3.60 and -8.93 kcal/mol in
+  the van der Waals energy (-3.62 for the chain in water as it was on
+  2026-12-17, to which the formulas below were applied).* GROMACS switches the Lennard-Jones force with a
   different function from the one CHARMM, NAMD and LAMMPS (`charmmfsw`) use,
   and does not switch the 1-4 pairs. Evaluating both published formulas on
   the same pairs gives -3.62 and -8.91 kcal/mol, and for the crystal without

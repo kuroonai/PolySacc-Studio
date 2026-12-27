@@ -1111,8 +1111,8 @@ def test_a_system_is_put_together_on_its_page(window, application, tmp_path):
     composer.position["z"].setValue(10.0)
     composer.add("chain")
     assert composer.current() == 2 and not composer.movable()
-    # a new component is shown on the page where it is designed
-    assert window.pages.currentWidget() is window._page["structure"]
+    # the page System stays in front while the system is put together
+    assert window.pages.currentWidget() is window._page["system"]
     assert window.structure.kind.currentData() == "chain"
     pick = window.component_pick["structure"]
     assert [pick.itemText(i) for i in range(pick.count())] == ["slab", "upper", "chain"]
@@ -1216,14 +1216,16 @@ def test_components_are_moved_by_hand_and_overlaps_are_shown(window, application
     assert not composer.position_set["x"].isChecked()
     view.moved.emit(12.0, 0.0, 0.0)
     after = [composer.position[a].value() for a in "xyz"]
-    assert all(composer.position_set[a].isChecked() for a in "xyz")
-    assert after == pytest.approx([42.0, 30.0, 30.0], abs=0.01) and before != after
+    # only the direction of the drag is fixed; the others stay "middle of the box"
+    assert [composer.position_set[a].isChecked() for a in "xyz"] == [True, False, False]
+    assert after[0] == pytest.approx(42.0, abs=0.01) and before != after
     view.turned.emit([0.0, 0.0, 1.0], 90.0)
     assert composer.selected_rotation() == pytest.approx([0.0, 0.0, 90.0])
     _settle(window, application)
     assert window.status.state.text() == "up to date" and composer._flagged == set()
     pinned = window.recipe().components[1].place.pinned
-    assert pinned.position == pytest.approx((42.0, 30.0, 30.0), abs=0.01)
+    assert pinned.position[0] == pytest.approx(42.0, abs=0.01)
+    assert pinned.position[1:] == (None, None)
     assert pinned.rotation == (0.0, 0.0, 90.0)
 
     # a click on an atom selects its component; a kind dropped on the view is added
@@ -1260,3 +1262,427 @@ def test_the_region_editor_and_the_dragged_kinds(application):
     other = QMimeData()
     other.setText("something else")
     assert dragged_kind(other) is None and dragged_kind(QMimeData()) is None
+
+
+def test_the_plan_of_a_system_moves_components(window, application):
+    """The tab Layout draws the components as rectangles; a drag moves a
+    pinned one, and the distances between neighbours are known."""
+    from polysacc.gui.layout import Block, gaps
+
+    composer = window.composer
+    layout = window.layout_view
+    assert not window.tabs.isTabVisible(window.tabs.indexOf(layout))
+    window.structure.by_slab.setChecked(True)
+    window.structure.by_repeats.setChecked(True)
+    window.structure.periodic_chain.setChecked(True)
+    window.kind_system.setChecked(True)
+    assert window.tabs.isTabVisible(window.tabs.indexOf(layout))
+    assert window.tabs.currentWidget() is layout
+    composer.position_set["z"].setChecked(True)
+    composer.position["z"].setValue(15.0)
+    composer.duplicate()
+    composer.position["z"].setValue(55.0)
+    # a component that is added leaves the page System in front
+    assert window.pages.currentWidget() is window._page["system"]
+    composer.box["z"].setValue(80.0)
+    # the slabs fix x and y: the ticks that would contradict them are taken out
+    _settle(window, application)
+    _settle(window, application)
+    _settle(window, application)
+    assert window.status.state.text() == "up to date"
+    assert not composer.box_set["x"].isChecked() and not composer.box_set["y"].isChecked()
+
+    plan = layout.plan
+    assert [b.name for b in plan.blocks] == ["slab", "slab_2"] and plan.selected == "slab_2"
+    lower, upper = plan.blocks
+    assert lower.pinned and lower.locked == (True, True, False)
+    assert lower.centre()[2] == pytest.approx(15.0, abs=0.01)
+    between, around = gaps(plan.blocks, plan.box, 2)
+    assert (between.first, between.second, between.wraps) == ("slab", "slab_2", False)
+    assert between.distance == pytest.approx(upper.low[2] - lower.high[2])
+    assert around.wraps and between.distance + around.distance == pytest.approx(
+        80.0 - (lower.high[2] - lower.low[2]) - (upper.high[2] - upper.low[2])
+    )
+    # a drag: 6 A up; across the picture the slab is periodic and stays
+    plan.picked.emit("slab")
+    assert composer.current() == 0
+    plan.drag("slab", 4.0, 6.0)
+    assert composer.position["z"].value() == pytest.approx(21.0, abs=0.01)
+    assert not composer.position_set["x"].isChecked()
+    assert window.recipe().components[0].place.pinned.position[2] == pytest.approx(21.0, abs=0.01)
+    # seen along z nothing of a slab can be moved
+    layout.look.setCurrentIndex(layout.look.findData("z"))
+    assert plan.plane() == (0, 1)
+    plan.drag("slab", 5.0, 5.0)
+    assert composer.position["z"].value() == pytest.approx(21.0, abs=0.01)
+    # a component placed at random is drawn, not moved
+    free = Block("free", (0.0, 0.0, 0.0), (5.0, 5.0, 5.0), pinned=False)
+    plan.set_blocks([*plan.blocks, free], plan.box)
+    plan.drag("free", 3.0, 3.0)
+    assert (
+        plan.at(plan.rectangle(free).center()) is None
+        or plan.at(plan.rectangle(free).center()).name != "free"
+    )
+    layout.grab()  # the drawing runs
+
+
+def test_closing_asks_to_save_discard_or_cancel(window, application, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    buttons = QMessageBox.StandardButton
+    asked = []
+
+    def answer(with_button):
+        def question(*arguments, **more):
+            asked.append(arguments[2])
+            return with_button
+
+        return question
+
+    window.show()
+    window.name.setText("changed")
+    assert window._modified
+    monkeypatch.setattr(QMessageBox, "question", answer(buttons.Cancel))
+    assert not window.close() and window.isVisible()
+    assert "Save them before closing?" in asked[-1]
+    # saving: the recipe is written and the window closes
+    window.path = tmp_path / "kept.yaml"
+    monkeypatch.setattr(QMessageBox, "question", answer(buttons.Save))
+    assert window.close() and (tmp_path / "kept.yaml").exists()
+
+
+def test_closing_without_saving_closes(window, application, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    window.show()
+    window.name.setText("changed")
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Discard)
+    assert window.close() and not window.isVisible()
+
+
+def test_a_component_that_is_added_is_put_above_the_others(window, application):
+    """A new pinned component does not land inside the ones that are there:
+    it is put above them with a gap, and the box grows to hold it."""
+    from polysacc.gui.layout import gaps
+    from polysacc.gui.window import STACK_GAP
+
+    composer = window.composer
+    window.kind_system.setChecked(True)
+    _settle(window, application)
+    composer.add("slab")
+    for _ in range(4):
+        _settle(window, application)
+    assert window.pages.currentWidget() is window._page["system"]
+    assert window.status.state.text() == "up to date"
+    plan = window.layout_view.plan
+    assert [b.name for b in plan.blocks] == ["crystal", "slab"]
+    between = gaps(plan.blocks, plan.box, 2)[0]
+    assert (between.first, between.second) == ("crystal", "slab")
+    assert between.distance == pytest.approx(STACK_GAP, abs=0.1)
+    assert plan.box[2] >= plan.blocks[1].high[2]
+    # the first component keeps its place when the box grows
+    assert window.recipe().components[0].place.pinned.position[2] is not None
+
+
+def test_components_are_named_by_the_user(window, application):
+    """A new component is ready to be named; a name is made one a recipe
+    takes and one of its own, and the regions that used the old name follow.
+    A right click lists what can be done with a component."""
+    composer = window.composer
+    window.kind_system.setChecked(True)
+    composer.add("slab")
+    assert composer.name.text() == "slab" and composer.name.selectedText() == "slab"
+    composer.name.setText("upper wall!")
+    composer.name.editingFinished.emit()
+    assert composer.names() == ["crystal", "upper_wall_"]
+    assert "upper_wall_" in composer.list.item(1).text()
+    composer.add("slab")
+    composer.name.setText("crystal")  # taken
+    composer.name.editingFinished.emit()
+    assert composer.names() == ["crystal", "upper_wall_", "crystal_2"]
+    assert composer.name.text() == "crystal_2"
+    composer.name.setText("  ")  # nothing: the name stays
+    composer.name.editingFinished.emit()
+    assert composer.names()[2] == "crystal_2"
+    assert [c.name for c in window.recipe().components] == composer.names()
+
+    menu = composer.menu(1)
+    assert composer.current() == 1
+    entries = [a.text() for a in menu.actions() if a.text()]
+    assert entries == [
+        "Rename",
+        "Design this component...",
+        "Duplicate",
+        "Move up",
+        "Remove",
+        "Add",
+    ]
+    {a.text(): a for a in menu.actions()}["Duplicate"].trigger()
+    assert composer.names()[-1] == "upper_wall__2" and len(composer.components) == 4
+    first = composer.menu(0)
+    assert not {a.text(): a for a in first.actions()}["Move up"].isEnabled()
+    empty = composer.menu(-1)
+    assert [a.text() for a in empty.actions() if a.text()] == ["Add"]
+    added = empty.actions()[-1].menu().actions()
+    assert len(added) == composer.kinds.count()
+    added[-1].trigger()
+    assert len(composer.components) == 5
+
+
+def test_new_and_open_ask_before_changes_are_lost(window, application, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    buttons = QMessageBox.StandardButton
+    asked = []
+
+    def answer(with_button):
+        def question(*arguments, **more):
+            asked.append(arguments[2])
+            return with_button
+
+        return question
+
+    window.show()
+    window.name.setText("changed")
+    monkeypatch.setattr(QMessageBox, "question", answer(buttons.Cancel))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("nothing.yaml", ""))
+    window.actions_by_name["new"].trigger()
+    window.actions_by_name["open"].trigger()
+    assert len(asked) == 2 and window.name.text() == "changed" and window._modified
+    monkeypatch.setattr(QMessageBox, "question", answer(buttons.Discard))
+    window.actions_by_name["new"].trigger()
+    assert window.name.text() == "system" and not window._modified
+    # nothing to lose: no question
+    window.actions_by_name["new"].trigger()
+    assert len(asked) == 3
+    window._set_modified(False)
+
+
+def test_a_system_keeps_one_component_and_its_regions_follow(window, application):
+    composer = window.composer
+    window.kind_system.setChecked(True)
+    assert not composer.remove_button.isEnabled()
+    composer.remove()  # the only one: stays
+    assert composer.names() == ["crystal"] and window.composing()
+    composer.add("chain")
+    composer.region.load({"above": "crystal"})
+    composer.region.changed.emit()
+    composer.solvent_region.load({"above": "crystal"})
+    composer.select("crystal")
+    composer.name.setText("base")
+    composer.name.editingFinished.emit()
+    assert composer.components[1]["place"] == {"region": {"above": "base"}}
+    assert composer.solvent_region.data() == {"above": "base"}
+    # the pinned component goes: the regions that named it are the whole box
+    composer.add("slab")
+    composer.select("base")
+    composer.remove()
+    assert composer.names() == ["chain", "slab"]
+    assert composer.components[0]["place"] == {}
+    assert composer.solvent_region.data() is None
+    window.recipe()  # valid
+
+
+def test_a_copy_of_a_pinned_component_is_put_above_it(window, application):
+    from polysacc.gui.window import STACK_GAP
+
+    composer = window.composer
+    window.kind_system.setChecked(True)
+    for _ in range(3):
+        _settle(window, application)
+    composer.duplicate()
+    for _ in range(4):
+        _settle(window, application)
+    assert window.status.state.text() == "up to date"
+    lower, upper = window.layout_view.plan.blocks
+    assert upper.low[2] - lower.high[2] == pytest.approx(STACK_GAP, abs=0.1)
+
+
+def test_the_page_shortcuts_bring_a_folded_form_back(window, application):
+    window.show()
+    window.maximize_view()
+    assert window.form.isHidden()
+    window.actions_by_name["page1"].trigger()
+    assert not window.form.isHidden() and window.pages.currentIndex() == 1
+    window._set_modified(False)
+
+
+def test_a_run_locks_what_would_start_another(window, application):
+    window._set_busy(True)
+    for name in ("new", "open", "check", "export", "minimize_all"):
+        assert not window.actions_by_name[name].isEnabled()
+    window._set_busy(False)
+    assert window.actions_by_name["export"].isEnabled()
+    window.result = object()
+    window.new_recipe()
+    assert window.result is None
+
+
+def test_components_added_quickly_and_renamed_are_still_stacked(window, application):
+    """Stacking follows the component, not its name, takes several that were
+    added before a build ended, and leaves a name that is being typed."""
+    composer = window.composer
+    window.kind_system.setChecked(True)
+    composer.add("slab")
+    composer.name.setText("top")
+    composer.name.editingFinished.emit()
+    composer.add("crystal")
+    composer.name.setText("typing")  # not confirmed yet
+    for _ in range(6):
+        _settle(window, application)
+    assert composer.name.text() == "typing"
+    assert window.status.state.text() == "up to date"
+    blocks = sorted(window.layout_view.plan.blocks, key=lambda b: b.low[2])
+    assert [b.name for b in blocks] == ["crystal", "top", "crystal_2"]
+    heights = [(b.low[2], b.high[2]) for b in blocks]
+    assert all(heights[k + 1][0] - heights[k][1] > 5.0 for k in range(len(heights) - 1))
+    assert window._stack == []
+
+
+def test_a_component_outside_the_box_stays_on_the_plan(window, application):
+    composer = window.composer
+    window.kind_system.setChecked(True)
+    composer.add("crystal")
+    for _ in range(5):
+        _settle(window, application)
+    plan = window.layout_view.plan
+    before = {b.name: b.centre()[2] for b in plan.blocks}
+    plan.drag("crystal_2", 0.0, 60.0)
+    for _ in range(4):
+        _settle(window, application)
+    assert "outside the box" in window.status.state.text()
+    assert {b.name for b in plan.blocks} == {"crystal", "crystal_2"} and plan.box is not None
+    moved = {b.name: b.centre()[2] for b in plan.blocks}
+    assert moved["crystal_2"] == pytest.approx(before["crystal_2"] + 60.0, abs=0.05)
+    plan.drag("crystal_2", 0.0, -60.0)  # and can be dragged back
+    for _ in range(4):
+        _settle(window, application)
+    assert window.status.state.text() == "up to date"
+    # a drag in the 3D view starts from the place of the form, along the drag only
+    composer.select("crystal_2")
+    window._movable()
+    z = composer.components[1]["place"]["pinned"]["position"][2]
+    window._component_moved(0.0, 0.0, 2.0)
+    x = composer.components[1]["place"]["pinned"]["position"][0]
+    assert composer.components[1]["place"]["pinned"]["position"] == [x, None, z + 2.0]
+
+
+def test_selecting_a_component_changes_nothing(window, application):
+    from polysacc.recipe import load_recipe
+
+    recipes = Path(__file__).resolve().parents[1] / "docs" / "tutorials" / "recipes"
+    path = next(recipes.glob("13_*.yaml"))
+    window.set_recipe(load_recipe(path))
+    assert not window._modified
+    window.composer.list.setCurrentRow(1)
+    window.composer.list.setCurrentRow(2)
+    assert not window._modified
+    # the plan marks the selected component, also after it is renamed
+    window.composer.name.setText("other")
+    window.composer.name.editingFinished.emit()
+    assert window.layout_view.plan.selected == "other"
+    # a new recipe starts with the usual box and an empty plan
+    window.composer.box["z"].setValue(164.0)
+    window.new_recipe()
+    window.kind_system.setChecked(True)
+    assert window.composer.box["z"].value() == 60.0
+    assert window.layout_view.plan.blocks == []
+
+
+def test_work_on_one_structure_goes_back_into_its_component(window, application):
+    window.kind_system.setChecked(True)
+    window.composer.add("chain")
+    window.kind_one.setChecked(True)
+    assert not window.composing()
+    structure = window.structure.data()
+    assert structure["type"] == "chain"
+    window.structure.coil.setChecked(True)
+    window.kind_system.setChecked(True)
+    assert window.composer.components[1]["structure"].get("coil")
+    assert window.structure.data().get("coil")
+
+
+def test_a_recipe_the_form_cannot_take_is_not_half_loaded(window, application, tmp_path):
+    kept = tmp_path / "kept.yaml"
+    window.save_recipe(kept)
+    big = tmp_path / "big.yaml"
+    big.write_text(
+        "name: mine\nseed: 4294967295\nstructure: {type: chain, sequence: DGlcpb1-OH}\n",
+        encoding="utf-8",
+    )
+    assert not window.open_recipe(big)
+    assert window.path == kept and window.name.text() != "mine"
+    assert "seed" in window.error
+    binary = tmp_path / "binary.yaml"
+    binary.write_bytes(b"\xff\xfe\x00\x01")
+    assert not window.open_recipe(binary)
+    assert "not a text file" in window.error and window.path == kept
+    # values a field of the form cannot hold are said, and the recipe is marked
+    odd = tmp_path / "odd.yaml"
+    text = kept.read_text(encoding="utf-8")
+    odd.write_text(text + "structure_files: []\nsolvate: {padding: 0.5}\n", encoding="utf-8")
+    assert window.open_recipe(odd)
+    assert window._modified and "solvate" in window.log.toPlainText()
+    assert "structure_files" not in window.log.toPlainText().split("under:")[1].split(")")[0]
+    assert window.recipe().structure_files == ()
+    window._set_modified(False)
+
+
+def test_unread_settings_are_not_written_over(application, tmp_path, monkeypatch):
+    from polysacc.gui.window import MainWindow
+
+    settings = tmp_path / "settings.yaml"
+    settings.write_text("forcefields: {charmm36: [unclosed\n", encoding="utf-8")
+    monkeypatch.setenv("POLYSACC_SETTINGS", str(settings))
+    window = MainWindow()
+    try:
+        assert window._settings_unread
+        assert window.save_recipe(tmp_path / "one.yaml")
+        assert settings.read_text(encoding="utf-8") == "forcefields: {charmm36: [unclosed\n"
+    finally:
+        window._set_modified(False)
+        window.close()
+
+
+def test_a_fault_in_a_build_is_reported(window, application, monkeypatch):
+    import polysacc.gui.window as module
+
+    def broken(*arguments, **more):
+        raise KeyError("fault")
+
+    monkeypatch.setattr(module, "run", broken)
+    assert window.start(dry_run=True)
+    _wait(window, application)
+    assert "did not expect" in window.error and "KeyError" in window.error
+
+
+def test_a_check_says_when_the_files_cannot_be_written(window, application, tmp_path):
+    window.export.forcefield.setCurrentIndex(window.export.forcefield.findData("charmm36"))
+    window.export.directory.set_text(str(tmp_path / "nothing_here"))
+    window.export.engines["gromacs"].setChecked(True)
+    assert window.start(dry_run=True)
+    _wait(window, application)
+    assert "cannot be written" in window.statusBar().currentMessage()
+    assert "Build and export would stop here" in window.log.toPlainText()
+    window._set_modified(False)
+
+
+def test_what_is_shown_is_said_to_be_old_after_a_change(window, application):
+    window.status.live.setChecked(False)
+    window.update_status()
+    window.seed.setValue(5)  # while the build runs
+    _settle(window, application)
+    assert window.status.state.text() == "changed; not updated"
+    window._set_modified(False)
+
+
+def test_a_step_stays_selected_and_an_empty_table_is_left_alone(window, application):
+    steps = window.modifications
+    steps.set_steps([{"modification": "sulfate_half_ester", "ds": 0.1}])
+    assert steps.list.currentRow() == 0
+    faces = window.structure.faces
+    while faces.rowCount():
+        window.structure._remove_face()
+    window._set_modified(False)
+    window.structure._remove_face()
+    assert not window._modified

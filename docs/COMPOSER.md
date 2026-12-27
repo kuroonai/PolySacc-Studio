@@ -238,15 +238,32 @@ the first component. (With **One structure** there is no page System.)
 
 - **Adding:** on page **2 System**, double-click a kind (surface, crystal,
   chain, polysaccharide) in the row at the top, or drag it into the list or
-  into the 3D view. The page **Structure** opens for the new component: there
-  you choose what it is (which crystal and its size, the sequence of a chain,
-  which polysaccharide and its length). Until you do, it is a small default
-  of its kind.
+  into the 3D view. The page System stays in front while you put the system
+  together; a new component is a small default of its kind until you design
+  it. The cursor is in **Name** with the name selected: type a name of your
+  own (letters, digits, `_`, `.` and `-`; other characters become `_`, and a
+  name that is taken gets a number). A right click on a component offers
+  Rename (F2), Design, Duplicate, Move up, Remove (Del) and Add. A system
+  keeps at least one component. A new pinned component, or a copy of one, is
+  put 10 A above the ones that are there, and the box grows along z to hold
+  it. A box length that a periodic component
+  fixes is unticked for you, and one that nothing fixes is ticked.
 - **Designing:** the pages **3 Structure** and **4 Modifications** show one
   component at a time. The box **Component** at their top says which and
   switches to another; **Design this component...** on the page System leads
-  there for the one selected in the list. Everything that can be set for one
-  structure can be set for a component.
+  there for the one selected in the list: there you choose what it is (which
+  crystal and its size, the sequence of a chain, which polysaccharide and its
+  length). Everything that can be set for one structure can be set for a
+  component.
+- **Arranging:** the tab **Layout**, beside the 3D view, draws the box and
+  each component as a rectangle, seen along y, x or z (**Look**). Drag a
+  pinned component to move it; the distances to its neighbours along both
+  directions of the picture are written between the rectangles, also the one
+  through the box boundary. A component cannot be moved along a direction in
+  which it is periodic. Components placed at random are drawn with a broken
+  line where the last build put them. On release the centre is written into
+  **Centre at**. A component that was moved outside the box stays on the
+  plan, so that it can be dragged back.
 - **Placing:** choose **Pinned** or **Placed at random**. For a pinned
   component type the centre and the angles, or switch on **Move component**
   under the 3D view and drag it: a drag moves it across the picture, a drag

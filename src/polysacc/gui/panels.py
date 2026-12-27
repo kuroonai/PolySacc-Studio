@@ -450,6 +450,8 @@ class StructurePanel(QGroupBox):
         self.changed.emit()
 
     def _remove_face(self) -> None:
+        if not self.faces.rowCount():
+            return
         row = self.faces.currentRow()
         self.faces.removeRow(row if row >= 0 else self.faces.rowCount() - 1)
         self.changed.emit()
@@ -823,7 +825,8 @@ class ModificationsPanel(QGroupBox):
         row = self.list.currentRow()
         self.list.clear()
         self.list.addItems([describe_step(step) for step in self.steps])
-        self.list.setCurrentRow(min(row, len(self.steps) - 1))
+        # a step stays selected, so that Edit and Remove have something to act on
+        self.list.setCurrentRow(min(max(row, 0), len(self.steps) - 1))
         self.changed.emit()
 
     def _dialog(self, step: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -862,6 +865,7 @@ class ModificationsPanel(QGroupBox):
         step = self._dialog(None)
         if step is not None:
             self.set_steps([*self.steps, step])
+            self.list.setCurrentRow(len(self.steps) - 1)
 
     def _edit(self) -> None:
         row = self.list.currentRow()
@@ -1214,7 +1218,9 @@ class ExportPanel(QGroupBox):
             self.cutoff.setValue(min(cutoffs))
         for key, box in self.engines.items():
             box.setChecked(key in self._entries)
-        chosen = recipe.get("structure_files") or ["pdb"]
+        chosen = recipe.get("structure_files")
+        if chosen is None:  # an empty list in a recipe means no structure file
+            chosen = ["pdb"]
         self._order = list(chosen)
         for key, box in self.formats.items():
             box.setChecked(key in chosen)

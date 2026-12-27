@@ -64,7 +64,7 @@
 \vspace{0.6cm}
 {\Large User manual\par}
 \vspace{0.4cm}
-{\large Version 0.4.1 (December 2026)\par}
+{\large Version 0.4.2 (December 2026)\par}
 \vspace{1.2cm}
 \includegraphics[width=0.62\textwidth]{structure_end.png}\par
 \vspace{0.2cm}
@@ -2124,14 +2124,32 @@ fifth page.)
 \begin{itemize}
 \item \textbf{Adding.} On the page System, double-click a kind (\menu{Surface},
   \menu{Crystal}, \menu{Chain}, \menu{Polysaccharide}) in the row at the top, or drag it
-  into the list or into the 3D view. The page Structure opens for the new component:
-  there you choose what it is (which crystal and its size, the sequence of a chain, which
-  polysaccharide and its length). Until you do, it is a small default of its kind.
+  into the list or into the 3D view. The page System stays in front while you put the
+  system together; a new component is a small default of its kind until you design it.
+  The cursor is in \menu{Name} with the name selected: type a name of your own (letters,
+  digits, \code{\_}, \code{.} and \code{-}; other characters become \code{\_}, and a
+  name that is taken gets a number). A right click on a component offers
+  \menu{Rename} (F2), \menu{Design this component...}, \menu{Duplicate},
+  \menu{Move up}, \menu{Remove} (Del) and \menu{Add}. A system keeps at least one
+  component.
+  A new pinned component is put 10~\AA{} above the ones that are there, and the box
+  grows along $z$ to hold it. A box length that a periodic component fixes is unticked
+  for you, and one that nothing fixes is ticked.
   \menu{Duplicate} copies the selected component with its design.
 \item \textbf{Designing.} The pages Structure and Modifications show one component at a
   time. The box \menu{Component} at their top says which and switches to another;
   \menu{Design this component...} on the page System leads there for the one selected in
-  the list. Everything that can be set for one structure can be set for a component.
+  the list: there you choose what it is (which crystal and its size, the sequence of a
+  chain, which polysaccharide and its length). Everything that can be set for one
+  structure can be set for a component.
+\item \textbf{Arranging.} The tab \menu{Layout}, beside the 3D view, draws the box and
+  each component as a rectangle, seen along $y$, $x$ or $z$ (\menu{Look}). Drag a pinned
+  component to move it; the distances to its neighbours are written between the
+  rectangles, also the one through the box boundary. A component cannot be moved along
+  a direction in which it is periodic. Components placed at random are drawn with a
+  broken line where the last build put them. On release the centre is written into
+  \menu{Centre at} (figure~\ref{fig:layout}). A component that was moved outside the
+  box stays on the plan, so that it can be dragged back.
 \item \textbf{Placing.} Choose \menu{Pinned} or \menu{Placed at random}. For a pinned
   component, type the centre and the angles, or switch on \menu{Move component}
   under the 3D view and drag: a drag moves the component across the picture, a drag
@@ -2161,6 +2179,14 @@ components.}\label{fig:project}
 \caption{The page System with the system of tutorial 13: two sulfated surfaces (blue and
 orange), four dextran chains (green) and water between them. The summary lists the
 components.}\label{fig:system}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{window_layout.png}
+\caption{The tab Layout for a new system: a crystal, two surfaces added above it with
+gaps of 10~\AA{}, and a chain placed at random (broken line). A pinned component is
+moved by dragging its rectangle.}\label{fig:layout}
 \end{figure}
 
 \begin{figure}[ht]

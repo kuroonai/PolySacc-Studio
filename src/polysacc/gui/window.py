@@ -7,6 +7,7 @@ recipe (``recipe_data``), and Check, Export, Open and Save call
 
 from __future__ import annotations
 
+import traceback
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -53,6 +54,7 @@ from PySide6.QtWidgets import (
 
 from polysacc import __version__
 from polysacc.gui.composer import ComposerPanel
+from polysacc.gui.layout import Block, LayoutView
 from polysacc.gui.panels import (
     DirectoryField,
     ExportPanel,
@@ -152,10 +154,17 @@ class Task(QThread):
             result = self._function()
         except ERRORS as error:
             self.failed.emit(str(error))
+        except Exception:  # a fault of the program: said, not swallowed
+            self.failed.emit(
+                "the program met a fault it did not expect; please report it with "
+                "this text:\n" + traceback.format_exc()
+            )
         else:
             self.done.emit(result)
 
 
+# the free distance (A) a new pinned component is given above the others
+STACK_GAP = 10.0
 # the pages of the form, in the order of the work; "system" only for a system
 PAGE_TITLES = {
     "project": "Project",
@@ -223,6 +232,14 @@ class MainWindow(QMainWindow):
         # the component of a system that the pages Structure and Modifications show
         self._component = -1
         self._switching = False
+        # a pinned component that was just added and has no place yet
+        # pinned components that were added and are to be put above the others
+        self._stack: list[dict[str, Any]] = []
+        self._selecting = False
+        # counts the changes of the form, to know whether what is shown is of the form as it is
+        self._changes = 0
+        self._shown_of = 0
+        self._refused: list[str] = []
         self.check_button = QPushButton("Check")
         self.check_button.setToolTip("Check the recipe and list the files; write nothing")
         self.export_button = QPushButton("Build and export")
@@ -327,6 +344,11 @@ class MainWindow(QMainWindow):
             self.view.moved.connect(self._component_moved)
             self.view.turned.connect(self._component_turned)
             self.tabs.addTab(self.view, "3D view")
+        # the plan of a system: its components as rectangles that can be dragged
+        self.layout_view = LayoutView()
+        self.layout_view.picked.connect(self.composer.select)
+        self.layout_view.placed.connect(self.composer.move_to)
+        self.tabs.addTab(self.layout_view, "Layout")
         self.tabs.addTab(self.log, "Log")
         right_column.addWidget(self.tabs, 1)
         splitter.addWidget(right)
@@ -358,6 +380,8 @@ class MainWindow(QMainWindow):
             problem = None
         except ERRORS as error:
             self.settings, problem = Settings(), str(error)
+        # a settings file that could not be read is not written over by this window
+        self._settings_unread = problem is not None
         self.actions_by_name: dict[str, QAction] = {}
         self._menus()
         self._apply_settings()
@@ -371,9 +395,10 @@ class MainWindow(QMainWindow):
         self.composer.selected.connect(self._component_selected)
         self.composer.toggled.connect(self._arrange_pages)
         self.composer.added.connect(self._component_added)
+        self.composer.copied.connect(self._component_copied)
         self.composer.changed.connect(self._design_title)
         self.composer.design.connect(partial(self.show_named, "structure"))
-        self.kind_system.toggled.connect(self.composer.setChecked)
+        self.kind_system.toggled.connect(self._kind_chosen)
         self.seed.valueChanged.connect(self.structure.polymer.set_seed)
         for signal in (
             self.name.textChanged,
@@ -452,7 +477,7 @@ class MainWindow(QMainWindow):
     def _menus(self) -> None:
         bar = self.menuBar()
         file = bar.addMenu("&File")
-        new = self._action(file, "new", "&New", self.new_recipe, "Ctrl+N", "Start a new recipe")
+        new = self._action(file, "new", "&New", self._new, "Ctrl+N", "Start a new recipe")
         open_ = self._action(file, "open", "&Open recipe...", self._open, "Ctrl+O",
                              "Open a recipe file")  # fmt: skip
         self.recent_menu = file.addMenu("Open &recent")
@@ -598,13 +623,22 @@ class MainWindow(QMainWindow):
         self.recent_menu.clear()
         for text in self.settings.recent:
             action = self.recent_menu.addAction(text)
-            action.triggered.connect(lambda _checked=False, text=text: self.open_recipe(Path(text)))
+            action.triggered.connect(partial(self._open_recent, text))
         self.recent_menu.setEnabled(bool(self.settings.recent))
+
+    def _open_recent(self, text: str, _checked: bool = False) -> None:
+        if not self._may_discard("opening another recipe"):
+            return
+        if not self.open_recipe(Path(text)) and not Path(text).is_file():
+            # a file that is gone leaves the list
+            self.settings.recent = [entry for entry in self.settings.recent if entry != text]
+            self._recent()
 
     def _remember(self, path: Path) -> None:
         self.settings.remember(path)
         try:
-            save_settings(self.settings)
+            if not self._settings_unread:
+                save_settings(self.settings)
         except OSError:
             pass  # the list of recent files is a convenience
         self._recent()
@@ -689,8 +723,7 @@ class MainWindow(QMainWindow):
         task.failed.connect(self._engines_failed)
         task.finished.connect(self._finished)
         self._task = task
-        for button in (self.check_button, self.export_button):
-            button.setEnabled(False)
+        self._set_busy(True)
         self.actions_by_name["stop"].setEnabled(True)
         self.statusBar().showMessage(f"Running {', '.join(engines)}...")
         task.start()
@@ -769,11 +802,26 @@ class MainWindow(QMainWindow):
             return self.structure.data(), self.modifications.data()
         return self._new_structure(kind), None
 
+    def _kind_chosen(self, system: bool) -> None:
+        """One structure or a system. The structure worked on alone is the
+        selected component: what was changed there goes back into it."""
+        row = self.composer.list.currentRow()
+        if system and not self.composer.isChecked() and 0 <= row < len(self.composer.components):
+            self.composer.components[row]["structure"] = self.structure.data()
+            self.composer.components[row]["functionalize"] = self.modifications.data()
+        self.composer.setChecked(system)
+
     def _component_added(self, kind: str) -> None:
-        """Show where the new component is designed (the first one, made of the
-        structure the form held, needs no design: show the list)."""
+        """Stay on the page System while the system is put together; what a
+        component is, is set later with "Design this component". A new system
+        is shown as its plan."""
         self._arrange_pages()
-        self.show_named("system" if kind == "current" else "structure")
+        self.show_named("system")
+        if kind == "current":
+            self.tabs.setCurrentWidget(self.layout_view)
+        elif self.composer.movable() and len(self.composer.components) > 1:
+            # a new pinned component is put above the others, not into them
+            self._stack.append(self.composer.components[self.composer.current()])
 
     def _arrange_pages(self) -> None:
         """The pages in the order of the work: for a system the page System
@@ -800,6 +848,7 @@ class MainWindow(QMainWindow):
                 action.setVisible(slot < len(order))
                 if slot < len(order):
                     action.setText(f"{slot + 1} {PAGE_TITLES[order[slot]]}")
+        self.tabs.setTabVisible(self.tabs.indexOf(self.layout_view), system)
         for button, on in ((self.kind_system, system), (self.kind_one, not system)):
             button.blockSignals(True)
             button.setChecked(on)
@@ -814,7 +863,7 @@ class MainWindow(QMainWindow):
 
     def _show_number(self, index: int) -> None:
         if index < self.pages.count():
-            self.pages.setCurrentIndex(index)
+            self.show_page(index)  # also brings a folded form back
 
     def _new_structure(self, kind: str) -> dict[str, Any]:
         """The structure of a component that is added to a system."""
@@ -844,19 +893,151 @@ class MainWindow(QMainWindow):
         self._component = row if self.composer.isChecked() else -1
         if 0 <= row < len(self.composer.components) and self.composer.isChecked():
             component = self.composer.components[row]
-            self._switching = True
+            # showing another component changes nothing in the recipe
+            self._switching = self._selecting = True
             self.structure.load(component["structure"])
             self._structure_changed()
             self.modifications.load(component.get("functionalize"))
-            self._switching = False
+            self._switching = self._selecting = False
         self._design_title()
         self._movable()
+
+    def _show_layout(self, scene: Any) -> None:
+        """Give the plan the box around each component of what was built."""
+        blocks: list[Block] = []
+        lengths: tuple[float, float, float] | None = None
+        if scene is not None and scene.box is not None:
+            lengths = (float(scene.box[0][0]), float(scene.box[1][1]), float(scene.box[2][2]))
+        if scene is not None and self.composing():
+            for number, name in enumerate(self.composer.names()):
+                if name not in scene.component_names:
+                    continue
+                xyz = scene.xyz[scene.component == scene.component_names.index(name)]
+                if not len(xyz):
+                    continue
+                low, high = xyz.min(axis=0), xyz.max(axis=0)
+                component = self.composer.components[number]
+                pinned = (component.get("place") or {}).get("pinned") is not None
+                copies = component.get("copies", 1)
+                blocks.append(
+                    Block(
+                        name,
+                        (float(low[0]), float(low[1]), float(low[2])),
+                        (float(high[0]), float(high[1]), float(high[2])),
+                        pinned,
+                        # a component that fills the box along a direction is periodic there
+                        tuple(  # type: ignore[arg-type]
+                            pinned and lengths is not None and high[k] - low[k] > lengths[k] - 3.0
+                            for k in range(3)
+                        ),
+                        number,
+                        name in self.composer._flagged,
+                        "" if pinned else f"{copies} placed at random",
+                    )
+                )
+        self.layout_view.set_blocks(blocks, lengths)
+        # the components that were added are put above the others, in the
+        # order they came; one that is not built yet waits for the next build
+        self._stack = [c for c in self._stack if any(c is o for o in self.composer.components)]
+        waiting = {c["name"] for c in self._stack}
+        if lengths is not None:
+            length = lengths[2]
+            for component in list(self._stack):
+                new = next((b for b in blocks if b.name == component["name"]), None)
+                if new is None:
+                    continue
+                self._stack = [c for c in self._stack if c is not component]
+                waiting.discard(new.name)
+                settled = [b for b in blocks if b.name not in waiting and b.name != new.name]
+                centre = self._put_above(new.name, new.high[2] - new.low[2], settled, length)
+                if centre is not None:
+                    shift = (0.0, 0.0, centre - new.centre()[2])
+                    blocks[blocks.index(new)] = new.moved(shift)
+                    length = max(length, self.composer.box["z"].value())
+
+    def _put_above(
+        self, name: str, height: float, blocks: list[Block], length: float
+    ) -> float | None:
+        """Move a pinned component above the other pinned ones, with a gap,
+        and let the box grow along z to hold it. Returns the height of its
+        centre, or None where nothing is done: it is alone, or another
+        component is periodic along z and leaves no room above it."""
+        names = self.composer.names()
+        others = [b for b in blocks if b.pinned and b.name != name and b.name in names]
+        if not others:
+            return None
+        if any(b.locked[2] for b in others):
+            self.statusBar().showMessage(
+                f"{name} lies in a component that is periodic along z: move it aside "
+                "on the tab Layout, or design one of the two"
+            )
+            return None
+        for other in others:
+            # one left at the middle of the box would follow the box as it grows
+            place = self.composer.components[names.index(other.name)].get("place") or {}
+            if ((place.get("pinned") or {}).get("position") or [None] * 3)[2] is None:
+                self.composer.move_to(other.name, {"z": round(other.centre()[2], 2)})
+        bottom = max(b.high[2] for b in others) + STACK_GAP
+        if bottom + height + STACK_GAP > length:
+            self.composer.box_set["z"].setChecked(True)
+            self.composer.box["z"].setValue(round(bottom + height + STACK_GAP, 1))
+        centre = round(bottom + height / 2.0, 2)
+        self.composer.move_to(name, {"z": centre})
+        return centre
+
+    def _layout_of_the_form(self) -> None:
+        """What cannot be built at all (a component reaches outside the box,
+        say) is still shown: the last plan, with the pinned components where
+        the form puts them now, so that they can be dragged back."""
+        plan = self.layout_view.plan
+        names = self.composer.names()
+        blocks = []
+        for block in plan.blocks:
+            if block.name not in names:
+                continue
+            place = self.composer.components[names.index(block.name)].get("place") or {}
+            position = (place.get("pinned") or {}).get("position") or [None] * 3
+            centre = block.centre()
+            shift = tuple(0.0 if p is None else p - c for p, c in zip(position, centre))
+            blocks.append(block.moved(shift))  # type: ignore[arg-type]
+        box = plan.box
+        if box is not None:
+            ticks = self.composer.box_set
+            box = tuple(  # type: ignore[assignment]
+                self.composer.box[axis].value() if ticks[axis].isChecked() else old
+                for axis, old in zip("xyz", box)
+            )
+        self.layout_view.set_blocks(blocks, box)
+
+    def _component_copied(self, source: str) -> None:
+        """A copy of a pinned component would lie in the one it was copied
+        from: it is put above the others."""
+        plan = self.layout_view.plan
+        block = next((b for b in plan.blocks if b.name == source), None)
+        copy_ = self.composer.components[self.composer.current()]["name"]
+        if block is None or plan.box is None or not self.composer.movable():
+            return
+        self._put_above(copy_, block.high[2] - block.low[2], list(plan.blocks), plan.box[2])
+
+    def _repair_box(self, message: str) -> bool:
+        """A box length that a periodic component fixes is not asked for, and
+        one that nothing fixes is: set the ticks instead of reporting it."""
+        for axis in "xyz":
+            tick = self.composer.box_set[axis]
+            if f"the box length along {axis} is fixed by" in message and tick.isChecked():
+                tick.setChecked(False)
+                return True
+            if f"the box needs a length along {axis}" in message and not tick.isChecked():
+                tick.setChecked(True)
+                return True
+        return False
 
     def _design_title(self) -> None:
         """Say on the two pages whose design they show."""
         name = None
         if self.composing() and 0 <= self._component < len(self.composer.components):
             name = self.composer.components[self._component]["name"]
+        self.layout_view.set_selected(name)
         for panel, title in ((self.structure, "Structure"), (self.modifications, "Modifications")):
             panel.setTitle(title + (f" of the component {name}" if name else ""))
         names = self.composer.names() if name else []
@@ -896,10 +1077,21 @@ class MainWindow(QMainWindow):
         return [float(v) for v in (xyz.min(axis=0) + xyz.max(axis=0)) / 2.0]
 
     def _component_moved(self, dx: float, dy: float, dz: float) -> None:
+        """A drag in the 3D view: the place of the form moves by that much
+        (the view may show an older build), along the directions of the drag."""
         centre = self._component_centre()
-        if centre is not None:
-            moved = [round(c + d, 2) for c, d in zip(centre, (dx, dy, dz))]
-            self.composer.set_position(moved)
+        row = self.composer.current()
+        if centre is None or row < 0:
+            return
+        component = self.composer.components[row]
+        position = ((component.get("place") or {}).get("pinned") or {}).get("position")
+        moved = {
+            axis: round((centre[k] if not position or position[k] is None else position[k]) + d, 2)
+            for k, (axis, d) in enumerate(zip("xyz", (dx, dy, dz)))
+            if abs(d) > 1e-3
+        }
+        if moved:
+            self.composer.move_to(component["name"], moved)
 
     def _component_turned(self, axis: list[float], degrees: float) -> None:
         if self._component_centre() is None:
@@ -953,6 +1145,8 @@ class MainWindow(QMainWindow):
         return parse_recipe(self.recipe_data(), "the form")
 
     def set_recipe(self, recipe: Recipe) -> None:
+        self.result = None
+        self._stack = []
         data = recipe.model_dump(mode="json")
         self._kept = {key: data[key] for key in ("definitions", "sweep") if data[key]}
         if not data["components"] and data["ions"]:
@@ -985,6 +1179,9 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ files
     def _touched(self) -> None:
+        if self._selecting:
+            return
+        self._changes += 1
         self._set_modified(True)
         self.status.show_pending()
         if self.status.live.isChecked():
@@ -1003,6 +1200,7 @@ class MainWindow(QMainWindow):
             self._stale = True
             return
         self._stale = False
+        self._shown_of = self._changes
         self.preview_error = None
         try:
             recipe = self.recipe().model_copy(update={"sweep": ()})
@@ -1032,6 +1230,9 @@ class MainWindow(QMainWindow):
                         self.composer.box[axis].setValue(length)
                         self.composer.box[axis].blockSignals(False)
             self._movable()
+            self._show_layout(result.scene)
+            if self._shown_of != self._changes and not self._timer.isActive():
+                self.status.show_pending()  # the form was changed while this was built
 
     def _use_selection(self, scope: dict[str, Any]) -> None:
         """What was picked in the 3D view becomes where a modification step goes."""
@@ -1042,6 +1243,8 @@ class MainWindow(QMainWindow):
         self.status.show_problem(message)
         if not self.composing():
             return
+        if self._repair_box(message):
+            return  # the change of the tick starts the preview again
         # components that cannot be put together yet (they overlap, or a copy
         # finds no place): mark those the message names and show the pinned
         # ones where they are, so that they can be moved apart
@@ -1050,10 +1253,12 @@ class MainWindow(QMainWindow):
         try:
             shown = preview_layout(self.recipe().model_copy(update={"sweep": ()}), self._base())
         except ERRORS:
+            self._layout_of_the_form()
             return
         if self.view is not None:
             self.view.set_scene(shown.scene)
             self._movable()
+        self._show_layout(shown.scene)
 
     def _preview_finished(self) -> None:
         task, self._preview = self._preview, None
@@ -1067,8 +1272,32 @@ class MainWindow(QMainWindow):
         name = self.path.name if self.path is not None else "new recipe"
         self.setWindowTitle(f"{name}{' *' if modified else ''} - PolySacc Studio {__version__}")
 
+    def _may_discard(self, before: str) -> bool:
+        """With changes that are not saved, ask before they are lost: save
+        them, discard them, or stay. Returns whether to go on."""
+        if not self._modified or not self.isVisible():
+            return True
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self,
+            "PolySacc Studio",
+            f"The recipe has changes that are not saved. Save them before {before}?",
+            buttons.Save | buttons.Discard | buttons.Cancel,
+            buttons.Save,
+        )
+        if answer == buttons.Save:
+            self._save()
+            return not self._modified  # not saved after all: stay
+        return bool(answer == buttons.Discard)
+
+    def _new(self) -> None:
+        if self._may_discard("starting a new recipe"):
+            self.new_recipe()
+
     def new_recipe(self) -> None:
         self.path = None
+        self.result = None
+        self._stack = []
         self._kept = {}
         self.name.setText("system")
         self.seed.setValue(0)
@@ -1084,6 +1313,7 @@ class MainWindow(QMainWindow):
         self.export.load({})
         self._design_title()
         self.log.clear()
+        self.layout_view.set_blocks([], None)
         self._set_modified(False)
 
     def open_recipe(self, path: Path) -> bool:
@@ -1092,10 +1322,35 @@ class MainWindow(QMainWindow):
         except ERRORS as error:
             self._failed(str(error))
             return False
-        self.path = Path(path)
+        if recipe.seed > self.seed.maximum():
+            self._failed(
+                f"{path}: the window takes a seed up to {self.seed.maximum()}; this recipe "
+                f"has {recipe.seed}. Run it with 'polysacc run', or give it a smaller seed"
+            )
+            return False
         self.set_recipe(recipe)
+        self.path = Path(path)
+        self._set_modified(False)
         self._remember(self.path)
         self.statusBar().showMessage(f"Opened {path}")
+        try:
+            shown = self.recipe().model_dump(mode="json")
+        except ERRORS:
+            return True
+        read = recipe.model_dump(mode="json")
+        changed = sorted(key for key in read if read[key] != shown.get(key))
+        if changed:
+            # a value outside what a field of the form takes, or two entries one box shows
+            self._set_modified(True)
+            self.log.setPlainText(
+                "The form cannot show every value of this recipe as the file has it "
+                f"(under: {', '.join(changed)}); saving from the window would change them. "
+                "Run the file itself with 'polysacc run' to use it as written."
+            )
+            self.tabs.setCurrentWidget(self.log)
+            self.statusBar().showMessage(
+                f"Opened {path}; some values are shown changed, see the log"
+            )
         return True
 
     def save_recipe(self, path: Path) -> bool:
@@ -1111,6 +1366,8 @@ class MainWindow(QMainWindow):
         return True
 
     def _open(self) -> None:
+        if not self._may_discard("opening another recipe"):
+            return
         chosen, _ = QFileDialog.getOpenFileName(
             self, "Open a recipe", str(self._base()), RECIPE_FILTER
         )
@@ -1132,6 +1389,16 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------------- running
     def busy(self) -> bool:
         return self._task is not None
+
+    def _set_busy(self, busy: bool) -> None:
+        """While a check, an export or a simulation program runs, what would
+        start another run or replace the recipe cannot be chosen."""
+        for button in (self.check_button, self.export_button):
+            button.setEnabled(not busy)
+        for name, action in self.actions_by_name.items():
+            if name in ("new", "open", "check", "export") or name.startswith("minimize_"):
+                action.setEnabled(not busy)
+        self.recent_menu.setEnabled(not busy and bool(self.settings.recent))
 
     def start(self, *, dry_run: bool) -> bool:
         """Check (dry run) or build and export the recipe of the form, off the
@@ -1158,12 +1425,29 @@ class MainWindow(QMainWindow):
             self.output.set_text(chosen)
             recipe = self.recipe()
         base = self._base()
-        self._task = Task(lambda: run(recipe, base, dry_run=dry_run), self)
+        self._shown_of = self._changes
+        refused: list[str] = []
+        self._refused = refused
+
+        def work() -> Any:
+            result = run(recipe, base, dry_run=dry_run)
+            if dry_run and recipe.forcefield is not None and recipe.export:
+                # a check only reads the recipe; whether the files can be written
+                # shows when the force field is assigned, as the live display does
+                built = preview(recipe, base)
+                lenient = any(entry.allow_incomplete for entry in recipe.export)
+                if built.topology is None:
+                    refused.extend(w for w in built.warnings if "force field" in w)
+                elif not built.topology.complete and not lenient:
+                    refused.append("the force field does not cover this structure:")
+                    refused.extend("  " + line for line in built.topology.report().splitlines())
+            return result
+
+        self._task = Task(work, self)
         self._task.done.connect(self._done)
         self._task.failed.connect(self._failed)
         self._task.finished.connect(self._finished)
-        for button in (self.check_button, self.export_button):
-            button.setEnabled(False)
+        self._set_busy(True)
         self.statusBar().showMessage("Checking..." if dry_run else "Building and exporting...")
         self._task.start()
         return True
@@ -1173,11 +1457,21 @@ class MainWindow(QMainWindow):
         self.log.setPlainText(result.log)
         self.tabs.setCurrentWidget(self.log)
         notes = len(result.warnings)
-        if result.dry_run:
+        if result.dry_run and self._refused:
+            message = "The recipe can be read, but its files cannot be written: see the log"
+            self.log.setPlainText(
+                "Build and export would stop here:\n"
+                + "\n".join(self._refused)
+                + "\n\n"
+                + result.log
+            )
+        elif result.dry_run:
             message = "The recipe is valid; nothing was written"
         else:
             message = f"Written to {result.directory}"
             self.status.show_summary(result.summary())
+            if self._shown_of != self._changes:
+                self.status.show_pending()  # the form was changed while this ran
         if notes:
             message += f" - {notes} warning{'s' if notes > 1 else ''}, see the log"
         self.statusBar().showMessage(message)
@@ -1192,24 +1486,20 @@ class MainWindow(QMainWindow):
         task, self._task = self._task, None
         if task is not None:
             task.deleteLater()
-        for button in (self.check_button, self.export_button):
-            button.setEnabled(True)
+        self._set_busy(False)
         self.actions_by_name["stop"].setEnabled(False)
         if self._stale:
             self.update_status()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if not self._may_discard("closing"):
+            event.ignore()  # cancelled, or the recipe was not saved after all
+            return
         self._timer.stop()
+        self.hide()  # a build that still runs is waited for out of sight
         for task in (self._task, self._preview):
             if task is not None:
                 task.wait()
-        if self._modified and self.isVisible():
-            answer = QMessageBox.question(
-                self, "PolySacc Studio", "The recipe has changes that are not saved. Quit anyway?"
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                event.ignore()
-                return
         if self.view is not None:
             self.view.shutdown()
         application = QApplication.instance()

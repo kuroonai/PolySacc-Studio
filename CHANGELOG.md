@@ -3,8 +3,65 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
-## Unreleased
+## 0.4.2 (2026-12-26)
 
+- The window, for a system: a tab **Layout** beside the 3D view draws the
+  box and the components as rectangles, seen along x, y or z; a pinned
+  component is moved by dragging its rectangle, and the distances between
+  neighbours are shown. Adding a component leaves the page System in front
+  (it went to the page Structure). A new pinned component is put 10 A above
+  the others instead of into them, and the box grows to hold it. A box
+  length that contradicts a periodic component is corrected instead of being
+  reported as an error.
+- Components are named by the user: after adding or duplicating one the
+  cursor is in its name, a name is made one a recipe takes, and a name that
+  is taken gets a number (it was refused without a word). A right click on
+  a component lists Rename, Design, Duplicate, Move up, Remove and Add; F2
+  renames and Del removes.
+- Closing the window with unsaved changes asks **Save**, **Discard** or
+  **Cancel**; the earlier question was easy to answer the wrong way round,
+  and the window then stayed open. **New**, **Open** and **Open recent**
+  ask the same question; they discarded the changes before.
+- Faults found in a test of the window by three testers, corrected:
+  - a recipe with a seed above 2147483647 was half loaded, and saving then
+    wrote the old form into that file; a recipe is now refused before
+    anything is changed, and a file that is not text is named as such;
+  - a settings file that could not be read was written over, losing the
+    force-field directories; it is left alone now;
+  - values of a recipe that a field of the form cannot hold (outside its
+    range, more decimals, a cut-off for each engine, CHARMM and NAMD both
+    listed) were changed without a word on saving; opening such a recipe now
+    says so in the log and marks the recipe as changed. An empty list of
+    structure files is kept;
+  - **Check the recipe** said "valid" for a recipe whose files cannot be
+    written (force-field files not found, parameters missing); it now says
+    so. A build that is refused at the force field no longer leaves the
+    structure file behind (`polysacc run` as well);
+  - with "Update while editing" off, the summary said "up to date" for a
+    form changed during the build;
+  - closing during a build froze the window; it is hidden at once now and
+    the build ends out of sight;
+  - a fault of the program in a build left "updating..." for ever; it is
+    reported with its text;
+  - removing every component left a system without components; renaming or
+    removing a pinned component left regions that named it; a copy of a
+    pinned component lay in its original; components added quickly, or
+    renamed before they were built, landed in each other; the plan went
+    empty when a component left the box; a drag in the 3D view started from
+    an older build and fixed all three directions; selecting a component
+    marked the recipe as changed and rebuilt it; a new recipe kept the box
+    of the last system; work on one structure was lost on going back to the
+    system;
+  - check, export, the minimizations, New and Open stay disabled while a run
+    is in progress; the page shortcuts bring a folded form back; a failure
+    to save the picture of the view is reported; a recent file that is gone
+    leaves the list; a step that is added is selected.
+- `validation/`: the single-point energies and the starter minimizations in
+  GROMACS, LAMMPS, NAMD, CHARMM and sander, run again on 2026-12-26, with
+  the scripts that run them, extract the energies and draw the figures, and
+  the tables (`validation/README.md`). The full run directories are not in
+  the repository. The table of `docs/EXPORT.md` has the chain in water as
+  it is built now (4741 atoms).
 - The release workflow publishes the release itself, as the latest and with
   the section of the changelog as its notes, once the tutorials have run
   with the installed program on the three systems; it made a draft before.

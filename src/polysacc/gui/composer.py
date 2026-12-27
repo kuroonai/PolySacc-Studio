@@ -7,10 +7,19 @@ the ions. It edits the keys ``components``, ``box``, ``placement`` and
 from __future__ import annotations
 
 import copy
+import functools
+import re
 from typing import Any
 
 from PySide6.QtCore import QMimeData, Qt, Signal
-from PySide6.QtGui import QColor, QDragEnterEvent, QDragMoveEvent, QDropEvent
+from PySide6.QtGui import (
+    QColor,
+    QDragEnterEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -22,6 +31,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -187,6 +197,26 @@ class RegionEditor(QWidget):
             return {"between": [self.first.currentText(), self.second.currentText()]}
         return {kind: self.first.currentText()}
 
+    def renamed(self, old: str, new: str | None) -> None:
+        """A pinned component has another name, or (None) is gone: a region
+        that named it follows, or becomes the whole box."""
+        region = self.data() or {}
+        named = [
+            v for value in region.values() for v in (value if isinstance(value, list) else [value])
+        ]
+        if old not in named:
+            return
+        for box in (self.first, self.second):
+            box.blockSignals(True)
+            index = box.findText(old)
+            if index >= 0 and new is not None:
+                box.setItemText(index, new)
+            elif index >= 0:
+                box.removeItem(index)
+            box.blockSignals(False)
+        if new is None:
+            self.load(None)
+
     def load(self, region: dict[str, Any] | None) -> None:
         region = {key: value for key, value in (region or {}).items() if value is not None}
         kind = next(iter(region), "all")
@@ -216,6 +246,8 @@ class ComposerPanel(QGroupBox):
     selected = Signal(int)
     # a component was added: the kind asked for ("current": the structure the form held)
     added = Signal(str)
+    # a component was duplicated: the name of the one it was copied from
+    copied = Signal(str)
     # the button that leads to the design of the selected component
     design = Signal()
 
@@ -241,6 +273,11 @@ class ComposerPanel(QGroupBox):
         )
 
         self.name = QLineEdit()
+        self.name.setPlaceholderText("a name of your own, such as lower or solute")
+        self.name.setToolTip(
+            "The name of the component in the list, the plan, the regions and the files "
+            "written. Letters, digits, _ . and -; a name that is taken gets a number"
+        )
         self.placement = QComboBox()
         self.placement.addItem("Pinned: at the place set here", "pinned")
         self.placement.addItem("Placed at random", "packed")
@@ -350,8 +387,9 @@ class ComposerPanel(QGroupBox):
         column = QVBoxLayout(self.body)
         column.setContentsMargins(0, 0, 0, 0)
         how = QLabel(
-            "Add a component: double-click a kind or drag it into the list. "
-            "You then choose what it is on its page Structure."
+            "Add: double-click a kind, or drag it into the list, then type its name.\n"
+            "Arrange: tab Layout. What it is: Design this component. "
+            "A right click on a component lists what can be done with it."
         )
         how.setWordWrap(True)
         column.addWidget(how)
@@ -379,6 +417,13 @@ class ComposerPanel(QGroupBox):
         )
         self.list.dropped.connect(self.add)
         self.list.currentRowChanged.connect(self._row_changed)
+        self.list.itemDoubleClicked.connect(lambda _item: self.rename())
+        self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self._menu_at)
+        for keys, slot in (("F2", self.rename), ("Del", self.remove)):
+            shortcut = QShortcut(QKeySequence(keys), self.list)
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(slot)
         self.duplicate_button.clicked.connect(self.duplicate)
         self.remove_button.clicked.connect(self.remove)
         self.up_button.clicked.connect(self.move_up)
@@ -500,24 +545,65 @@ class ComposerPanel(QGroupBox):
         self._refresh()
         self.changed.emit()
         self.added.emit(kind)
+        if kind != "current":
+            self.rename()
+
+    def rename(self) -> None:
+        """Put the cursor into the name of the selected component, with the
+        name selected, so that typing replaces it."""
+        if self.current() >= 0:
+            self.name.setFocus(Qt.FocusReason.OtherFocusReason)
+            self.name.selectAll()
+
+    def menu(self, row: int) -> QMenu:
+        """What can be done with the component of a row (or, with -1, with
+        the list): the menu of a right click."""
+        menu = QMenu(self.list)
+        if 0 <= row < len(self.components):
+            self.list.setCurrentRow(row)
+            menu.addAction("Rename", self.rename)
+            menu.addAction("Design this component...", self.design.emit)
+            menu.addAction("Duplicate", self.duplicate)
+            menu.addAction("Move up", self.move_up).setEnabled(row > 0)
+            menu.addAction("Remove", self.remove).setEnabled(len(self.components) > 1)
+            menu.addSeparator()
+        adding = menu.addMenu("Add")
+        for index in range(self.kinds.count()):
+            item = self.kinds.item(index)
+            kind = str(item.data(Qt.ItemDataRole.UserRole))
+            adding.addAction(item.text().lstrip("+ "), functools.partial(self.add, kind))
+        return menu
+
+    def _menu_at(self, point: Any) -> None:
+        item = self.list.itemAt(point)
+        row = -1 if item is None else self.list.row(item)
+        self.menu(row).exec(self.list.viewport().mapToGlobal(point))
 
     def duplicate(self) -> None:
         row = self.current()
         if row < 0:
             return
         component = copy.deepcopy(self.components[row])
-        component["name"] = self._new_name(component["name"])
+        source = component["name"]
+        component["name"] = self._new_name(source)
         self.components.append(component)
         self.list.addItem(self._label(component))
         self.list.setCurrentRow(len(self.components) - 1)
         self._refresh()
         self.changed.emit()
+        self.copied.emit(source)
+        self.rename()
 
     def remove(self) -> None:
         row = self.current()
-        if row < 0:
-            return
-        del self.components[row]
+        if row < 0 or len(self.components) < 2:
+            return  # a system keeps one component; one structure is chosen on the page Project
+        gone = self.components.pop(row)["name"]
+        for other in self.components:  # a region that named it is the whole box again
+            region = (other.get("place") or {}).get("region") or {}
+            if any(gone == v or (isinstance(v, list) and gone in v) for v in region.values()):
+                other["place"] = {}
+        self.solvent_region.renamed(gone, None)
         self._loading = True
         self.list.takeItem(row)
         self._loading = False
@@ -561,9 +647,11 @@ class ComposerPanel(QGroupBox):
 
     def _show_selected(self) -> None:
         row = self.list.currentRow()
-        self.one.setEnabled(0 <= row < len(self.components))
-        for button in (self.duplicate_button, self.remove_button, self.up_button):
-            button.setEnabled(0 <= row < len(self.components))
+        chosen = 0 <= row < len(self.components)
+        self.one.setEnabled(chosen)
+        for button in (self.design_button, self.duplicate_button, self.up_button):
+            button.setEnabled(chosen)
+        self.remove_button.setEnabled(chosen and len(self.components) > 1)
         if not 0 <= row < len(self.components):
             return
         component = self.components[row]
@@ -603,19 +691,22 @@ class ComposerPanel(QGroupBox):
             return
         component = self.components[row]
         old = component["name"]
-        new = self.name.text().strip() or old
+        # a name as a recipe takes it: letters, digits, _ . -; one of its own
+        new = re.sub(r"[^A-Za-z0-9_.-]+", "_", self.name.text().strip()).lstrip(".-") or old
         if new != old and new in self.names():
-            new = old
-            self.name.setText(old)
+            new = self._new_name(new)
+        if new != self.name.text():
+            self.name.setText(new)
         component["name"] = new
         if new != old:  # the regions that named it follow
-            for other in [*self.components, {"place": {"region": None}}]:
+            for other in self.components:
                 region = (other.get("place") or {}).get("region") or {}
                 for key, value in list(region.items()):
                     if value == old:
                         region[key] = new
                     elif isinstance(value, list) and old in value:
                         region[key] = [new if v == old else v for v in value]
+            self.solvent_region.renamed(old, new)
         if self.placement.currentData() == "pinned":
             component["copies"] = 1
             component["place"] = {
@@ -655,6 +746,29 @@ class ComposerPanel(QGroupBox):
             self.position_set[axis].blockSignals(False)
             self.position[axis].blockSignals(False)
         self._edited()
+
+    def move_to(self, name: str, centre: dict[str, float]) -> None:
+        """Put a pinned component at a place along the axes given (the others
+        stay as they are). The selection and what is being typed are left alone."""
+        if name not in self.names():
+            return
+        row = self.names().index(name)
+        pinned = (self.components[row].get("place") or {}).get("pinned")
+        if pinned is None:
+            return
+        position = list(pinned.get("position") or [None, None, None])
+        for axis, value in centre.items():
+            position["xyz".index(axis)] = float(value)
+            if row == self.list.currentRow():
+                for widget in (self.position_set[axis], self.position[axis]):
+                    widget.blockSignals(True)
+                self.position_set[axis].setChecked(True)
+                self.position[axis].setValue(value)
+                self.position[axis].setEnabled(True)
+                for widget in (self.position_set[axis], self.position[axis]):
+                    widget.blockSignals(False)
+        pinned["position"] = position
+        self.changed.emit()
 
     def set_rotation(self, rotation: list[float] | tuple[float, ...]) -> None:
         for axis, value in zip("xyz", rotation):
@@ -740,8 +854,8 @@ class ComposerPanel(QGroupBox):
         box = recipe.get("box") or {}
         for axis in "xyz":
             self.box_set[axis].setChecked(box.get(axis) is not None or not components)
-            if box.get(axis) is not None:
-                self.box[axis].setValue(box[axis])
+            # a length the recipe does not give is the usual one, not the last system's
+            self.box[axis].setValue(box[axis] if box.get(axis) is not None else 60.0)
             self.box[axis].setEnabled(self.box_set[axis].isChecked())
         placement = recipe.get("placement") or {}
         self.tolerance.setValue(placement.get("tolerance", 2.0))

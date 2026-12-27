@@ -30,3 +30,8 @@ docs/tutorials/recipes/out/
 *.exe
 *.dmg
 *.AppImage
+
+# Engine runs behind validation/results: written by tools/engine_energies/make_systems.py
+# and validation/run_all.sh; kept locally, only validation/results is committed
+/validation/systems/
+/validation/runs/

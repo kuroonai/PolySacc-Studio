@@ -1,0 +1,8 @@
+Runs of 2026-12-26 on Linux 6.18.33.2-microsoft-standard-WSL2
+Input files written by PolySacc Studio 0.4.1.
+GROMACS version:     2025.4-Ubuntu_2025.4_1
+Large-scale Atomic/Molecular Massively Parallel Simulator - 10 Dec 2025
+Info: NAMD 3.0.3 for Linux-x86_64-multicore-CUDA
+(CHARMM) - Stable Version 51b1     August 15, 2026               
+Amber 26 SANDER                              2026
+ambertools                   26.0             cuda_None_nompi_py312h6f73be3_101  conda-forge

@@ -38,7 +38,14 @@ second and lists the components.
 
 Two sulfated surfaces, four dextran chains and water between them
 ([tutorial 13](tutorials/13_slabs_with_chains.md)). A pinned component is
-moved and turned by dragging it in the view.
+moved and turned by dragging it in the view, or moved as a rectangle on the
+tab Layout, where the distances between the components are shown.
+
+![Tab Layout: the components as rectangles](img/window_layout.png)
+
+The tab Layout: drag a rectangle to move a component; the gaps are written
+between them. Each component has a name of your own, and a right click on
+it lists what can be done with it.
 
 ![Page System: chains in salt water](img/window_solution.png)
 

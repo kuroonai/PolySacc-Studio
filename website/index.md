@@ -123,7 +123,9 @@ refused, with the atoms named.
 
 The written files were minimized in GROMACS, LAMMPS, NAMD, CHARMM and AMBER,
 and their single-point energies agree across engines for the same force
-field.
+field. The scripts, tables and figures of these runs are in the folder
+[validation](https://github.com/kuroonai/PolySacc-Studio/tree/main/validation)
+of the repository.
 
 </div>
 <div markdown>

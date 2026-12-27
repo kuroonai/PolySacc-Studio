@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QToolButton,
@@ -555,7 +556,10 @@ class StructureView(QWidget):
     def _save_image(self) -> None:
         chosen, _ = QFileDialog.getSaveFileName(self, "Save the view", "view.png", "PNG (*.png)")
         if chosen:
-            self.plotter.screenshot(chosen)
+            try:
+                self.plotter.screenshot(chosen)
+            except Exception as error:  # the drawing library reports in its own classes
+                QMessageBox.warning(self, "Save the view", f"The image was not written: {error}")
 
     # --------------------------------------------------------------- picking
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:

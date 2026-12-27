@@ -532,6 +532,8 @@ def load_recipe(path: Path | str) -> Recipe:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
         raise RecipeError(f"cannot read the recipe {path}: {error.strerror or error}") from error
+    except UnicodeDecodeError as error:
+        raise RecipeError(f"{path} is not a recipe: it is not a text file (UTF-8)") from error
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:

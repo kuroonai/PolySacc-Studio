@@ -1116,12 +1116,20 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
             )
 
         charge = formal_charge(system, registry)
-        if write:
+        built = system
+
+        def write_structure() -> None:
+            """The structure files and the record of the groups; called once
+            the force field is assigned, so that a run that is refused there
+            leaves nothing behind."""
+            if not write:
+                return
             directory.mkdir(parents=True, exist_ok=True)
-        for extension in recipe.structure_files if write else ():
-            files[extension] = directory / f"{recipe.name}.{extension}"
-            STRUCTURE_WRITERS[extension](system, files[extension])
-        if (report is not None or reports) and write:
+            for extension in recipe.structure_files:
+                files[extension] = directory / f"{recipe.name}.{extension}"
+                STRUCTURE_WRITERS[extension](built, files[extension])
+            if report is None and not reports:
+                return
             files["functionalization"] = directory / f"{recipe.name}_functionalization.json"
             content: dict[str, Any] = (
                 report.to_dict()
@@ -1165,10 +1173,13 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 if write:
                     raise
                 unread.append(f"the force field was not assigned: {error}")
+        if forcefield is None:
+            write_structure()
         if forcefield is not None:
             allow = not write or any(entry.allow_incomplete for entry in recipe.export)
             system, topology = assign(system, forcefield, registry=registry, allow_incomplete=allow)
             log += ["", "topology:", *("  " + line for line in topology.report().splitlines())]
+            write_structure()
             for entry in recipe.export if write else ():
                 folder = ENGINES[entry.engine][0]
                 slab = any(
