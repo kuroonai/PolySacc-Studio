@@ -38,6 +38,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from polysacc.gui.panels import Number
+
 # what a dragged kind of component carries, as text
 MIME_PREFIX = "polysacc-component:"
 KINDS = {
@@ -64,9 +66,8 @@ def dragged_kind(data: QMimeData) -> str | None:
 
 
 def _number(low: float, high: float, value: float, step: float = 1.0) -> QDoubleSpinBox:
-    box = QDoubleSpinBox()
+    box = Number(2)
     box.setRange(low, high)
-    box.setDecimals(2)
     box.setSingleStep(step)
     box.setValue(value)
     return box
@@ -266,6 +267,7 @@ class ComposerPanel(QGroupBox):
         self.duplicate_button = QPushButton("Duplicate")
         self.remove_button = QPushButton("Remove")
         self.up_button = QPushButton("Up")
+        self.down_button = QPushButton("Down")
         self.design_button = QPushButton("Design this component...")
         self.design_button.setToolTip(
             "Go to the page Structure, which shows the selected component: what it is, "
@@ -369,7 +371,6 @@ class ComposerPanel(QGroupBox):
         self.salt_by.addItem("mol/L", "concentration")
         self.salt_by.addItem("formula units", "count")
         self.salt_amount = _number(0.0, 100000.0, 0.15, 0.05)
-        self.salt_amount.setDecimals(3)
         wet = QGroupBox("Solvent region and ions")
         wet_form = QFormLayout(wet)
         note = QLabel(
@@ -387,16 +388,22 @@ class ComposerPanel(QGroupBox):
         column = QVBoxLayout(self.body)
         column.setContentsMargins(0, 0, 0, 0)
         how = QLabel(
-            "Add: double-click a kind, or drag it into the list, then type its name.\n"
-            "Arrange: tab Layout. What it is: Design this component. "
-            "A right click on a component lists what can be done with it."
+            "Add: double-click a kind or drag it into the list, then type its name.\n"
+            "Arrange: tab Layout. What it is: Design this component.\n"
+            "More: right-click a component."
         )
         how.setWordWrap(True)
         column.addWidget(how)
         column.addWidget(self.kinds)
         column.addWidget(self.list)
         column.addWidget(
-            _line(self.design_button, self.duplicate_button, self.remove_button, self.up_button)
+            _line(
+                self.design_button,
+                self.duplicate_button,
+                self.remove_button,
+                self.up_button,
+                self.down_button,
+            )
         )
         column.addWidget(self.one)
         column.addWidget(box_group)
@@ -427,6 +434,7 @@ class ComposerPanel(QGroupBox):
         self.duplicate_button.clicked.connect(self.duplicate)
         self.remove_button.clicked.connect(self.remove)
         self.up_button.clicked.connect(self.move_up)
+        self.down_button.clicked.connect(self.move_down)
         self.name.editingFinished.connect(self._edited)
         self.placement.currentIndexChanged.connect(self._edited)
         self.copies.valueChanged.connect(self._edited)
@@ -565,6 +573,7 @@ class ComposerPanel(QGroupBox):
             menu.addAction("Design this component...", self.design.emit)
             menu.addAction("Duplicate", self.duplicate)
             menu.addAction("Move up", self.move_up).setEnabled(row > 0)
+            menu.addAction("Move down", self.move_down).setEnabled(row < len(self.components) - 1)
             menu.addAction("Remove", self.remove).setEnabled(len(self.components) > 1)
             menu.addSeparator()
         adding = menu.addMenu("Add")
@@ -627,6 +636,15 @@ class ComposerPanel(QGroupBox):
         self.selected.emit(row - 1)
         self.changed.emit()
 
+    def move_down(self) -> None:
+        row = self.current()
+        if 0 <= row < len(self.components) - 1:
+            self._loading = True
+            self.list.setCurrentRow(row + 1)
+            self._loading = False
+            self.move_up()
+            self.list.setCurrentRow(row + 1)
+
     def select(self, name: str) -> None:
         if name in self.names():
             self.list.setCurrentRow(self.names().index(name))
@@ -649,8 +667,10 @@ class ComposerPanel(QGroupBox):
         row = self.list.currentRow()
         chosen = 0 <= row < len(self.components)
         self.one.setEnabled(chosen)
-        for button in (self.design_button, self.duplicate_button, self.up_button):
+        for button in (self.design_button, self.duplicate_button):
             button.setEnabled(chosen)
+        self.up_button.setEnabled(chosen and row > 0)
+        self.down_button.setEnabled(chosen and row < len(self.components) - 1)
         self.remove_button.setEnabled(chosen and len(self.components) > 1)
         if not 0 <= row < len(self.components):
             return

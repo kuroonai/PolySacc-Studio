@@ -92,9 +92,29 @@ def _top(*widgets: QWidget) -> QWidget:
     return page
 
 
+class Number(QDoubleSpinBox):
+    """A number field that holds a value of a recipe as the file has it (six
+    decimals) and shows no more decimals than the value has, at least ``shown``."""
+
+    def __init__(self, shown: int = 2) -> None:
+        super().__init__()
+        self._shown = shown
+        self.setDecimals(max(6, shown))
+
+    def textFromValue(self, value: float) -> str:
+        decimals = next(
+            (
+                n
+                for n in range(self._shown, self.decimals())
+                if abs(round(value, n) - value) < 5e-10
+            ),
+            self.decimals(),
+        )
+        return self.locale().toString(value, "f", decimals)
+
+
 def _real(low: float, high: float, value: float, decimals: int = 2, step: float = 1.0) -> Any:
-    box = QDoubleSpinBox()
-    box.setDecimals(decimals)
+    box = Number(decimals)
     box.setRange(low, high)
     box.setSingleStep(step)
     box.setValue(value)
@@ -920,7 +940,8 @@ class ExportPanel(QGroupBox):
         super().__init__("Solvent, force field and engines")
         self._options = options
         self._extra: dict[str, Any] = {}
-        self._entries: dict[str, dict[str, Any]] = {}
+        self._entries: dict[str, list[dict[str, Any]]] = {}
+        self._cutoff_read: tuple[bool, float] | None = None
         self._order: list[str] = []
         self.solvate = QCheckBox("Fill a box with water, leaving around the structure")
         self.solvent_padding = _real(1.0, 500.0, 12.0)
@@ -1156,10 +1177,15 @@ class ExportPanel(QGroupBox):
                 else None,
             }
             cutoff = self.cutoff.value() if self.custom_cutoff.isChecked() else None
+            as_read = (self.custom_cutoff.isChecked(), self.cutoff.value()) == self._cutoff_read
             for key, box in self.engines.items():
                 if box.isChecked():
-                    kept = self._entries.get(key, {"engine": key})
-                    export.append({**kept, "cutoff": cutoff})
+                    for kept in self._entries.get(key, [{"engine": key}]):
+                        own = kept.get("cutoff") if as_read and key in self._entries else cutoff
+                        export.append({**kept, "cutoff": own})
+            # in the order of the file that was opened, then the order of the boxes
+            read = [entry["engine"] for entries in self._entries.values() for entry in entries]
+            export.sort(key=lambda e: read.index(e["engine"]) if e["engine"] in read else len(read))
         return {
             "cell": cell,
             "solvate": solvate,
@@ -1207,15 +1233,18 @@ class ExportPanel(QGroupBox):
         self._entries = {}
         for entry in recipe.get("export") or []:
             box = "charmm" if entry["engine"] == "namd" else entry["engine"]
-            self._entries[box] = dict(entry)
+            self._entries.setdefault(box, []).append(dict(entry))
         cutoffs = {
             float(entry["cutoff"])
-            for entry in self._entries.values()
+            for entries in self._entries.values()
+            for entry in entries
             if entry.get("cutoff") is not None
         }
         self.custom_cutoff.setChecked(bool(cutoffs))
         if cutoffs:
             self.cutoff.setValue(min(cutoffs))
+        # until the field is changed, every entry keeps the cut-off of the file
+        self._cutoff_read = (self.custom_cutoff.isChecked(), self.cutoff.value())
         for key, box in self.engines.items():
             box.setChecked(key in self._entries)
         chosen = recipe.get("structure_files")

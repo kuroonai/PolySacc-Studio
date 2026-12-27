@@ -1414,6 +1414,7 @@ def test_components_are_named_by_the_user(window, application):
         "Design this component...",
         "Duplicate",
         "Move up",
+        "Move down",
         "Remove",
         "Add",
     ]
@@ -1686,3 +1687,43 @@ def test_a_step_stays_selected_and_an_empty_table_is_left_alone(window, applicat
     window._set_modified(False)
     window.structure._remove_face()
     assert not window._modified
+
+
+def test_values_of_a_recipe_are_kept_as_the_file_has_them(window, application, tmp_path):
+    """More decimals than a field shows, a cut-off for each engine, and CHARMM
+    and NAMD both listed come back unchanged."""
+    from polysacc.recipe import load_recipe
+
+    path = tmp_path / "exact.yaml"
+    path.write_text(
+        "name: exact\n"
+        "structure: {type: chain, sequence: DGlcpb1-4DGlcpb1-OH}\n"
+        "solvate: {padding: 7.125, density: 0.9982}\n"
+        "forcefield: {id: charmm36}\n"
+        "export:\n"
+        "  - {engine: namd}\n"
+        "  - {engine: charmm}\n"
+        "  - {engine: lammps, cutoff: 12.0}\n"
+        "  - {engine: gromacs, cutoff: 10.0}\n",
+        encoding="utf-8",
+    )
+    assert window.open_recipe(path)
+    assert not window._modified
+    assert window.recipe() == load_recipe(path)
+    assert window.export.solvent_padding.text().startswith("7.125")
+    # a cut-off typed into the field goes to every engine
+    window.export.cutoff.setValue(11.0)
+    assert {entry.cutoff for entry in window.recipe().export} == {11.0}
+    window._set_modified(False)
+
+
+def test_a_component_moves_down(window, application):
+    composer = window.composer
+    window.kind_system.setChecked(True)
+    composer.add("chain")
+    composer.select("crystal")
+    assert composer.down_button.isEnabled() and not composer.up_button.isEnabled()
+    composer.move_down()
+    assert composer.names() == ["chain", "crystal"] and composer.current() == 1
+    assert not composer.down_button.isEnabled()
+    window._set_modified(False)

@@ -247,13 +247,17 @@ class Plan(QWidget):
             painter.setPen(QPen(text, 1.2))
             painter.drawRect(frame)
             painter.setFont(small)
+            # the lengths of the box, clear of components that reach over its edge
+            drawn = [self.rectangle(block) for block in self.shown()]
+            left = min([frame.left(), *(r.left() for r in drawn)])
+            bottom = max([frame.bottom(), *(r.bottom() for r in drawn)])
             painter.drawText(
-                QRectF(frame.left(), frame.bottom() + 4, frame.width(), 16),
+                QRectF(frame.left(), bottom + 4, frame.width(), 16),
                 Qt.AlignmentFlag.AlignCenter,
                 f"{AXES[h]}: {self.box[h]:.1f} A",
             )
             painter.save()
-            painter.translate(frame.left() - 8, frame.center().y())
+            painter.translate(left - 8, frame.center().y())
             painter.rotate(-90)
             painter.drawText(
                 QRectF(-frame.height() / 2, -14, frame.height(), 14),
@@ -294,17 +298,17 @@ class Plan(QWidget):
         first = next(b for b in blocks if b.name == gap.first)
         second = next(b for b in blocks if b.name == gap.second)
         # where the two overlap in the other direction, or between them
+        # off the middle, where the names of the components are written
         low = max(first.low[other], second.low[other])
         high = min(first.high[other], second.high[other])
-        middle = (low + high) / 2.0
+        middle = low + 0.82 * (high - low)
         label = f"{gap.distance:.1f} A"
         painter.setPen(QPen(colour, 1.0, Qt.PenStyle.DotLine))
         if gap.wraps:
             label += " through the box boundary"
             place = (gap.start, middle) if gap.axis == h else (middle, gap.start)
             point = self._point(*place)
-            painter.drawText(QRectF(point.x() - 110, point.y() - 18, 220, 16),
-                             Qt.AlignmentFlag.AlignCenter, label)  # fmt: skip
+            self._label(painter, QRectF(point.x() - 110, point.y() - 20, 220, 16), label)
             return
         end = gap.start + gap.distance
         if gap.axis == h:
@@ -313,8 +317,17 @@ class Plan(QWidget):
             a, b = self._point(middle, gap.start), self._point(middle, end)
         painter.drawLine(a, b)
         centre = (a + b) / 2.0
-        painter.drawText(QRectF(centre.x() - 60, centre.y() - 8, 120, 16),
-                         Qt.AlignmentFlag.AlignCenter, label)  # fmt: skip
+        # beside an upright line, over a level one
+        aside = 34.0 if gap.axis == v else 0.0
+        self._label(painter, QRectF(centre.x() - 60 + aside, centre.y() - 8, 120, 16), label)
+
+    def _label(self, painter: QPainter, where: QRectF, label: str) -> None:
+        """A length, on a ground of its own so that it reads over what is drawn."""
+        size = painter.fontMetrics().boundingRect(label)
+        ground = QRectF(0.0, 0.0, size.width() + 8.0, size.height() + 2.0)
+        ground.moveCenter(where.center())
+        painter.fillRect(ground, self.palette().base())
+        painter.drawText(where, Qt.AlignmentFlag.AlignCenter, label)
 
 
 class LayoutView(QWidget):

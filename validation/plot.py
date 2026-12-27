@@ -103,7 +103,7 @@ def energy_agreement() -> None:
         ax.tick_params(axis="y", length=0)
     axes[1].set_xlabel("Bonded energy in the engine minus the reference (kcal/mol)")
     legend(fig, line=False)
-    fig.savefig(RESULTS / "energy_agreement.png", dpi=200, bbox_inches="tight")
+    fig.savefig(RESULTS / "energy_agreement.png", dpi=300, bbox_inches="tight")
 
 
 def minimization_energy() -> None:
@@ -143,7 +143,7 @@ def minimization_energy() -> None:
                 ax.set_xlabel("Minimization step")
         axes[i][0].set_ylabel("Potential energy minus\nthe first step (kcal/mol)")
     legend(fig, line=True)
-    fig.savefig(RESULTS / "minimization_energy.png", dpi=200, bbox_inches="tight")
+    fig.savefig(RESULTS / "minimization_energy.png", dpi=300, bbox_inches="tight")
 
 
 if __name__ == "__main__":

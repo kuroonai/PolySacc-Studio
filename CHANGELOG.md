@@ -16,8 +16,8 @@ All notable changes to PolySacc Studio. Versions follow
 - Components are named by the user: after adding or duplicating one the
   cursor is in its name, a name is made one a recipe takes, and a name that
   is taken gets a number (it was refused without a word). A right click on
-  a component lists Rename, Design, Duplicate, Move up, Remove and Add; F2
-  renames and Del removes.
+  a component lists Rename, Design, Duplicate, Move up, Move down, Remove
+  and Add; F2 renames and Del removes. A button **Down** is beside **Up**.
 - Closing the window with unsaved changes asks **Save**, **Discard** or
   **Cancel**; the earlier question was easy to answer the wrong way round,
   and the window then stayed open. **New**, **Open** and **Open recent**
@@ -28,11 +28,12 @@ All notable changes to PolySacc Studio. Versions follow
     anything is changed, and a file that is not text is named as such;
   - a settings file that could not be read was written over, losing the
     force-field directories; it is left alone now;
-  - values of a recipe that a field of the form cannot hold (outside its
-    range, more decimals, a cut-off for each engine, CHARMM and NAMD both
-    listed) were changed without a word on saving; opening such a recipe now
-    says so in the log and marks the recipe as changed. An empty list of
-    structure files is kept;
+  - values of a recipe were changed without a word on saving from the
+    window. The number fields now hold six decimals and show as many as the
+    value has; a cut-off for each engine, CHARMM and NAMD both listed, the
+    order of the engines and an empty list of structure files are kept. A
+    value outside the range of a field is still changed: opening such a
+    recipe says so in the log and marks the recipe as changed;
   - **Check the recipe** said "valid" for a recipe whose files cannot be
     written (force-field files not found, parameters missing); it now says
     so. A build that is refused at the force field no longer leaves the
@@ -56,6 +57,8 @@ All notable changes to PolySacc Studio. Versions follow
     is in progress; the page shortcuts bring a folded form back; a failure
     to save the picture of the view is reported; a recent file that is gone
     leaves the list; a step that is added is selected.
+- The pictures of the window in the manual and on the website are of this
+  version, drawn at twice the size of the screen (3000 pixels wide).
 - `validation/`: the single-point energies and the starter minimizations in
   GROMACS, LAMMPS, NAMD, CHARMM and sander, run again on 2026-12-26, with
   the scripts that run them, extract the energies and draw the figures, and

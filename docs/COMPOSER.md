@@ -243,7 +243,7 @@ the first component. (With **One structure** there is no page System.)
   it. The cursor is in **Name** with the name selected: type a name of your
   own (letters, digits, `_`, `.` and `-`; other characters become `_`, and a
   name that is taken gets a number). A right click on a component offers
-  Rename (F2), Design, Duplicate, Move up, Remove (Del) and Add. A system
+  Rename (F2), Design, Duplicate, Move up, Move down, Remove (Del) and Add. A system
   keeps at least one component. A new pinned component, or a copy of one, is
   put 10 A above the ones that are there, and the box grows along z to hold
   it. A box length that a periodic component

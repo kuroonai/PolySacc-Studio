@@ -269,7 +269,11 @@ class BranchDialog(_Dialog):
             branch["count"] = self.count.value()
         else:
             words = self.positions.text().replace(",", " ").split()
-            branch["positions"] = [int(word) for word in words if word.isdigit()]
+            # what is not a number is taken out of the field, where it can be seen
+            numbers = [word for word in words if word.isdigit()]
+            if numbers != words:
+                self.positions.setText(" ".join(numbers))
+            branch["positions"] = [int(word) for word in numbers]
         if kind != "positions":
             branch["pattern"] = self.pattern.currentData()
             branch["spacing"] = self.spacing.value()
