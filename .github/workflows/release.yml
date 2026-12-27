@@ -71,6 +71,19 @@ jobs:
             ls dist/polysacc-studio/_internal/PySide6/Qt/plugins/platforms/libqxcb.so
             ls dist/polysacc-studio/_internal/PySide6/Qt/plugins/platforms/libqwayland*.so
           fi
+      - name: Test the icon
+        shell: bash
+        run: |
+          # the picture the window sets as its icon is in the bundle
+          ls dist/polysacc-studio/_internal/polysacc/gui/icon.png
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # the application names an icon file, and that file is there
+            plist="dist/PolySacc Studio.app/Contents/Info.plist"
+            name=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$plist")
+            ls -l "dist/PolySacc Studio.app/Contents/Resources/$name"
+            ls "dist/PolySacc Studio.app/Contents/Resources/polysacc/gui/icon.png" \
+              || ls "dist/PolySacc Studio.app/Contents/Frameworks/polysacc/gui/icon.png"
+          fi
       - name: Test that the window starts
         shell: bash
         env:

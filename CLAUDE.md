@@ -6,7 +6,7 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Version 0.5.0 was tagged on 2026-12-27 (0.4.2 on 2026-12-26; 0.3.1, 0.4.0 and 0.4.1 on 2026-12-23, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
+**Version 0.5.1 was tagged on 2026-12-27 (0.5.0 the same day; 0.4.2 on 2026-12-26; 0.3.1, 0.4.0 and 0.4.1 on 2026-12-23, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
 open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
@@ -121,12 +121,12 @@ as PNG, JPEG, TIFF, PDF, SVG and EPS, a turning movie, 3D model files; the new p
 includes Pillow; the tests that draw run only where those packages are, not in CI).
 Released as version 0.5.0 on 2026-12-27 by the same instruction, with the manual
 (chapter on figures, new first page from `docs/manual/figures/cover.yaml`) and the
-website (page Features) brought up to it. After 0.5.0 (same day, not
-released, by the user's decision that no release is needed; `CHANGELOG.md`,
-"Unreleased"): the four faults left from the audit of the figures, every key of the
+website (page Features) brought up to it. Version 0.5.1 (same day, at the
+user's request, because the open window of 0.5.0 had no icon on Windows and
+Linux): the four faults left from the audit of the figures, every key of the
 figure file and every option in the manual, a picture and the output in each of
 tutorials 1 to 14 (`docs/tutorials/figures/NN_*.yaml`), and the icon in the window,
-on the website and in the Windows installer (`packaging/make_icon.py`).
+on the website, in the manual and in the Windows installer (`packaging/make_icon.py`).
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

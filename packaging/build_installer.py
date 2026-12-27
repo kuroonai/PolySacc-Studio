@@ -111,6 +111,7 @@ Name=PolySacc Studio
 Comment=Polysaccharide structure and simulation-input builder
 Exec=polysacc-studio %f
 Icon=polysacc-studio
+StartupWMClass=polysacc studio
 Categories=Science;Chemistry;Education;
 Terminal=false
 """

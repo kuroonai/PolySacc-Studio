@@ -36,7 +36,10 @@ def launch(recipe: Path | str | None = None, argv: Sequence[str] = ()) -> int:
     from polysacc.gui.window import MainWindow
 
     application = QApplication.instance() or QApplication(["polysacc studio", *argv])
+    # the icon of the title bar and of the task bar or dock; on Wayland the desktop
+    # shows the icon of the desktop file of this name (the AppImage has one)
     QApplication.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.png"))))
+    QApplication.setDesktopFileName("polysacc-studio")
     window = MainWindow()
     if recipe is not None:
         window.open_recipe(Path(recipe))

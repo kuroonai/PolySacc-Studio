@@ -3,7 +3,7 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
-## Unreleased
+## 0.5.1 (2026-12-27)
 
 - Figures, the four faults left from the audit of 0.5.0:
   - labels no longer lie on each other: a label moves up or down by one or two
@@ -24,9 +24,18 @@ All notable changes to PolySacc Studio. Versions follow
   `polysacc figure` from a figure file in `docs/tutorials/figures/` (the
   batch of tutorial 7 shows its table of results instead), and has a section
   "What is written" with the files and the lines of the log.
-- The icon of the program is also the icon of the window, the logo and the
-  tab icon of the website, and the picture on the pages of the Windows
-  installer (before: only the programs and the installer file had it).
+- **The icon of the window.** The open window had no icon of its own: on
+  Windows the title bar and the task bar showed the general icon of the
+  system, and on Linux the window carried none (read from the windows of
+  0.5.0 on both). The window now sets the icon of the program, and names its
+  desktop file for Wayland; the desktop file of the AppImage names the class
+  of the window. The release workflow checks that the picture is in the
+  bundle and that the macOS application names an icon file that is there.
+- The icon is also the logo and the tab icon of the website, at the top of
+  the README, on the pages of the Windows installer, and on the first page
+  and in the page heads of the manual.
+- Manual: pictures of the pages Structure and Force field and files and of
+  the settings of the force fields.
 
 ## 0.5.0 (2026-12-27)
 

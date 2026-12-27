@@ -46,7 +46,7 @@
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small PolySacc Studio}
+\fancyhead[L]{\raisebox{-0.22\height}{\includegraphics[height=1.15em]{../../packaging/icon.png}}\hspace{0.45em}\small PolySacc Studio}
 \fancyhead[R]{\small User manual}
 \fancyfoot[C]{\small\thepage}
 \renewcommand{\headrulewidth}{0.3pt}
@@ -59,12 +59,14 @@
 % ---------------------------------------------------------------- title
 \begin{titlepage}
 \centering
-\vspace*{1.6cm}
+\vspace*{0.6cm}
+\includegraphics[width=2.3cm]{../../packaging/icon.png}\par
+\vspace{0.5cm}
 {\Huge\bfseries PolySacc Studio\par}
 \vspace{0.6cm}
 {\Large User manual\par}
 \vspace{0.4cm}
-{\large Version 0.5.0 (December 2026)\par}
+{\large Version 0.5.1 (December 2026)\par}
 \vspace{1.2cm}
 \includegraphics[width=0.94\textwidth]{cover.png}\par
 \vspace{0.3cm}
@@ -353,7 +355,8 @@ files, not the force-field files.
 \subsection{The force-field files}\label{sec:fffiles}
 
 The files of the force fields are \emph{not} part of PolySacc Studio; their releases
-have their own terms. Get them once and tell the program where they are.
+have their own terms. Get them once and tell the program where they are
+(in the window: Figure~\ref{fig:settingsff}).
 
 \begin{tabularx}{\textwidth}{@{}P{2.6cm}P{3.6cm}L@{}}
 \toprule
@@ -2285,6 +2288,25 @@ is on the right, and below it four tabs: \menu{3D view} (the model as you work o
 \menu{Layout} (the components of a system as rectangles, Section~\ref{sec:system}) and
 \menu{Log}. The mouse wheel scrolls the page; a box with
 choices or a number changes with the wheel only after you have clicked it.
+Figures~\ref{fig:pagestructure} and~\ref{fig:pageforcefield} show two of the pages. The
+window carries the icon of the program (the two sugar rings of the title page) in its
+title bar and on the task bar or dock; the pictures in this manual show the inside of
+the window, without the frame of the operating system.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{window_structure.png}
+\caption{The page Structure, with the summary and the 3D view on the
+right.}\label{fig:pagestructure}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{window_forcefield.png}
+\caption{The page Force field and files: water, the box, the force field, the engines
+and the formats of the structure file. The summary shows the degree of substitution,
+the charge and that every term has parameters.}\label{fig:pageforcefield}
+\end{figure}
 
 The 3D view can be given more of the window. The arrow on the narrow strip between the
 form and the view hides the form, and shows it again (F9). The arrow marked
@@ -2806,6 +2828,12 @@ settings. The exported files do not depend on the settings.
 \centering
 \includegraphics[width=0.78\textwidth]{settings_programs.png}
 \caption{Settings: the commands of the simulation programs.}\label{fig:settings}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.78\textwidth]{settings_forcefields.png}
+\caption{Settings: where the files of each force field are.}\label{fig:settingsff}
 \end{figure}
 
 \subsection{Running the minimization}
