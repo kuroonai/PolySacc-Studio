@@ -956,7 +956,7 @@ def test_the_window_keeps_every_tutorial_recipe_as_it_is(window):
     """A tutorial recipe opened in the window and saved again is the same recipe."""
     folder = Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
     recipes = sorted(folder.glob("*.yaml"))
-    assert len(recipes) == 14
+    assert len(recipes) == 15
     for path in recipes:
         recipe = load_recipe(path)
         window.set_recipe(recipe)

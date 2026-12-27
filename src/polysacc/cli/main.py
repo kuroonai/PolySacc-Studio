@@ -9,6 +9,7 @@ any science: every command ends in ``polysacc.recipe.run``.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -17,6 +18,9 @@ from typing import Any
 from polysacc import __version__
 from polysacc.recipe import (
     ENGINES,
+    FORMATS,
+    GEOMETRY_FORMATS,
+    PRESETS,
     ForceFieldLocation,
     Recipe,
     RecipeError,
@@ -28,15 +32,19 @@ from polysacc.recipe import (
     installation,
     load_recipe,
     load_settings,
+    load_source,
     minimization_commands,
     minimize,
+    open_figure,
     parse_recipe,
     parse_variation,
     polymer_lines,
     run,
+    save_figure,
     save_recipe,
     save_settings,
     sweep,
+    with_changes,
 )
 
 RECIPE_FILE = "recipe.yaml"
@@ -421,6 +429,52 @@ def _parser() -> argparse.ArgumentParser:
         help="store the programs found on the search path",
     )  # fmt: skip
 
+    figure = commands.add_parser(
+        "figure",
+        help="draw a picture of a structure: PNG, JPEG, TIFF, PDF, SVG or EPS",
+        description="Draw a picture. FILE is a figure file (docs/FIGURES.md), or a recipe or "
+        "a structure file (PDB, GRO, CIF, XYZ), which is drawn with the look of --preset. "
+        "The options change the figure for this run. Pictures drawn in 3D need: "
+        "pip install polysacc[gui].",
+    )
+    figure.add_argument("file", type=Path, metavar="FILE", help="figure, recipe or structure")
+    figure.add_argument(
+        "-o", "--output", type=Path, metavar="IMAGE",
+        help="the image; its ending names the format (default: the name of FILE with the "
+        "ending of the format, in the current directory)",
+    )  # fmt: skip
+    figure.add_argument("--preset", choices=sorted(PRESETS), help="the look of the figure")
+    figure.add_argument("--format", choices=FORMATS, help="the format of the image")
+    figure.add_argument("--dpi", type=float, metavar="N", help="dots per inch")
+    figure.add_argument("--width", type=float, metavar="W", help="width in --unit")
+    figure.add_argument("--height", type=float, metavar="H", help="height in --unit")
+    figure.add_argument("--unit", choices=("mm", "cm", "in", "px"), help="unit of the size")
+    figure.add_argument(
+        "--along", metavar="DIRECTION",
+        help="look along x, y, z, a, b, c or the opposite (-x ...)",
+    )  # fmt: skip
+    figure.add_argument("--transparent", action="store_true", help="no background")
+    figure.add_argument(
+        "--raster-model", action="store_true",
+        help="PDF, SVG, EPS: the model as a picture, text and lines as vector shapes",
+    )  # fmt: skip
+    figure.add_argument(
+        "--movie", type=Path, metavar="FILE",
+        help="also write a turn of the model: .gif, .mp4, or a folder of numbered frames",
+    )  # fmt: skip
+    figure.add_argument(
+        "--geometry", type=Path, metavar="FILE",
+        help=f"also write the model for another program: {', '.join(GEOMETRY_FORMATS)}",
+    )  # fmt: skip
+    figure.add_argument(
+        "--save-figure", type=Path, metavar="YAML",
+        help="also write the figure with the options of this run as a figure file",
+    )  # fmt: skip
+    figure.add_argument(
+        "--no-image", action="store_true",
+        help="write no image (with --movie, --geometry or --save-figure)",
+    )  # fmt: skip
+
     lister = commands.add_parser(
         "list",
         help="show the crystals, modifications, force fields and engines that can be named",
@@ -730,6 +784,99 @@ def _minimize(args: argparse.Namespace, out: Any) -> int:
     return 1 if failed else 0
 
 
+def _figure(args: argparse.Namespace, out: Any) -> None:
+    drawn, base = open_figure(args.file, args.preset)
+    changes: dict[str, Any] = {}
+    for place, value in (
+        ("size.dpi", args.dpi),
+        ("size.width", args.width),
+        ("size.height", args.height),
+        ("size.unit", args.unit),
+        ("output.format", args.format),
+        ("camera.along", args.along),
+        ("output.transparent", args.transparent or None),
+        ("output.raster_model", args.raster_model or None),
+    ):
+        if value is not None:
+            part, key = place.split(".")
+            changes.setdefault(part, {})[key] = value
+    if args.output is not None:
+        ending = args.output.suffix.lower().lstrip(".")
+        named = {"jpg": "jpeg", "tif": "tiff"}.get(ending, ending)
+        if named in FORMATS:  # the ending of the image names the format
+            if args.format not in (None, named):
+                raise RecipeError(
+                    f"--format {args.format} and the ending of {args.output.name} name two "
+                    "formats: give one of them"
+                )
+            changes.setdefault("output", {})["format"] = named
+    if args.along is not None and drawn.panels:
+        raise RecipeError(
+            "--along: the figure has several views (panels), each with its own camera"
+        )
+    if args.no_image and args.movie is None and args.geometry is None:
+        if args.save_figure is None:
+            raise RecipeError("--no-image: nothing is left to write")
+    if changes:
+        drawn = with_changes(drawn, changes, "the options")
+    if args.save_figure is not None:
+        kept = drawn
+        moved: dict[str, Any] = {}
+        # the files a figure names are named from where the figure file lies
+        for place, name in (("source", drawn.source), ("file", drawn.output.file)):
+            if name is None:
+                continue
+            there = (base / name).resolve()
+            try:
+                named = os.path.relpath(there, args.save_figure.resolve().parent)
+            except ValueError:  # another drive
+                named = str(there)
+            moved[place] = Path(named).as_posix()
+        if moved:
+            new: dict[str, Any] = {}
+            if "source" in moved:
+                new["source"] = moved["source"]
+            if "file" in moved:
+                new["output"] = {"file": moved["file"]}
+            kept = with_changes(drawn, new)
+        save_figure(kept, args.save_figure)
+        print(f"wrote {args.save_figure}", file=out)
+    wanted = not args.no_image or args.movie is not None or args.geometry is not None
+    if not wanted:
+        return
+    scene = load_source(drawn, base)
+    try:
+        from polysacc.draw import draw_figure, write_geometry, write_movie
+    except ImportError as error:
+        raise RecipeError(
+            f"drawing needs more packages ({error}): pip install polysacc[gui]"
+        ) from error
+    results = []
+    if not args.no_image:
+        target = args.output
+        if target is not None and target.is_dir():  # a folder: the usual name, in it
+            target = target / args.file.stem
+        if target is None and drawn.output.file is not None:
+            target = base / drawn.output.file
+            if args.format is not None:  # the option outranks the name in the file
+                target = target.with_suffix("." + args.format)
+        if target is None:
+            target = Path(args.file.stem)
+        results.append(draw_figure(scene, drawn, target))
+    if args.movie is not None:
+        results.append(write_movie(scene, drawn, args.movie))
+    if args.geometry is not None:
+        results.append(write_geometry(scene, drawn, args.geometry))
+    for result in results:
+        if len(result.files) > 3:
+            print(f"wrote {len(result.files)} files in {result.files[0].parent}", file=out)
+        else:
+            for path in result.files:
+                print(f"wrote {path}", file=out)
+        for note in result.notes:
+            print(f"  {note}", file=out)
+
+
 def _config(args: argparse.Namespace) -> str:
     """Store what was given, then say what is set up."""
     settings = load_settings()
@@ -776,7 +923,12 @@ def _config(args: argparse.Namespace) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line; returns the exit status."""
-    args = _parser().parse_args(argv)
+    given = list(sys.argv[1:] if argv is None else argv)
+    for place in range(len(given) - 1):
+        # a direction such as -z is a value, not an option: --along -z
+        if given[place] == "--along" and given[place + 1].lstrip("-") in tuple("xyzabc"):
+            given[place : place + 2] = [f"--along={given[place + 1]}", ""]
+    args = _parser().parse_args([word for word in given if word != ""])
     out, err = sys.stdout, sys.stderr
     for stream in (out, err):
         # a program may print a character that the console cannot show (seen:
@@ -794,6 +946,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _minimize(args, out)
         if args.command == "config":
             print(_config(args), file=out)
+            return 0
+        if args.command == "figure":
+            _figure(args, out)
             return 0
         if args.command == "list":
             listing = catalog(tuple(args.definitions or ()))

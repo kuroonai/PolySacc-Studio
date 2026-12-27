@@ -5,6 +5,38 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+- **Figures.** Pictures of a model for a paper, from the program that built
+  it (`docs/FIGURES.md`, tutorial 15):
+  - `polysacc figure FILE` draws a recipe, a structure file (PDB, GRO, CIF,
+    XYZ) or a figure file as PNG, JPEG, TIFF, PDF, SVG or EPS, at a size in
+    mm, cm, inches or pixels and a resolution in dots per inch, which is
+    written into the file.
+  - A **figure file** (YAML, `kind: figure`) describes a picture completely,
+    so that it is drawn again when the model changes: layers of atoms chosen
+    by kind, component, chain, residue, modification, position, crystal face,
+    exposure, distance from another layer or region, each with a style (ball
+    and stick, sticks, lines, spheres, a trace through the rings, filled
+    rings, a molecular surface), a colour scheme (element, residue, chain,
+    component, modification, position, face, charge, exposure, place along
+    the chain) with the colours of Okabe and Ito as default, opacity and
+    labels; camera along an axis, a box vector or a crystal face; materials,
+    ambient occlusion, shadows, black edges, fading with depth; periodic
+    images, molecules made whole, a cutting plane; hydrogen bonds by a stated
+    rule (3.5 A and 30 degrees by default); title, panel letter, scale bar,
+    colour key, axes, box lengths, measurements, free text and arrows, all in
+    points at the final size; several views in one picture; five presets.
+  - PDF, SVG and EPS hold the model as shapes that can be edited (circles,
+    lines, polygons) where the look allows it, and otherwise as a picture
+    under vector text; the program says which.
+  - The window has a tab **Figure** that shows the image exactly as the file
+    will be, with pages for layers, view, look, notes and image, the figure
+    file as text, and dragging to turn the model. "Save image" of the 3D
+    view became "Figure...", which opens the tab with that view.
+  - A movie of the turning model (GIF, numbered frames, MP4 with imageio) and
+    the geometry for other programs (glTF, OBJ, VRML, X3D; a PDB file with
+    the layers as chains).
+  - Drawing needs the optional install `polysacc[gui]`, which now names
+    Pillow. New package `polysacc.draw`.
 - Starter inputs for equilibration for LAMMPS (`in.nvt`, `in.npt`), CHARMM
   (`charmm_nvt.inp`, `charmm_npt.inp`) and NAMD (`namd_nvt.conf`,
   `namd_npt.conf`), written for every structure with a box, as GROMACS and

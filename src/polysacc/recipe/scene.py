@@ -48,6 +48,16 @@ class Scene:
     # and the ions added to it) and the names the numbers stand for
     component: NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     component_names: list[str] = field(default_factory=list)
+    # bonds to a periodic image: the two atoms, and the box vectors (counts)
+    # by which the second atom is shifted
+    image_bonds: NDArray[np.int64] = field(default_factory=lambda: np.zeros((0, 2), dtype=np.int64))
+    image_shifts: NDArray[np.int64] = field(
+        default_factory=lambda: np.zeros((0, 3), dtype=np.int64)
+    )
+    # the modifications that carry a net charge
+    charged: frozenset[str] = frozenset()
+    # accessible fraction of each atom (1 fully exposed); filled where a figure asks
+    exposed: NDArray[np.float64] | None = None
 
     @property
     def n_atoms(self) -> int:
@@ -211,4 +221,11 @@ def make_scene(recipe: Recipe, system: System, registry: Registry) -> Scene:
         face_notes=notes,
         component=component,
         component_names=names,
+        image_bonds=system.bonds[(system.bond_image != 0).any(axis=1)],
+        image_shifts=system.bond_image[(system.bond_image != 0).any(axis=1)],
+        charged=frozenset(
+            str(name)
+            for name in np.unique(group)
+            if name and registry.modification(str(name)).net_charge != 0
+        ),
     )

@@ -28,7 +28,7 @@ and TIP3P water are read from AmberTools 26 files (`water_directory`), added
 in Phase 5.
 On 2026-12-19 the user asked to start the later phases while Phase 6 stays
 open (other polysaccharides are parked; the work is on cellulose): from
-Phase 10 the tutorials (`docs/tutorials/`, now fourteen worked examples; at first eight with
+Phase 10 the tutorials (`docs/tutorials/`, now fifteen worked examples; at first eight with
 recipes; a ninth, a coiled chain, was added on 2026-12-19 with the random-coil
 option for chains, `structure.coil`), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
 `tools/profile_builds.py`), and later that day the license review
@@ -113,10 +113,13 @@ system is fitted to its pinned components (`box.padding`) and the components lie
 inside it; each molecule is checked against its own periodic image; starter inputs
 for equilibration also for LAMMPS, CHARMM and NAMD; unique CHARMM segment names in
 systems of several components (a fault found by the fourth validation system, two
-slabs with chains, water and ions). Next version, by the user's instruction of
-2026-12-26: visualization, all six steps of `docs/design/VISUALIZATION.md` (figure
-file, `polysacc figure`, tab Figure, image export as PNG, PDF, JPEG and more; no
-trajectories; VTK may be required), then website, manual and a release.
+slabs with chains, water and ions). By the user's instruction of
+2026-12-26, visualization, all six steps of `docs/design/VISUALIZATION.md`, built on
+2026-12-27 (`docs/FIGURES.md`: figure files, `polysacc figure`, the tab Figure, images
+as PNG, JPEG, TIFF, PDF, SVG and EPS, a turning movie, 3D model files; the new package
+`polysacc.draw`; tutorial 15; no trajectories; drawing needs `polysacc[gui]`, which now
+includes Pillow; the tests that draw run only where those packages are, not in CI).
+After it, by the same instruction: website, manual and a release.
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development
@@ -186,15 +189,16 @@ Added in Phase 2 (module rules are in `docs/ARCHITECTURE.md`, section 3):
 
 ```
 src/polysacc/   the library: core, defs, data, build, chem, ff, export, io, validate,
-                recipe (recipe files and `run`), cli (argument parsing only),
+                recipe (recipe files and `run`; figure files), draw (figures: pages,
+                vector files, the 3D painter), cli (argument parsing only),
                 gui (widgets only; optional install)
 tests/          pytest suite; run with .venv, see README.md
 tools/          development scripts (regenerate data files; engine comparison; profiling)
 validation/     engine runs behind the paper: run_all.sh, extract.py, plot.py, results/
                 (systems/ and runs/ are git-ignored)
-docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, POLYMERS.md, COMPOSER.md, CLI.md, GUI.md,
+docs/           ARCHITECTURE.md, FORCEFIELDS.md, EXPORT.md, BUILDER.md, POLYMERS.md, COMPOSER.md, FIGURES.md, CLI.md, GUI.md,
                 PERFORMANCE.md, DEVELOPER.md, LICENSE_REVIEW.md, manual/,
-                tutorials/ (pages, recipes/, files/)
+                tutorials/ (pages, recipes/, figures/, files/)
 CITATION.cff, CHANGELOG.md
 packaging/      installer build: build_installer.py, polysacc.spec, windows/polysacc.iss
 pyproject.toml, requirements*.txt, .github/workflows/ci.yml, release.yml

@@ -1,8 +1,9 @@
 # Tutorials
 
-Fourteen worked examples: nine for cellulose, from a dry nanocrystal to a
+Fifteen worked examples: nine for cellulose, from a dry nanocrystal to a
 charged surface under water, three for other polysaccharides written by
-the polymer generator, and two for systems of several components in one box. Each has a recipe file in [recipes/](recipes/) that runs
+the polymer generator, two for systems of several components in one box,
+and one that draws figures of a model for a paper. Each has a recipe file in [recipes/](recipes/) that runs
 as it is, the same build step by step on the command line, and the same build
 in the window.
 
@@ -22,6 +23,7 @@ in the window.
 | 12 | [A chitosan chain with counterions, in water](12_chitosan.md) | CHARMM36 | `12_chitosan.yaml` |
 | 13 | [Two charged surfaces with water, ions and chains between them](13_slabs_with_chains.md) | GLYCAM06j-1 | `13_slabs_with_chains.yaml` |
 | 14 | [Several chains in salt water](14_chains_in_salt_water.md) | CHARMM36 | `14_chains_in_salt_water.yaml` |
+| 15 | [Figures of a sulfated nanocrystal](15_figures.md) | CHARMM36 | `15_figures.yaml` |
 
 Tutorial 4 is the most detailed. Read it first if you want a surface for
 adsorption studies.
@@ -100,6 +102,7 @@ descent reached the force limit of the starter input, 1000 kJ/mol/nm.
 | 9 | 127,656 | 0 | GROMACS: converged in 1812 steps |
 | 13 | 17,581 | 0 | GROMACS: converged in 337 steps; LAMMPS: to the end without an error (run on 2026-12-23) |
 | 14 | 34,354 | 0 | GROMACS: converged in 1173 steps; NAMD: 1000 steps without an error (run on 2026-12-23) |
+| 15 | 5,505 | 0 | not minimized: the tutorial draws pictures of a small dry nanocrystal (`polysacc figure`) |
 
 No build gave a warning. These are minimizations, not equilibrations: they
 show that the files load and that the starting structures have no bad

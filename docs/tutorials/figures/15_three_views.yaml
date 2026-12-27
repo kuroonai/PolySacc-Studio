@@ -1,0 +1,18 @@
+# Tutorial 15, picture 4: three views in one picture, two columns wide,
+# coloured by where an atom lies: on which face, or inside.
+kind: figure
+source: ../recipes/15_figures.yaml
+layers:
+- name: crystal
+  select: {kind: [polymer], hydrogens: none}
+  style: sticks
+  colour: face
+panels:
+- {camera: {along: -z}, letter: a, title: along the chains}
+- {camera: {along: {hkl: [-1, -1, 0]}, up: z}, letter: b, title: the (110) face}
+- {camera: {along: {hkl: [-1, 1, 0]}, up: z}, letter: c, title: the (1-10) face}
+columns: 3
+annotations:
+  legend: {title: Face}
+  scale_bar: {length: 1.0, unit: nm}
+size: {width: 170.0, height: 70.0, dpi: 600.0}

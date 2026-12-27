@@ -78,7 +78,10 @@ src/polysacc/
   io/          PDB, mmCIF, GRO, XYZ readers and writers
   export/      gromacs, charmm, amber, lammps
   validate/    geometry checks, published reference values, engine runners
-  recipe/      the recipe file model and the function that runs one
+  recipe/      the recipe file model and the function that runs one; the
+               figure file model and what a figure selects and colours
+  draw/        figures: pages of flat shapes (SVG, PDF, EPS), the 3D painter,
+               image files (added with the figures, after version 0.4.2)
   cli/         argument parsing only
   gui/         widgets and 3D view only
 tests/
@@ -93,6 +96,11 @@ Rules that keep the layers honest:
 - `cli` and `gui` call one entry point, `recipe.run(recipe)`, plus read-only
   queries for preview. They contain no science. A test fails the build if
   either imports NumPy-level science modules directly.
+- `draw` depends on `core` and `recipe` only. It needs Pillow, and PyVista for
+  everything painted in 3D; both come with the optional install. `cli` and
+  `gui` call it for pictures (`polysacc figure`, the tab Figure), and it holds
+  no science: what is selected, measured and coloured is decided in `core`
+  and `recipe`.
 - The GUI saves a recipe file and the CLI runs that same file. This is how
   "anything the GUI can do, the CLI can do" is enforced, and how identical
   output is tested.

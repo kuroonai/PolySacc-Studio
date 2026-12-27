@@ -1,0 +1,29 @@
+# Tutorial 15, picture 2: the cross-section as a line drawing. Written as PDF
+# it holds shapes, not pixels, and can be edited in a drawing program.
+kind: figure
+preset: diagram
+source: ../recipes/15_figures.yaml
+layers:
+- name: chains
+  select: {kind: [polymer], hydrogens: none}
+  style: sticks
+  rings: true
+  ring_colour: '#D9D9D9'
+- name: sulfate
+  select: {modification: [sulfate], hydrogens: none}
+  style: ball_and_stick
+  colour: '#E69F00'
+- name: sodium
+  select: {kind: [ion]}
+  colour: '#56B4E9'
+camera: {along: -z, zoom: 0.85}
+crystal: {faces: true}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+  legend:
+    position: lower_left
+    entries:
+    - {label: sulfate, colour: '#E69F00'}
+    - {label: sodium, colour: '#56B4E9'}
+size: {width: 85.0, height: 80.0}
+output: {format: pdf}

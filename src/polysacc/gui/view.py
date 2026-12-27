@@ -20,10 +20,8 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QFileDialog,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QToolButton,
@@ -407,6 +405,8 @@ class StructureView(QWidget):
     turned = Signal(list, float)
     # a kind of component was dropped on the view
     dropped = Signal(str)
+    # a picture of the view is wanted
+    image_asked = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -464,7 +464,8 @@ class StructureView(QWidget):
         self.details.setChecked(True)
         self.details.setToolTip("Show the box with the details of what is selected")
         self.reset_button = QPushButton("Reset view")
-        self.image_button = QPushButton("Save image...")
+        self.image_button = QPushButton("Figure...")
+        self.image_button.setToolTip("Make a picture of this view on the tab Figure")
         self.clear_button = QPushButton("Clear")
         self.use_button = QPushButton("Use in a modification step...")
         self.use_button.setEnabled(False)
@@ -554,12 +555,8 @@ class StructureView(QWidget):
         self.legend.setText("; ".join(note for note in notes if note))
 
     def _save_image(self) -> None:
-        chosen, _ = QFileDialog.getSaveFileName(self, "Save the view", "view.png", "PNG (*.png)")
-        if chosen:
-            try:
-                self.plotter.screenshot(chosen)
-            except Exception as error:  # the drawing library reports in its own classes
-                QMessageBox.warning(self, "Save the view", f"The image was not written: {error}")
+        """Pictures are made on the tab Figure, which starts from this view."""
+        self.image_asked.emit()
 
     # --------------------------------------------------------------- picking
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:

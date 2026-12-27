@@ -1,7 +1,9 @@
 # Visualization: design proposal
 
-Status: the feature list and the decisions of section 8 are the owner's
-(2026-12-26); the rest is a proposal. Written on 2026-12-26 for the version after
+Status: built on 2026-12-27 (section 9 says what was built and where it
+differs from this proposal; the reference is `docs/FIGURES.md`). The feature
+list and the decisions of section 8 are the owner's (2026-12-26); the rest
+was a proposal. Written on 2026-12-26 for the version after
 0.4.2, from the owner's words of that day:
 
 > for the next version, we should focus on visualization as well, so that
@@ -231,6 +233,46 @@ and a page in the manual.
    written into the figure file.
 4. All six steps of section 7 belong to the next version.
 
-Still the writer's call, not confirmed: vector output through GL2PS, with
+At that time still the writer's call (section 9 says what became of it):
+vector output through GL2PS, with
 the mixed mode (raster model under vector labels) for large scenes and for
 looks that exist only in raster output (shadows, ambient occlusion).
+
+## 9. What was built (2026-12-27)
+
+All six steps of section 7. The reference for users is `docs/FIGURES.md`,
+the worked example is tutorial 15. Where the work differs from the proposal:
+
+- **Vector output is written by the program itself, not by GL2PS.** GL2PS
+  as built into VTK turns the lit 3D model into a picture, so it would not
+  have given vector atoms and bonds. `polysacc.draw.page` writes SVG, PDF
+  and EPS from circles, lines, polygons and text, and the model is drawn as
+  such shapes (a flat diagram, sorted by depth) when the figure allows it:
+  a vector format, no surface, ambient occlusion, shadows or perspective,
+  and at most 60,000 shapes. Otherwise the model is a picture under vector
+  text (the mixed mode of section 4.7), and the command says so.
+- **A new package `polysacc.draw`** holds the drawing (it may use `core` and
+  `recipe`; `gui` and `cli` use it), so that the command does not depend on
+  the window's package. The figure file and the choice of atoms are in
+  `polysacc.recipe` (`figure.py`, `figure_data.py`), the geometry of rings,
+  hydrogen bonds and surfaces in `polysacc.core.shapes`.
+- **All text and marks** (titles, labels, scale bar, key, axes, arrows,
+  measurements) are drawn by the page writer for every format, so they are
+  vector in PDF, SVG and EPS and identical in raster files. VTK paints only
+  the model.
+- **Black edges** are found from the depth image of the painted model, not
+  by VTK's silhouette filter, which was slow and gave lines that could not
+  be seen at print sizes.
+- **Tests** assert properties of the output (size, resolution, colours at
+  known places, shapes on the page, the text of vector files) and do not
+  compare with stored images: pictures painted through OpenGL differ between
+  graphics drivers. The tests that paint need the window's packages and run
+  on a developer's machine; those of the figure file and of the choices of
+  atoms run everywhere.
+- **Pillow** was added to the optional install `polysacc[gui]` (raster
+  files with their resolution, TIFF, text in pictures).
+
+Left out: wire frames of
+single unit cells, an arrow for the direction of each chain, presets written
+by the user (a figure file serves as one), mmCIF among the 3D model files,
+and trajectories (decision 1 of section 8).

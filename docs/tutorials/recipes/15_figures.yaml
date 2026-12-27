@@ -1,0 +1,22 @@
+# Tutorial 15: a small sulfated nanocrystal, the model behind the pictures
+# of docs/tutorials/figures.
+kind: recipe
+name: cnc_for_figures
+seed: 2026
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  faces:
+  - {hkl: [1, 1, 0], layers: 5}
+  - {hkl: [1, -1, 0], layers: 5}
+  dp: 10
+functionalize:
+  steps:
+  - modification: sulfate
+    surface_ds: 0.25             # sulfate groups per surface residue
+    positions: [O6]
+  counterions: {ion: sodium}
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+output: out/15_figures

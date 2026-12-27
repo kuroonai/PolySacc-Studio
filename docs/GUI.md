@@ -19,14 +19,14 @@ The form is on the left, one page for each stage: 1 Project, 2 Structure,
 what is built: one structure, or a system of several components; for a
 system a page System comes second (1 Project, 2 System, 3 Structure,
 4 Modifications, 5 Force field and files). The summary of the structure, the 3D
-view and the log are on the right. The toolbar has New, Open, Save, Update the
+view, the tab Figure for pictures, the plan of a system (Layout) and the log are on the right. The toolbar has New, Open, Save, Update the
 preview, Check the recipe, Build and export, and Settings.
 
 | Menu | What it holds |
 | --- | --- |
 | File | new, open, the recipes opened recently, save, open the output folder, quit |
 | Edit | undo (Ctrl+Z) and redo (Ctrl+Y) of the changes of the form, up to 100 steps; add a modification step; Settings |
-| View | go to a page of the form (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); hide the form (F9) or the summary (F10), largest 3D view (F11); drawing style, colouring, hydrogens, solvent, box; reset the view; save an image |
+| View | go to a page of the form (Ctrl+1 to Ctrl+4), the 3D view (F3), the log (F4) or the tab Figure (F6); hide the form (F9) or the summary (F10), largest 3D view (F11); drawing style, colouring, hydrogens, solvent, box; reset the view; make a figure of the view |
 | Build | update the preview (F5), update while editing, check the recipe (Ctrl+T), build and export (Ctrl+B); run the minimization in the simulation programs; stop the running program |
 | Tools | Settings; the installation report; what can be named in a recipe |
 | Help | this guide, the command-line reference, about |
@@ -152,8 +152,8 @@ editing** and press **Update now** when you want the numbers.
 
 The "3D view" tab shows the same structure the live display counts, and
 follows the form. Drag to turn, use the wheel to zoom, shift-drag or
-middle-drag to move; **Reset view** fits the structure again and **Save
-image** writes a PNG.
+middle-drag to move; **Reset view** fits the structure again and
+**Figure...** opens the tab Figure with the view you have here.
 
 | Control | Choices |
 | --- | --- |
@@ -189,12 +189,41 @@ The view only reads the structure; a selection changes nothing until you
 confirm the step. Structures with more than 30 000 visible atoms are drawn as
 lines so that they stay quick to turn.
 
+## The tab Figure
+
+The 3D view is for building. The tab **Figure** is for the picture that goes
+into a paper: it shows the image exactly as the file will be, at the stated
+size, and writes PNG, JPEG, TIFF, PDF, SVG and EPS.
+
+- The picture is made of **layers**: choices of atoms (by kind, component,
+  chain, residue, modification, position, crystal face, exposure, distance
+  from another layer) each with its own style (ball and stick, sticks, lines,
+  spheres, a trace through the rings, a molecular surface), colour scheme,
+  opacity and labels.
+- Drag the picture to turn the model, Shift and drag to move it, the wheel
+  for its size; the page View looks along an axis, a box vector or at a
+  crystal face, and keeps views under names.
+- Looks: presets (publication, diagram, presentation dark, surface, rings),
+  material, ambient occlusion, shadows, black edges, fading with depth,
+  background.
+- Notes: title, panel letter, scale bar, colour key, axes, box lengths,
+  measurements, hydrogen bonds as dashed lines, arrows at the crystal faces.
+- Image: width and height in mm, cm, inches or pixels with dots per inch,
+  several views in one picture, a movie of the turning model, the geometry
+  for other programs.
+- **Save figure...** writes a figure file, which `polysacc figure` draws
+  again without the window; **Open figure...** reads one. The page Text
+  shows that file and takes changes to it.
+
+The tab changes nothing of the recipe. All of it is described in
+`FIGURES.md`, with worked examples in tutorial 15.
+
 ## Limits of this version
 
 - In a system of components, copies placed at random cannot be moved by
   hand, and regions are ranges of z.
-- The view shows no hydrogen bonds or labels; for analysis
-  of a trajectory use a molecular viewer.
+- The 3D view shows no hydrogen bonds or labels (the tab Figure does); for
+  analysis of a trajectory use a molecular viewer.
 - A crystal built as a block of unit cells has the faces (100) and (010) for
   face selection; other faces can be typed in the step dialog.
 - Faces are described only where a source was found: four faces of

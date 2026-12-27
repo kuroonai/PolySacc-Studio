@@ -75,6 +75,11 @@ lists what each version holds. What works:
 - a check of the box against the minimum-image convention for each engine
 
 - the `polysacc` command line, recipe files and batch runs (`docs/CLI.md`)
+- figures for papers and talks: `polysacc figure` and the tab Figure of the
+  window draw a model from a figure file (layers of atoms with their own look
+  and colour, rings, surfaces, hydrogen bonds, labels, scale bar, colour key,
+  several views) as PNG, JPEG, TIFF, PDF, SVG or EPS at a stated size, a
+  turning movie, or a 3D model file (`docs/FIGURES.md`)
 - the graphical interface, `polysacc studio`: a form, live counts and a 3D view
   with atom picking (`docs/GUI.md`); for a system of several components, a
   plan on which the named components are dragged into place
@@ -86,9 +91,9 @@ groups, and its files carry no license), a GPU path (a build of 418,000 atoms
 takes under a minute on one core; `docs/PERFORMANCE.md`), and signed
 installers.
 
-Start with the tutorials in `docs/tutorials/`: fourteen worked examples with
+Start with the tutorials in `docs/tutorials/`: fifteen worked examples with
 recipes, command lines and the steps in the window, among them a sulfated
-(110) surface under water.
+(110) surface under water and the figures of a nanocrystal for a paper.
 
 Website with the instructions, tutorials and screenshots:
 <https://kuroonai.github.io/PolySacc-Studio/> (built from `website/` and

@@ -15,6 +15,9 @@ The step-by-step commands work by writing a recipe (`recipe.yaml` in the
 project directory) and running it, so a project can always be repeated,
 shared, or edited by hand and run again.
 
+`polysacc figure` draws a picture of a structure (see "`polysacc figure`"
+below and `FIGURES.md`).
+
 Every command has `--help`. `polysacc list` shows the crystals, residues,
 named polysaccharides (`polysacc list polysaccharides`), modifications, force fields, water models and engines that can be named.
 
@@ -308,6 +311,34 @@ the search path.
 polysacc config --engine gromacs "wsl gmx"      # GROMACS inside WSL
 polysacc minimize my_cnc --engine gromacs
 ```
+
+### `polysacc figure`
+
+`polysacc figure FILE` draws a picture of a structure: PNG, JPEG, TIFF, PDF,
+SVG or EPS at a stated size and resolution. `FILE` is a figure file, a recipe,
+or a structure file (PDB, GRO, CIF, XYZ). It needs the optional packages
+(`pip install "polysacc[gui]"`) and says so when they are missing.
+
+```bash
+polysacc figure recipe.yaml --preset publication -o cnc.tif --width 85 --height 64 --dpi 600
+polysacc figure recipe.yaml --preset diagram -o cnc.pdf --along -z    # stays a vector drawing
+polysacc figure figure.yaml                                           # a figure file
+```
+
+| Option | Meaning |
+|---|---|
+| `-o IMAGE` | the image; its ending names the format |
+| `--preset NAME` | `publication`, `diagram`, `presentation_dark`, `surface`, `rings` |
+| `--format`, `--width`, `--height`, `--unit`, `--dpi` | format and size |
+| `--along DIRECTION` | look along `x`, `y`, `z`, `a`, `b`, `c` or against them |
+| `--transparent`, `--raster-model` | no background; the model as a picture in a vector file |
+| `--movie FILE`, `--geometry FILE` | a turn of the model; the model for other programs |
+| `--save-figure YAML`, `--no-image` | write the figure as a file; write no image |
+
+A figure file describes a picture completely (layers of atoms with their
+looks, colours, camera, light, annotations, size), so that it is drawn again
+when the model changes. Everything about it is in `FIGURES.md`; tutorial 15
+has four worked examples.
 
 ### `polysacc config`
 

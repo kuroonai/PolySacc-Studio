@@ -367,6 +367,21 @@ class MainWindow(QMainWindow):
             self.view.moved.connect(self._component_moved)
             self.view.turned.connect(self._component_turned)
             self.tabs.addTab(self.view, "3D view")
+        # pictures for a paper: the figure, drawn as its file will be
+        self.figure_view: Any = None
+        try:
+            from polysacc.gui.figure import FigureView
+        except ImportError:  # the drawing needs Pillow and PyVista
+            missing = QLabel("Figures need PyVista and Pillow:  pip install polysacc[gui]")
+            missing.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.tabs.addTab(missing, "Figure")
+        else:
+            self.figure_view = FigureView(self._view_of_the_display)
+            self.figure_view.recipe_path = lambda: self.path
+            self.figure_view.wrote.connect(self.log.appendPlainText)
+            self.tabs.addTab(self.figure_view, "Figure")
+            if self.view is not None:
+                self.view.image_asked.connect(self.show_figure)
         # the plan of a system: its components as rectangles that can be dragged
         self.layout_view = LayoutView()
         self.layout_view.picked.connect(self.composer.select)
@@ -442,6 +457,22 @@ class MainWindow(QMainWindow):
         self._timer.start()
 
     # ------------------------------------------------------ menus and toolbar
+    def _view_of_the_display(self) -> Any:
+        """Where the 3D view looks from, for the figure (None: it shows nothing)."""
+        if self.view is None or self.view.renderer.scene is None:
+            return None
+        from polysacc.draw.solid import view_from
+
+        return view_from(self.view.plotter)
+
+    def show_figure(self) -> None:
+        """Bring the tab Figure to the front, looking as the 3D view looks."""
+        if self.figure_view is None:
+            return
+        self.tabs.setCurrentWidget(self.figure_view)
+        if not self.figure_view.figure.panels:
+            self.figure_view.copy_camera()
+
     def set_form_visible(self, visible: bool) -> None:
         """Show the form on the left, or fold it away for a wider 3D view."""
         self.form.setVisible(visible)
@@ -551,6 +582,12 @@ class MainWindow(QMainWindow):
         view.addSeparator()
         self._action(view, "show_view", "&3D view", lambda: self.tabs.setCurrentIndex(0), "F3")
         self._action(view, "show_log", "&Log", lambda: self.tabs.setCurrentWidget(self.log), "F4")
+        if self.figure_view is not None:
+            self._action(
+                view, "show_figure", "&Figure",
+                lambda: self.tabs.setCurrentWidget(self.figure_view), "F6",
+                "The tab for pictures: image files at a stated size",
+            )  # fmt: skip
         if self.view is not None:
             view.addSeparator()
             for label, box in (
@@ -582,7 +619,9 @@ class MainWindow(QMainWindow):
                 view.addAction(action)
             view.addSeparator()
             self._action(view, "reset", "&Reset the view", self.view.reset_button.click, "Ctrl+R")
-            self._action(view, "image", "Save an &image...", self.view.image_button.click)
+            self._action(
+                view, "image", "Make a figure of this &view...", self.view.image_button.click
+            )
 
         build = bar.addMenu("&Build")
         update = self._action(build, "update", "&Update the preview", self.update_status, "F5",
@@ -1279,6 +1318,8 @@ class MainWindow(QMainWindow):
             self.composer.flag(set())
             if self.view is not None:
                 self.view.set_scene(result.scene)
+            if self.figure_view is not None:
+                self.figure_view.set_structure(result.scene, result.system)
             box = result.system.box if result.system is not None else None
             if result.components and box is not None:
                 # the lengths the periodic components fix are shown, not asked for
@@ -1299,6 +1340,8 @@ class MainWindow(QMainWindow):
     def _preview_failed(self, message: str) -> None:
         self.preview_error = message
         self.status.show_problem(message)
+        if self.figure_view is not None:
+            self.figure_view.note_problem(message)
         if not self.composing():
             return
         if self._repair_box(message):
@@ -1638,6 +1681,8 @@ class MainWindow(QMainWindow):
         for task in (self._task, self._preview):
             if task is not None:
                 task.wait()
+        if self.figure_view is not None:
+            self.figure_view.shutdown()
         if self.view is not None:
             self.view.shutdown()
         application = QApplication.instance()

@@ -1,0 +1,28 @@
+# Tutorial 15, picture 3: where the groups are. The crystal is a grey
+# surface, the sulfate groups and their counterions stand out.
+kind: figure
+source: ../recipes/15_figures.yaml
+layers:
+- name: crystal
+  select: {kind: [polymer], modification: [none]}   # without the added groups
+  style: none
+  surface: {kind: ses, colour: '#D0D0D0'}
+- name: sulfate
+  select: {modification: [sulfate]}
+  style: spheres
+  colour: '#D55E00'
+- name: sodium
+  select: {kind: [ion]}
+  style: spheres
+  colour: '#0072B2'
+counterion_links: true
+camera:
+  along: y
+  turn: [25.0, 15.0, 0.0]
+light: {preset: soft, ambient_occlusion: true}
+annotations:
+  legend:
+    entries:
+    - {label: sulfate, colour: '#D55E00'}
+    - {label: sodium, colour: '#0072B2'}
+size: {width: 85.0, height: 70.0, dpi: 600.0}

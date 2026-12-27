@@ -1,0 +1,10 @@
+# Tutorial 15, picture 1: the nanocrystal as it is, for one column of a journal.
+kind: figure
+preset: publication
+source: ../recipes/15_figures.yaml
+camera:
+  along: y
+  turn: [25.0, 15.0, 0.0]        # degrees about the vertical and the horizontal
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+size: {width: 85.0, height: 70.0, dpi: 600.0}

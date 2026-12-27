@@ -25,7 +25,7 @@ datas += [(str(ROOT / "packaging" / "THIRD_PARTY_NOTICES.md"), ".")]
 datas += [(str(path), "licenses") for path in sorted((ROOT / "packaging" / "licenses").glob("*.txt"))]
 # the licence files of the bundled packages (their dist-info directories)
 for package in ("PySide6", "PySide6_Essentials", "PySide6_Addons", "shiboken6", "numpy", "scipy",
-                "pydantic", "PyYAML", "vtk", "pyvista", "pyvistaqt", "matplotlib"):  # fmt: skip
+                "pydantic", "PyYAML", "vtk", "pyvista", "pyvistaqt", "matplotlib", "pillow"):  # fmt: skip
     try:
         datas += copy_metadata(package)
     except Exception:  # a package without metadata on this system: nothing to copy
