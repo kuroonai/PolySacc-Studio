@@ -5,6 +5,10 @@ protonated glucosamine, half are neutral glucosamine and a sixth are
 N-acetylglucosamine, with one chloride ion for each charged residue, in
 water, with CHARMM36.
 
+![Chitosan coloured by residue, glucosamine (GCS) and N-acetylglucosamine (NAG), with the chloride ions of the ammonium groups.](figures/12_chitosan.png)
+
+*Chitosan coloured by residue, glucosamine (GCS) and N-acetylglucosamine (NAG), with the chloride ions of the ammonium groups. Drawn with `polysacc figure` from [figures/12_chitosan.yaml](figures/12_chitosan.yaml).*
+
 Recipe: [recipes/12_chitosan.yaml](recipes/12_chitosan.yaml)
 
 ```yaml
@@ -62,6 +66,35 @@ charge before counterions +6, counterions {'chloride': 6}, net charge +0
 Result: 420 atoms in the chain, 6 chloride ions, 16,318 water molecules,
 49,380 atoms in all, box 89.32 x 89.92 x 61.39 A, net charge 0. The starter
 minimization of GROMACS converges in 1212 steps.
+
+## What is written
+
+```text
+12_chitosan/
+  chitosan.pdb
+  chitosan_functionalization.json
+  chitosan.log
+  gromacs/  chitosan.top chitosan.gro em.mdp nvt.mdp npt.mdp
+  charmm/  chitosan.psf chitosan.crd chitosan.pdb chitosan.coor chitosan.rtf chitosan.prm charmm_min.inp namd_min.conf charmm_nvt.inp namd_nvt.conf charmm_npt.inp namd_npt.conf
+```
+
+From the log:
+
+```text
+structure: 420 atoms, 18 residues, 1 chains
+  substituents 0, degree of substitution 0.0000
+  surface residues 18, surface degree of substitution 0.0000
+  accessible surface area before the run 35.82 nm2, surface charge density +0.1675 e/nm2 (charge before counterions per that area)
+    per area of the smooth outer shape (25.61 nm2): +0.2342 e/nm2
+  charge before counterions +6, counterions {'chloride': 6}, net charge +0
+solvent: 16318 molecules of water
+final structure: 49380 atoms, 16342 residues
+box: 89.3180 89.9171 61.3878 A, 90.000 90.000 90.000 degrees
+  net charge +0.0000 (formal charge +0), molecules 16325
+  complete: every atom has a type and every term has parameters
+warnings:
+  none
+```
 
 ## Command line
 

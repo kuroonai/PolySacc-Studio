@@ -1,0 +1,19 @@
+# Tutorial 8: the chain of eight residues in its box of water.
+#   polysacc figure docs/tutorials/figures/08_chain_in_water.yaml
+kind: figure
+source: ../recipes/08_chain_in_water.yaml
+layers:
+- name: water
+  select: {kind: [solvent]}
+  style: lines
+  colour: '#9CC3E6'
+  opacity: 0.35
+- name: chain
+  select: {kind: [polymer]}
+  style: ball_and_stick
+  rings: true
+camera: {along: y, turn: [20.0, 12.0, 0.0]}
+light: {preset: soft, ambient_occlusion: true}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+size: {width: 120.0, height: 90.0, dpi: 200.0}

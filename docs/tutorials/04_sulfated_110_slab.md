@@ -6,6 +6,10 @@ sodium counterions, and water above it. The chains are infinite (bonded
 across the box along x), the slab is infinite along y, and the crystal lies
 at the bottom of the box with the water on top. GLYCAM06j-1 with TIP3P water.
 
+![The slab seen along the chains: sulfate groups on the upper (110) face, sodium ions above them, water up to the top of the box.](figures/04_sulfated_110_slab.png)
+
+*The slab seen along the chains: sulfate groups on the upper (110) face, sodium ions above them, water up to the top of the box. Drawn with `polysacc figure` from [figures/04_sulfated_110_slab.yaml](figures/04_sulfated_110_slab.yaml).*
+
 Recipe: [recipes/04_sulfated_110_slab.yaml](recipes/04_sulfated_110_slab.yaml).
 The files it writes are in [files/04_sulfated_110_slab/](files/04_sulfated_110_slab/),
 so that you can compare yours with them or start a simulation at once.

@@ -7,6 +7,10 @@ and TIP3P. This is a system of several components
 ([COMPOSER.md](../COMPOSER.md)): each is built on its own and they are put
 together.
 
+![The system seen along the chains of the surfaces: the lower and the upper slab, their sulfate groups facing each other, the four chains, water and ions between them.](figures/13_slabs_with_chains.png)
+
+*The system seen along the chains of the surfaces: the lower and the upper slab, their sulfate groups facing each other, the four chains, water and ions between them. Drawn with `polysacc figure` from [figures/13_slabs_with_chains.yaml](figures/13_slabs_with_chains.yaml).*
+
 Recipe: [recipes/13_slabs_with_chains.yaml](recipes/13_slabs_with_chains.yaml)
 
 ```yaml
@@ -94,6 +98,17 @@ its limit of 2000 steps without an error.
 AMBER files are not written: the chains of the slabs are bonded to their
 periodic images, which the AMBER programs do not handle
 ([EXPORT.md](../EXPORT.md)).
+
+## What is written
+
+```text
+13_slabs_with_chains/
+  slabs_chains.gro
+  slabs_chains_functionalization.json
+  slabs_chains.log
+  gromacs/  slabs_chains.top slabs_chains.gro em.mdp nvt.mdp npt.mdp
+  lammps/  slabs_chains.data slabs_chains.settings in.min in.nvt in.npt
+```
 
 ## Window
 

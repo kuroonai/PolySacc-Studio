@@ -3,6 +3,31 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
+## Unreleased
+
+- Figures, the four faults left from the audit of 0.5.0:
+  - labels no longer lie on each other: a label moves up or down by one or two
+    lines, and a note counts those for which no free place was found;
+  - the scale bar, the colour key and the axes are stacked when they are given
+    the same corner;
+  - a scale bar longer than the picture is left out with a note that says
+    what length fits;
+  - shadows together with ambient occlusion no longer print warnings of VTK
+    (the picture was right before, and is compared in a test);
+  - an XYZ file is divided into its molecules, so that its ions and water
+    are known and can be chosen with `kind`.
+- Manual: every key of the figure file with its default and purpose, every
+  option of `polysacc figure`, how the periodic box is drawn, and the recipe
+  keys and options that were not named (`min_exposure`, `face_depth`,
+  `face_inset`, `--allow-overlap`, the long forms `--project` and `--output`).
+- Tutorials 1 to 14: each page opens with a picture of its system, drawn by
+  `polysacc figure` from a figure file in `docs/tutorials/figures/` (the
+  batch of tutorial 7 shows its table of results instead), and has a section
+  "What is written" with the files and the lines of the log.
+- The icon of the program is also the icon of the window, the logo and the
+  tab icon of the website, and the picture on the pages of the Windows
+  installer (before: only the programs and the installer file had it).
+
 ## 0.5.0 (2026-12-27)
 
 - **Figures.** Pictures of a model for a paper, from the program that built

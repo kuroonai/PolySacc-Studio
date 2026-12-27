@@ -23,6 +23,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ChangesEnvironment=yes
 WizardStyle=modern
 SetupIconFile=..\icon.ico
+WizardSmallImageFile=..\icon_small.bmp
 UninstallDisplayIcon={app}\polysacc-studio.exe
 
 [Tasks]

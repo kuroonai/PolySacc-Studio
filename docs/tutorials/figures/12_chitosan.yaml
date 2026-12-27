@@ -1,0 +1,22 @@
+# Tutorial 12: chitosan, coloured by its three kinds of residue, with the chloride ions.
+#   polysacc figure docs/tutorials/figures/12_chitosan.yaml
+kind: figure
+source: ../recipes/12_chitosan.yaml
+layers:
+- name: chain
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  colour: residue
+  rings: true
+- name: chloride
+  select: {kind: [ion]}
+  style: spheres
+  atom_scale: 0.6
+  colour: '#009E73'
+box: {show: none}
+camera: {along: y}
+light: {preset: soft, ambient_occlusion: true}
+annotations:
+  scale_bar: {length: 1.0, unit: nm, position: lower_left}
+  legend: {}
+size: {width: 130.0, height: 90.0, dpi: 200.0}

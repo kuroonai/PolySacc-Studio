@@ -392,3 +392,19 @@ def test_a_scene_knows_its_charged_groups_and_a_file_without_a_box(built, tmp_pa
     )
     read = load_source(parse_figure({"kind": "figure", "source": "two.pdb"}), tmp_path)
     assert read.box is None and read.bonds.tolist() == [[0, 1]]
+
+
+# ---------------------------------------- the remaining faults of the audit
+def test_a_file_without_residues_is_divided_into_its_molecules(tmp_path):
+    (tmp_path / "mix.xyz").write_text(
+        "9\nsalt, water and methanol\n"
+        "Na 0.0 0.0 0.0\nO 3.0 0.0 0.0\nH 3.96 0.0 0.0\nH 2.76 0.93 0.0\nCl 6.0 3.0 0.0\n"
+        "C 0.0 5.0 0.0\nO 1.43 5.0 0.0\nH 1.75 5.9 0.0\nH -0.36 6.03 0.0\n",
+        encoding="utf-8",
+    )
+    read = load_source(parse_figure({"kind": "figure", "source": "mix.xyz"}), tmp_path)
+    assert read.res_kind.tolist() == ["ion", "solvent", "ion", "polymer"]
+    assert read.res_names.tolist() == ["NA", "HOH", "CL", "UNK"]
+    assert read.resindex.tolist() == [0, 1, 1, 1, 2, 3, 3, 3, 3]
+    ions = select_atoms(read, Select(kind=("ion",)))
+    assert np.nonzero(ions)[0].tolist() == [0, 4]

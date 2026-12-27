@@ -4,6 +4,10 @@ A rod of cellulose I-beta with (110) and (1-10) faces, 6 chain layers each
 way (36 chains), 20 residues long. No water, no box. This is the simplest
 build and the starting point of tutorial 3.
 
+![The nanocrystal of 36 chains: (a) down the chains, the sheets side by side; (b) from the side.](figures/01_nanocrystal.png)
+
+*The nanocrystal of 36 chains: (a) down the chains, the sheets side by side; (b) from the side. Drawn with `polysacc figure` from [figures/01_nanocrystal.yaml](figures/01_nanocrystal.yaml).*
+
 Recipe: [recipes/01_nanocrystal.yaml](recipes/01_nanocrystal.yaml)
 
 ```yaml
@@ -29,6 +33,27 @@ structure_files: [pdb, gro]
 
 Result: 15228 atoms, 720 residues, 36 chains; net charge 0; every term has
 parameters.
+
+## What is written
+
+```text
+01_nanocrystal/
+  nanocrystal.pdb
+  nanocrystal.gro
+  nanocrystal.log
+  gromacs/  nanocrystal.top nanocrystal.gro em.mdp nvt.mdp
+```
+
+From the log:
+
+```text
+structure: 15228 atoms, 720 residues, 36 chains
+final structure: 15228 atoms, 720 residues
+  net charge +0.0000 (formal charge +0), molecules 36
+  complete: every atom has a type and every term has parameters
+warnings:
+  none
+```
 
 ## Command line
 

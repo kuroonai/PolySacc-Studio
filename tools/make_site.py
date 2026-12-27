@@ -40,6 +40,7 @@ def pages() -> dict[str, str]:
     found["docs/COMPOSER.md"] = "composer.md"
     found["docs/tutorials/README.md"] = "tutorials/index.md"
     found["docs/manual/polysacc_manual.pdf"] = "manual/polysacc_manual.pdf"
+    found["packaging/icon.png"] = "img/icon.png"
     tutorials = ROOT / "docs" / "tutorials"
     for path in sorted(tutorials.rglob("*")):
         relative = path.relative_to(tutorials).as_posix()

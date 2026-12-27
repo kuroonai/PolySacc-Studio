@@ -1,0 +1,29 @@
+# Tutorial 14: six oxidized chains in their box with sodium and chloride ions (water not drawn).
+#   polysacc figure docs/tutorials/figures/14_chains_in_salt_water.yaml
+kind: figure
+source: ../recipes/14_chains_in_salt_water.yaml
+layers:
+- name: chains
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  colour: chain
+- name: carboxylate
+  select: {modification: [carboxylate]}
+  style: ball_and_stick
+  colour: '#D55E00'
+- name: sodium
+  select: {kind: [ion], elements: [Na]}
+  style: spheres
+  atom_scale: 0.6
+  colour: '#7B5CC4'
+- name: chloride
+  select: {kind: [ion], elements: [Cl]}
+  style: spheres
+  atom_scale: 0.6
+  colour: '#009E73'
+camera: {along: y, turn: [25.0, 15.0, 0.0]}
+light: {preset: soft, ambient_occlusion: true}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+  legend: {entries: [{label: carboxylate, colour: '#D55E00'}, {label: sodium, colour: '#7B5CC4'}, {label: chloride, colour: '#009E73'}]}
+size: {width: 120.0, height: 100.0, dpi: 200.0}

@@ -11,6 +11,8 @@ site_dir: build/site
 theme:
   name: material
   custom_dir: website/overrides
+  logo: img/icon.png
+  favicon: img/icon.png
   font:
     text: IBM Plex Sans
     code: IBM Plex Mono

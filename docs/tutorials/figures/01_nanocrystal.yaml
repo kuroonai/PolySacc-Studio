@@ -1,0 +1,17 @@
+# Tutorial 1: the nanocrystal seen down its chains and from the side.
+#   polysacc figure docs/tutorials/figures/01_nanocrystal.yaml
+kind: figure
+source: ../recipes/01_nanocrystal.yaml
+layers:
+- name: crystal
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  carbon: '#5E7C8A'
+panels:
+- {camera: {along: -z}, letter: a, title: down the chains}
+- {camera: {along: x, up: z, zoom: 0.9}, letter: b, title: from the side}
+columns: 2
+light: {preset: soft, ambient_occlusion: true, outline: 0.4}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+size: {width: 170.0, height: 90.0, dpi: 200.0}

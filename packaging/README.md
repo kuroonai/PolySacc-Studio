@@ -24,7 +24,7 @@ operating system. The GitHub workflow does this on three runners.
 | `polysacc.spec` | what goes into the bundle, and which Qt modules are left out |
 | `run_cli.py`, `run_studio.py` | entry points of the two programs in the bundle |
 | `windows/polysacc.iss` | the Windows installer: Start-menu entry, optional search path, uninstaller |
-| `icon.png`, `icon.ico`, `make_icon.py` | the application icon and the script that draws it |
+| `icon.png`, `icon.ico`, `icon_small.bmp`, `make_icon.py` | the application icon, its small picture for the pages of the Windows installer, and the script that draws them (it also writes the copy in `src/polysacc/gui/` for the window) |
 | `install_test.sh` | runs the tutorials with an installed copy as a new user would; see "Trying an installer on a clean system" |
 
 ## Building on your computer

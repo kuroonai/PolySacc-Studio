@@ -92,3 +92,6 @@
   .ps-hero__picture img { width: 100%; }
   .ps-row:nth-of-type(even) > :first-child { order: 0; }
 }
+
+/* the icon of the program in the header, a little larger than the default */
+.md-header__button.md-logo img { height: 1.7rem; width: 1.7rem; }

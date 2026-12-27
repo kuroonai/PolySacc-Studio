@@ -4,6 +4,10 @@ A branched dextran of 30 backbone units, in a box of TIP3P water, with
 GLYCAM06j-1. The sequence is not written by hand: the polymer generator
 writes it from the definition of dextran that comes with the program.
 
+![The dextran molecule: the backbone with its short side chains, rings filled. The water is not drawn.](figures/10_dextran.png)
+
+*The dextran molecule: the backbone with its short side chains, rings filled. The water is not drawn. Drawn with `polysacc figure` from [figures/10_dextran.yaml](figures/10_dextran.yaml).*
+
 Recipe: [recipes/10_dextran.yaml](recipes/10_dextran.yaml)
 
 ```yaml
@@ -59,6 +63,29 @@ Add `coil: {spread: 40}` to the structure for a random coil instead.
 Result: 717 atoms and 34 residues in the molecule, 12,963 water molecules,
 39,606 atoms in all, box 44.82 x 65.07 x 135.55 A, net charge 0. The starter
 minimization of GROMACS converges in 622 steps.
+
+## What is written
+
+```text
+10_dextran/
+  dextran.gro
+  dextran.log
+  gromacs/  dextran.top dextran.gro em.mdp nvt.mdp npt.mdp
+  amber/  dextran.prmtop dextran.inpcrd min.in nvt.in npt.in
+```
+
+From the log:
+
+```text
+structure: 717 atoms, 34 residues, 1 chains
+solvent: 12963 molecules of water
+final structure: 39606 atoms, 12997 residues
+box: 44.8152 65.0656 135.5475 A, 90.000 90.000 90.000 degrees
+  net charge +0.0000 (formal charge +0), molecules 12964
+  complete: every atom has a type and every term has parameters
+warnings:
+  none
+```
 
 ## Command line
 

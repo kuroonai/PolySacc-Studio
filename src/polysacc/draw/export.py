@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -159,6 +161,28 @@ def with_outlines(image: Any, depth: Any, width: float, step: float) -> Any:
     return result
 
 
+@contextmanager
+def _quiet(wanted: bool) -> Iterator[None]:
+    """Keep VTK from writing warnings while a picture is taken. Shadows
+    together with ambient occlusion make it warn of a frame buffer that is not
+    bound at every pass; the picture holds both all the same
+    (``tests/test_figure_draw.py`` compares it with the pictures of each alone)."""
+    if not wanted:
+        yield
+        return
+    from vtkmodules.vtkCommonCore import vtkLogger, vtkObject
+
+    before = vtkLogger.GetCurrentVerbosityCutoff()
+    shown = vtkObject.GetGlobalWarningDisplay()
+    vtkLogger.SetStderrVerbosity(vtkLogger.VERBOSITY_OFF)
+    vtkObject.GlobalWarningDisplayOff()
+    try:
+        yield
+    finally:
+        vtkLogger.SetStderrVerbosity(before)
+        vtkObject.SetGlobalWarningDisplay(shown)
+
+
 class Stage:
     """One view of a model in 3D, kept so that it can be looked at from
     another side without painting it again."""
@@ -186,10 +210,12 @@ class Stage:
             self.painted = True
         else:
             set_camera(self.plotter, view)
-        self.plotter.render()
-        image = np.asarray(
-            self.plotter.screenshot(return_img=True, transparent_background=transparent)
-        )
+        light = self.figure.light
+        with _quiet(light.shadows and light.ambient_occlusion and not self.quick):
+            self.plotter.render()
+            image = np.asarray(
+                self.plotter.screenshot(return_img=True, transparent_background=transparent)
+            )
         if image.shape[2] == 3:
             image = np.dstack([image, np.full(image.shape[:2], 255, dtype=np.uint8)])
         if self.edge:
@@ -297,7 +323,9 @@ def compose(
     for number, (view, area, panel) in enumerate(zip(views, areas, panels)):
         last = number == len(panels) - 1  # the colour key is drawn once, in the last panel
         letter, title = panel.letter or "", panel.title or ""
-        annotate(page, found, figure, view, area, letter, title, last, free=False)
+        for note in annotate(page, found, figure, view, area, letter, title, last, free=False):
+            if note not in notes:
+                notes.append(note)
     free_marks(page, figure)
     if figure.annotations.scale_bar is not None and any(view.perspective for view in views):
         notes.append("with perspective a scale bar holds only at the depth of the focus")

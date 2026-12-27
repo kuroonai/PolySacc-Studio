@@ -4,6 +4,10 @@ A piece of arabinoxylan: 24 xylose units with single arabinofuranose side
 units, in water, with CHARMM36. No named polysaccharide is used; the recipe
 gives the backbone and the side chains itself.
 
+![Arabinoxylan coloured by residue: the xylose backbone (XYP) and the arabinose side chains (AHR).](figures/11_arabinoxylan.png)
+
+*Arabinoxylan coloured by residue: the xylose backbone (XYP) and the arabinose side chains (AHR). Drawn with `polysacc figure` from [figures/11_arabinoxylan.yaml](figures/11_arabinoxylan.yaml).*
+
 Recipe: [recipes/11_arabinoxylan.yaml](recipes/11_arabinoxylan.yaml)
 
 ```yaml
@@ -61,6 +65,28 @@ polymer: sequence written with seed 11: 32 residues, 24 backbone units (24 resid
 Result: 547 atoms and 32 residues in the molecule, 26,359 water molecules,
 79,624 atoms in all, box 91.61 x 116.05 x 74.86 A, net charge 0. The starter
 minimization of GROMACS converges in 636 steps.
+
+## What is written
+
+```text
+11_arabinoxylan/
+  arabinoxylan.gro
+  arabinoxylan.log
+  gromacs/  arabinoxylan.top arabinoxylan.gro em.mdp nvt.mdp npt.mdp
+```
+
+From the log:
+
+```text
+structure: 547 atoms, 32 residues, 1 chains
+solvent: 26359 molecules of water
+final structure: 79624 atoms, 26391 residues
+box: 91.6087 116.0494 74.8599 A, 90.000 90.000 90.000 degrees
+  net charge +0.0000 (formal charge +0), molecules 26360
+  complete: every atom has a type and every term has parameters
+warnings:
+  none
+```
 
 ## Command line
 

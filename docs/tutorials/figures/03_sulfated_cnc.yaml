@@ -1,0 +1,26 @@
+# Tutorial 3: the sulfated nanocrystal with its sodium ions (water not drawn).
+#   polysacc figure docs/tutorials/figures/03_sulfated_cnc.yaml
+kind: figure
+source: ../recipes/03_sulfated_cnc.yaml
+layers:
+- name: crystal
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  carbon: '#5E7C8A'
+- name: sulfate
+  select: {modification: [sulfate]}
+  style: ball_and_stick
+  colour: '#E69F00'
+  atom_scale: 1.3
+- name: sodium
+  select: {kind: [ion]}
+  style: spheres
+  atom_scale: 0.6
+  colour: '#56B4E9'
+camera: {along: -z, turn: [30.0, 20.0, 0.0]}
+light: {preset: soft, ambient_occlusion: true, outline: 0.4}
+box: {show: none}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+  legend: {entries: [{label: sulfate, colour: '#E69F00'}, {label: sodium, colour: '#56B4E9'}]}
+size: {width: 120.0, height: 95.0, dpi: 200.0}

@@ -1,4 +1,6 @@
-"""Draw the application icon: icon.png (256 px) and icon.ico, next to this file.
+"""Draw the application icon: icon.png (256 px) and icon.ico, next to this file,
+icon_small.bmp for the pages of the Windows installer (on white, since a bitmap
+has no transparency), and a copy of icon.png in the package for the window.
 
 Run once, or after changing the drawing:  python packaging/make_icon.py
 The result is committed; the build does not need this script.
@@ -15,6 +17,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen, QPoly
 
 HERE = Path(__file__).resolve().parent
 SIZE = 256
+SMALL = 138  # the picture at the top right of the installer pages, at 250 %
 
 
 def ring(painter: QPainter, centre: QPointF, radius: float) -> list[QPointF]:
@@ -54,9 +57,21 @@ def main() -> int:
     for point in (bridge, left[5], right[5]):
         painter.drawEllipse(point, 11, 11)
     painter.end()
-    for name in ("icon.png", "icon.ico"):
-        if not image.save(str(HERE / name)):
-            raise SystemExit(f"{name} could not be written")
+    small = QImage(SMALL, SMALL, QImage.Format.Format_RGB32)
+    small.fill(Qt.GlobalColor.white)
+    painter = QPainter(small)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    painter.drawImage(QRectF(0, 0, SMALL, SMALL), image)
+    painter.end()
+    written = (
+        (image, HERE / "icon.png"),
+        (image, HERE / "icon.ico"),
+        (image, HERE.parent / "src" / "polysacc" / "gui" / "icon.png"),
+        (small, HERE / "icon_small.bmp"),
+    )
+    for picture, path in written:
+        if not picture.save(str(path)):
+            raise SystemExit(f"{path.name} could not be written")
     del app
     return 0
 

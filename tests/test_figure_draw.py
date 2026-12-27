@@ -238,9 +238,10 @@ def test_the_figure_files_of_the_tutorial_draw(path):
     """Each names the recipe of the tutorial and selects atoms in every layer."""
     from polysacc.draw.export import compose
 
-    assert len(FIGURES) == 4
+    assert len(FIGURES) == 17  # one for each tutorial but the batch, four of tutorial 15
     drawn = load_figure(path)
-    assert drawn.source == "../recipes/15_figures.yaml"
+    assert drawn.source.startswith(f"../recipes/{path.stem[:2]}_")
+    assert (path.parent / drawn.source).is_file()
     scene = _tutorial_scene(path.parent / drawn.source)
     found = shapes(scene, drawn)
     for layer in drawn.layers:
@@ -879,3 +880,81 @@ def test_what_the_command_refuses(tmp_path, capsys):
     (tmp_path / "cell.cif").write_text("data_x\n_cell_length_a 7.8\n", encoding="utf-8")
     assert main(["figure", str(tmp_path / "cell.cif")]) == 2
     assert capsys.readouterr().err.strip()
+
+
+# ---------------------------------------- the remaining faults of the audit
+def _notes_of(scene, **data):
+    drawn = figure(preset="diagram", **data)
+    found = shapes(scene, drawn)
+    view = view_of(scene, found, drawn.camera, 4 / 3)
+    page = Page(170.0, 127.5, (255, 255, 255))
+    said = annotate(page, found, drawn, view, (0.0, 0.0, 170.0, 127.5))
+    return page, said
+
+
+def _box(label: Label) -> tuple[float, float, float, float]:
+    from polysacc.draw.page import text_width
+
+    half = 0.5 * text_width(label.text, label.size, label.font, label.bold)
+    return (label.x - half, label.y - 0.2 * label.size, label.x + half, label.y + 0.8 * label.size)
+
+
+def test_a_scale_bar_longer_than_the_picture_is_left_out_with_a_note(scene):
+    page, said = _notes_of(scene, annotations={"scale_bar": {"length": 500, "unit": "nm"}})
+    assert not any(isinstance(s, Label) and s.text == "500 nm" for s in page.shapes)
+    assert len(said) == 1 and "longer than the picture" in said[0] and "at most" in said[0]
+    page, said = _notes_of(scene, annotations={"scale_bar": {"length": 1, "unit": "nm"}})
+    assert said == [] and any(isinstance(s, Label) and s.text == "1 nm" for s in page.shapes)
+
+
+def test_what_shares_a_corner_is_stacked(scene):
+    notes = {"scale_bar": {"length": 1, "unit": "nm", "position": "lower_left"},
+             "legend": {"title": "Element", "position": "lower_left"}, "axes": True}  # fmt: skip
+    page, _ = _notes_of(scene, annotations=notes)
+    labels = {s.text: s for s in page.shapes if isinstance(s, Label)}
+    # from below: the axes, the scale bar, the colour key
+    assert labels["1 nm"].y > max(labels[name].y for name in "xyz" if name in labels)
+    lowest_of_key = min(labels[name].y for name in ("Element", "C", "O", "H"))
+    assert lowest_of_key > labels["1 nm"].y + labels["1 nm"].size
+    apart, _ = _notes_of(scene, annotations={**notes, "legend": {"position": "upper_right"}})
+    moved = {s.text: s for s in apart.shapes if isinstance(s, Label)}
+    assert moved["1 nm"].y == labels["1 nm"].y  # another corner changes nothing here
+
+
+def test_labels_are_kept_off_each_other(scene):
+    one = {"name": "all", "label": {"text": "{resname}{resseq}", "per": "residue", "size": 7}}
+    page, said = _notes_of(scene, layers=[one], camera={"along": "x"})
+    boxes = [_box(s) for s in page.shapes if isinstance(s, Label)]
+    lying = sum(
+        a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        for i, a in enumerate(boxes)
+        for b in boxes[:i]
+    )
+    # those that found no free place are counted in a note; no other label lies on one
+    left = int(said[0].split()[0]) if said else 0
+    assert bool(said) == (lying > 0) and lying >= left
+    few = {"name": "all", "label": {"text": "{chain}", "per": "chain", "size": 5}}
+    page, said = _notes_of(scene, layers=[few], camera={"along": "z"})
+    boxes = [_box(s) for s in page.shapes if isinstance(s, Label)]
+    assert said == [] and len(boxes) > 1
+    assert not any(
+        a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        for i, a in enumerate(boxes)
+        for b in boxes[:i]
+    )
+
+
+@needs_vtk
+def test_shadows_with_ambient_occlusion_show_both_and_warn_of_nothing(scene, capfd):
+    from polysacc.draw import preview as picture
+
+    def drawn(**light):
+        image, _ = picture(scene, figure(light=light), 240)
+        return np.asarray(image.convert("RGB")).astype(float)
+
+    capfd.readouterr()
+    both = drawn(ambient_occlusion=True, shadows=True)
+    assert "WARN" not in capfd.readouterr().err
+    for alone in (drawn(ambient_occlusion=True), drawn(shadows=True), drawn()):
+        assert np.abs(both - alone).mean() > 0.5
+        assert both.mean() < alone.mean()  # darker than with one of them or neither

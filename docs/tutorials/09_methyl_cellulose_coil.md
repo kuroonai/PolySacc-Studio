@@ -4,6 +4,10 @@ A chain of 40 residues, built as a random coil instead of a straight rod,
 methylated to a degree of substitution of 1.8, in a box of TIP3P water, with
 CHARMM36.
 
+![The coiled chain of 40 residues with its methyl groups in orange. The water is not drawn.](figures/09_methyl_cellulose_coil.png)
+
+*The coiled chain of 40 residues with its methyl groups in orange. The water is not drawn. Drawn with `polysacc figure` from [figures/09_methyl_cellulose_coil.yaml](figures/09_methyl_cellulose_coil.yaml).*
+
 Recipe: [recipes/09_methyl_cellulose_coil.yaml](recipes/09_methyl_cellulose_coil.yaml)
 
 ```yaml
@@ -53,6 +57,34 @@ Equilibrate before you measure anything.
 Result: 843 atoms in the chain, 72 methyl groups (degree of substitution
 1.8), 42,199 water molecules, 127,656 atoms in all, box
 154.45 x 51.39 x 160.67 A, net charge 0.
+
+## What is written
+
+```text
+09_methyl_cellulose_coil/
+  mc_coil.gro
+  mc_coil_functionalization.json
+  mc_coil.log
+  gromacs/  mc_coil.top mc_coil.gro em.mdp nvt.mdp npt.mdp
+```
+
+From the log:
+
+```text
+structure: 843 atoms, 40 residues, 1 chains
+  substituents 72, degree of substitution 1.8000
+  surface residues 40, surface degree of substitution 1.8000
+  accessible surface area before the run 74.39 nm2, surface charge density +0.0000 e/nm2 (charge before counterions per that area)
+    per area of the smooth outer shape (125.45 nm2): +0.0000 e/nm2
+  charge before counterions +0, counterions none, net charge +0
+solvent: 42199 molecules of water
+final structure: 127656 atoms, 42239 residues
+box: 154.4481 51.3865 160.6690 A, 90.000 90.000 90.000 degrees
+  net charge +0.0000 (formal charge +0), molecules 42200
+  complete: every atom has a type and every term has parameters
+warnings:
+  none
+```
 
 ## Command line
 

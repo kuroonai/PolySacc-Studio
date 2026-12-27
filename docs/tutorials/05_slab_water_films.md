@@ -5,6 +5,10 @@ oxidation) on both faces, sodium counterions, and a film of water 15 A deep
 on each face. The rest of the box is empty, so each film has a free surface.
 The water molecules are placed by Packmol.
 
+![The slab seen along the chains, with a film of water on each face and empty space beyond (here with the built-in water placement).](figures/05_slab_water_films.png)
+
+*The slab seen along the chains, with a film of water on each face and empty space beyond (here with the built-in water placement). Drawn with `polysacc figure` from [figures/05_slab_water_films.yaml](figures/05_slab_water_films.yaml).*
+
 Recipe: [recipes/05_carboxylated_slab_water_films.yaml](recipes/05_carboxylated_slab_water_films.yaml)
 
 ```yaml
@@ -68,6 +72,35 @@ worked out here, from the density and the free volume of each film. You can
 change the file and run `packmol < packmol.inp` yourself. Packmol is used for
 boxes with right angles only; for an oblique box (cellulose I-alpha slabs)
 use the lattice.
+
+## What is written
+
+With the built-in water placement (`packer: lattice`); Packmol gives the same files and its own number of water molecules.
+
+```text
+05_carboxylated_slab_water_films/
+  slab_films.pdb
+  slab_films_functionalization.json
+  slab_films.log
+  gromacs/  slab_films.top slab_films.gro em.mdp nvt.mdp npt.mdp
+```
+
+From the log:
+
+```text
+structure: 5376 atoms, 256 residues, 32 chains
+  substituents 8, degree of substitution 0.0312
+  surface residues 128, surface degree of substitution 0.0625
+  accessible surface area before the run 43.40 nm2, surface charge density -0.1843 e/nm2 (charge before counterions per that area)
+  charge before counterions -8, counterions {'sodium': 8}, net charge +0
+solvent: 1989 molecules of water
+final structure: 11335 atoms, 2253 residues
+box: 41.5200 42.5739 100.0000 A, 90.000 90.000 90.000 degrees
+  net charge +0.0000 (formal charge +0), molecules 2029
+  complete: every atom has a type and every term has parameters
+warnings:
+  none
+```
 
 ## Command line
 

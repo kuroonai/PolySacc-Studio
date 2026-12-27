@@ -111,7 +111,7 @@ output: {format: tiff}
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `source` | none | the recipe or structure file to draw (PDB, GRO, CIF, XYZ). A CIF file must list every atom, as those the program writes do; a unit cell with its symmetry is not expanded. An XYZ file names no residues, so its ions are not known as ions |
+| `source` | none | the recipe or structure file to draw (PDB, GRO, CIF, XYZ). A CIF file must list every atom, as those the program writes do; a unit cell with its symmetry is not expanded. An XYZ file names no residues: its atoms are divided into molecules by their distances, a lone atom is an ion and H2O is water |
 | `preset` | none | see [presets](#presets) |
 | `layers` | one layer of polymer and ions | see [layers](#layers) |
 | `background` | `white` | a colour, `transparent`, or `[bottom, top]` for a gradient |
@@ -260,7 +260,7 @@ whole picture, once.
 | --- | --- | --- |
 | `light.preset` | `soft` | `soft` (matte), `glossy`, `flat` (no shading), `outline` (flat colours with black edges) |
 | `light.ambient_occlusion` | `false` | darker where atoms lie close, which shows depth |
-| `light.shadows` | `false` | |
+| `light.shadows` | `false` | shadows cast by the light; may be combined with ambient occlusion |
 | `light.outline` | by the preset | width of black edges in points, with any material |
 | `light.depth_cue` | none | `[0.3, 1.0]`: fade to the background between these fractions of the depth |
 | `light.specular` | by the preset | shine, 0 to 1 |
@@ -284,7 +284,13 @@ of the image, as a journal asks for them, and stay text in the vector formats.
 | `annotations.arrows` | `[{start: [0.2, 0.75], end: [0.35, 0.6]}]` |
 | `font` | `arial`, `times` or `courier` (Helvetica, Times and Courier in PDF and EPS, where Greek letters and arrows are written with the font Symbol; a sign these fonts lack becomes `?`) |
 
-A scale bar is true only with the orthographic projection.
+A scale bar is true only with the orthographic projection. A bar longer than
+the picture is wide is left out, with a note that says what length fits.
+
+Marks that are given the same corner (the scale bar, the colour key, the axes
+in the lower left) are stacked there. A label that would lie on another label
+moves up or down by one or two lines; when no free place is found it stays
+where it belongs and a note counts such labels.
 
 ## Size and formats
 

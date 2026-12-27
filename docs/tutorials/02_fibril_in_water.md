@@ -4,6 +4,10 @@ The same 36-chain cross-section, but the chains have no ends: each is bonded
 to its own image across the box along z. Water fills the space around the
 fibril. This is the usual model of the middle of a long fibril.
 
+![The fibril in its box of water (thin blue lines): (a) down the chains; (b) from the side, where the chains run through the box into their own images.](figures/02_fibril_in_water.png)
+
+*The fibril in its box of water (thin blue lines): (a) down the chains; (b) from the side, where the chains run through the box into their own images. Drawn with `polysacc figure` from [figures/02_fibril_in_water.yaml](figures/02_fibril_in_water.yaml).*
+
 Recipe: [recipes/02_fibril_in_water.yaml](recipes/02_fibril_in_water.yaml)
 
 ```yaml
@@ -32,6 +36,29 @@ export:
 
 Result: 9072 atoms of cellulose, 7380 water molecules, box
 66.08 x 71.48 x 62.28 A, 31212 atoms.
+
+## What is written
+
+```text
+02_fibril_in_water/
+  fibril.pdb
+  fibril.log
+  gromacs/  fibril.top fibril.gro em.mdp nvt.mdp npt.mdp
+  charmm/  fibril.psf fibril_charmm.psf fibril.crd fibril.pdb fibril.coor fibril.rtf fibril.prm charmm_min.inp namd_min.conf charmm_nvt.inp namd_nvt.conf charmm_npt.inp namd_npt.conf
+```
+
+From the log:
+
+```text
+structure: 9072 atoms, 432 residues, 36 chains
+solvent: 7380 molecules of water
+final structure: 31212 atoms, 7812 residues
+box: 66.0766 71.4835 62.2800 A, 90.000 90.000 90.000 degrees
+  net charge +0.0000 (formal charge +0), molecules 7416
+  complete: every atom has a type and every term has parameters
+warnings:
+  none
+```
 
 ## Command line
 

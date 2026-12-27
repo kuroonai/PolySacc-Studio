@@ -4,6 +4,10 @@ Six chains of oxidized cellulose, each 16 residues long with a carboxylate
 group on every second residue, as random coils in a box of 70 A of water
 with sodium counterions and 0.1 mol/L sodium chloride. CHARMM36.
 
+![The six oxidized chains in their box, one colour each, with sodium and chloride ions. The water is not drawn.](figures/14_chains_in_salt_water.png)
+
+*The six oxidized chains in their box, one colour each, with sodium and chloride ions. The water is not drawn. Drawn with `polysacc figure` from [figures/14_chains_in_salt_water.yaml](figures/14_chains_in_salt_water.yaml).*
+
 Recipe: [recipes/14_chains_in_salt_water.yaml](recipes/14_chains_in_salt_water.yaml)
 
 ```yaml
@@ -62,6 +66,34 @@ number of formula units is whole.
 Result: 34,354 atoms; 10,864 water molecules before the ions took 88 of
 their places; box 70 x 70 x 70 A; net charge 0. The starter minimization of
 GROMACS converges in 1,173 steps, and that of NAMD runs to the end.
+
+## What is written
+
+```text
+14_chains_in_salt_water/
+  oxidized_solution.gro
+  oxidized_solution_functionalization.json
+  oxidized_solution.log
+  gromacs/  oxidized_solution.top oxidized_solution.gro em.mdp nvt.mdp npt.mdp
+  charmm/  oxidized_solution.psf oxidized_solution.crd oxidized_solution.pdb oxidized_solution.coor oxidized_solution.rtf oxidized_solution.prm charmm_min.inp namd_min.conf charmm_nvt.inp namd_nvt.conf charmm_npt.inp namd_npt.conf
+```
+
+From the log:
+
+```text
+solvent: 10864 molecules of water
+final structure: 34354 atoms, 10960 residues
+box: 70.0000 70.0000 70.0000 A, 90.000 90.000 90.000 degrees
+  net charge +0.0000 (formal charge +0), molecules 10870
+  complete: every atom has a type and every term has parameters
+warnings:
+  gromacs, namd: a molecule of 323 atoms in the component chain spans 78.1 A along c of a box 70.0 A wide there: it is longer than the box and lies beside its own periodic image. Make the box at least 90.1 A wide along c, or the molecule shorter
+  gromacs, namd: a molecule of 323 atoms in the component chain spans 78.0 A along c of a box 70.0 A wide there: it is longer than the box and lies beside its own periodic image. Make the box at least 90.0 A wide along c, or the molecule shorter
+  gromacs, namd: a molecule of 323 atoms in the component chain spans 74.8 A along b of a box 70.0 A wide there: it is longer than the box and lies beside its own periodic image. Make the box at least 86.8 A wide along b, or the molecule shorter
+  gromacs, namd: a molecule of 323 atoms in the component chain spans 63.1 A along b of a box 70.0 A wide there: it comes within 6.9 A of its own periodic image, closer than the cut-off of 12.0 A. Make the box at least 75.1 A wide along b, or the molecule shorter
+  gromacs, namd: a molecule of 323 atoms in the component chain spans 61.2 A along c of a box 70.0 A wide there: it comes within 8.8 A of its own periodic image, closer than the cut-off of 12.0 A. Make the box at least 73.2 A wide along c, or the molecule shorter
+  gromacs, namd: and 1 more molecules like these
+```
 
 ## Window
 

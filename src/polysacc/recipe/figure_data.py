@@ -6,13 +6,15 @@ only; the drawing itself is in ``polysacc.draw``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import yaml
 from numpy.typing import NDArray
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from polysacc.chem import exposure
@@ -91,10 +93,48 @@ def guess_bonds(xyz: NDArray[np.float64], elements: NDArray[np.str_]) -> NDArray
     return bonds
 
 
+def _by_molecule(system: System) -> System:
+    """The structure with one residue for each molecule, by the bonds found
+    from the distances, and with those bonds. The order of the atoms stays;
+    an atom without a bond is named after its element, three atoms H, H, O HOH."""
+    bonds = guess_bonds(np.asarray(system.xyz, dtype=float), system.elements)
+    n = system.n_atoms
+    graph = coo_matrix((np.ones(len(bonds)), (bonds[:, 0], bonds[:, 1])), shape=(n, n))
+    _, molecule = connected_components(graph, directed=False)
+    # residues are numbered in the order in which their first atoms stand
+    _, first, resindex = np.unique(molecule, return_index=True, return_inverse=True)
+    order = np.argsort(np.argsort(first))
+    resindex = order[resindex]
+    count = len(first)
+    sizes = np.bincount(resindex, minlength=count)
+    names = np.full(count, str(system.res_names[0]), dtype=object)
+    for res in np.nonzero(sizes <= 3)[0]:
+        elements = sorted(system.elements[resindex == res].tolist())
+        if len(elements) == 1:
+            names[res] = elements[0].upper()
+        elif elements == ["H", "H", "O"]:
+            names[res] = "HOH"
+    return replace(
+        system,
+        resindex=resindex.astype(np.int64),
+        res_names=names.astype(str),
+        res_defs=np.full(count, str(system.res_defs[0])),
+        res_links=[{} for _ in range(count)],
+        res_seq=np.arange(1, count + 1, dtype=np.int64),
+        res_chain=np.zeros(count, dtype=np.int64),
+        res_mods=[{} for _ in range(count)],
+        bonds=bonds,
+        bond_image=np.zeros((len(bonds), 3), dtype=np.int64),
+    )
+
+
 def scene_from_system(system: System) -> Scene:
     """A scene of a structure that was read from a file: no recipe, no
     definitions. Water is known by its residue name or its three atoms, an
-    ion by being a residue of one atom."""
+    ion by being a residue of one atom. A file that names no residues (XYZ:
+    every atom in one residue, no bonds) is first divided into its molecules."""
+    if system.n_residues == 1 and system.n_atoms > 1 and not len(system.bonds):
+        system = _by_molecule(system)
     counts = np.bincount(system.resindex, minlength=system.n_residues)
     names = np.char.upper(system.res_names.astype(str))
     water = np.isin(names, list(WATER_NAMES)) | (counts == 3) & np.array(

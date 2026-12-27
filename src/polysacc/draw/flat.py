@@ -232,13 +232,56 @@ def title_strip(figure: Figure, letter: str | None, title: str | None) -> float:
 
 
 def _corner(
-    position: str, area: Area, width: float, height: float, margin: float
+    position: str,
+    area: Area,
+    width: float,
+    height: float,
+    margin: float,
+    taken: dict[str, float] | None = None,
 ) -> tuple[float, float]:
-    """The lower left corner of a block of ``width`` x ``height`` in a corner of the area."""
+    """The lower left corner of a block of ``width`` x ``height`` in a corner
+    of the area. ``taken``: how far each corner is filled already; a block
+    goes above (in an upper corner, below) what stands there, and is entered."""
     x0, y0, w, h = area
+    filled = 0.0 if taken is None else taken.get(position, 0.0)
     x = x0 + margin if position.endswith("left") else x0 + w - margin - width
-    y = y0 + margin if position.startswith("lower") else y0 + h - margin - height
+    if position.startswith("lower"):
+        y = y0 + margin + filled
+    else:
+        y = y0 + h - margin - height - filled
+    if taken is not None:
+        taken[position] = filled + height + 0.6 * margin
     return x, y
+
+
+class _Apart:
+    """Keeps the labels of a picture off each other: a label that would lie
+    on one placed before it moves up or down by one or two lines. ``left`` counts
+    those for which no free place was found; they stay where they belong."""
+
+    def __init__(self, face: str) -> None:
+        self.face, self.left = face, 0
+        self.boxes: list[tuple[float, float, float, float]] = []
+
+    def _free(self, box: tuple[float, float, float, float]) -> bool:
+        x0, y0, x1, y1 = box
+        return all(x1 <= a or c <= x0 or y1 <= b or d <= y0 for a, b, c, d in self.boxes)
+
+    def place(self, x: float, y: float, text: str, size: float, bold: bool = False) -> float:
+        """The height of the baseline for a label centred at ``x``."""
+        half = 0.5 * text_width(text, size, self.face, bold)
+        chosen = None
+        for step in (0.0, 1.0, -1.0, 2.0, -2.0):
+            base = y + step * 1.1 * size
+            box = (x - half, base - 0.2 * size, x + half, base + 0.8 * size)
+            if self._free(box):
+                chosen = (base, box)
+                break
+        if chosen is None:
+            self.left += 1
+            chosen = (y, (x - half, y - 0.2 * size, x + half, y + 0.8 * size))
+        self.boxes.append(chosen[1])
+        return chosen[0]
 
 
 def annotate(
@@ -251,11 +294,14 @@ def annotate(
     title: str | None = None,
     with_key: bool = True,
     free: bool = True,
-) -> None:
+) -> list[str]:
     """Add the annotations of a figure to a page: labels, measurements, face
     arrows, box lengths, scale bar, axes, colour key, title, letter, free
     text and arrows. ``area``: the part of the page a panel takes; ``with_key``:
-    draw the colour key (a picture of several panels has it once)."""
+    draw the colour key (a picture of several panels has it once). Labels are
+    kept off each other, and what shares a corner is stacked. Returns notes on
+    what could not be drawn as asked."""
+    said: list[str] = []
     area = area or (0.0, 0.0, page.width, page.height)
     x0, y0, width, height = area
     notes = figure.annotations
@@ -267,6 +313,13 @@ def annotate(
     letter = letter if letter is not None else notes.letter
     # what stands in a corner stays below the line of the title and the letter
     inner = (x0, y0, width, height - title_strip(figure, letter, title))
+    apart = _Apart(face)
+    taken: dict[str, float] = {}  # how far each corner is filled
+    axes_reach = max(0.07 * min(width, height), 14.0)
+    # room for the arms and their letters when they point left or down
+    axes_room = axes_reach + 1.3 * notes.size
+    if notes.axes:
+        taken["lower_left"] = 2.0 * axes_room + 0.6 * margin
 
     def place(points: Any) -> Array:
         return view.project(np.asarray(points, dtype=float), width, height)[0] + (x0, y0)
@@ -279,7 +332,9 @@ def annotate(
         page.add(
             Label(
                 float(middle[0]),
-                float(middle[1]) + 0.4 * entry.size,
+                apart.place(
+                    float(middle[0]), float(middle[1]) + 0.4 * entry.size, text, entry.size
+                ),
                 text,
                 entry.size,
                 colour,
@@ -294,7 +349,7 @@ def annotate(
         page.add(
             Label(
                 float(x),
-                float(y) - 0.35 * spec.size,
+                apart.place(float(x), float(y) - 0.35 * spec.size, text, spec.size, spec.bold),
                 text,
                 spec.size,
                 ink(figure, spec.colour),
@@ -313,7 +368,12 @@ def annotate(
         page.add(
             Label(
                 float(spot[0]),
-                float(spot[1]) - 0.35 * figure.crystal.size,
+                apart.place(
+                    float(spot[0]),
+                    float(spot[1]) - 0.35 * figure.crystal.size,
+                    text,
+                    figure.crystal.size,
+                ),
                 text,
                 figure.crystal.size,
                 colour,
@@ -331,7 +391,7 @@ def annotate(
         page.add(
             Label(
                 float(x),
-                float(y) - 1.2 * notes.size * 0.8,
+                apart.place(float(x), float(y) - 1.2 * notes.size * 0.8, text, notes.size * 0.8),
                 text,
                 notes.size * 0.8,
                 pen,
@@ -342,16 +402,30 @@ def annotate(
             )
         )
 
-    if notes.scale_bar is not None:
-        bar = notes.scale_bar
-        length = bar.length * (10.0 if bar.unit == "nm" else 1.0)
-        on_page = length * height / (2.0 * view.scale)
+    if apart.left:
+        said.append(
+            f"{apart.left} labels lie on other labels: label fewer things (label.per), "
+            "make the labels smaller or the picture larger"
+        )
+    bar = notes.scale_bar
+    unit = "nm" if bar is not None and bar.unit == "nm" else "\u00c5"
+    on_page = 0.0
+    if bar is not None:
+        on_page = bar.length * (10.0 if bar.unit == "nm" else 1.0) * height / (2.0 * view.scale)
+        if on_page > width - 2.0 * margin:
+            fits = (width - 2.0 * margin) * 2.0 * view.scale / height
+            fits /= 10.0 if bar.unit == "nm" else 1.0
+            said.append(
+                f"the scale bar of {bar.length:g} {unit} is longer than the picture is wide and "
+                f"is left out: at most {fits:.3g} {unit} fit (annotations.scale_bar.length)"
+            )
+            bar = None
+    if bar is not None:
         colour = ink(figure, bar.colour)
         block = bar.size * 1.6 if bar.label else 2.0
-        x, y = _corner(bar.position, inner, on_page, block, margin)
+        x, y = _corner(bar.position, inner, on_page, block, margin, taken)
         page.add(Line([(x, y + 1.0), (x + on_page, y + 1.0)], max(bar.size * 0.18, 1.0), colour))
         if bar.label:
-            unit = "nm" if bar.unit == "nm" else "\u00c5"
             page.add(
                 Label(
                     x + on_page / 2.0,
@@ -367,9 +441,7 @@ def annotate(
             )
 
     if notes.axes:
-        reach = max(0.07 * min(width, height), 14.0)
-        # room for the arms and their letters when they point left or down
-        room = reach + 1.3 * notes.size
+        reach, room = axes_reach, axes_room
         origin = np.array([x0 + margin + room, y0 + margin + room])
         arms = []
         for name, vector in zip("xyz", np.eye(3)):
@@ -408,7 +480,7 @@ def annotate(
                 widest = max(widest, text_width(key.title, size, face, True) - size * 1.4)
             block_w = size * 1.4 + widest
             block_h = row * (len(entries) + (1 if key.title else 0))
-            x, y = _corner(key.position, inner, block_w, block_h, margin)
+            x, y = _corner(key.position, inner, block_w, block_h, margin, taken)
             top = y + block_h
             if key.title:
                 top -= row
@@ -478,6 +550,7 @@ def annotate(
         )
     if free:
         free_marks(page, figure)
+    return said
 
 
 def free_marks(page: Page, figure: Figure) -> None:

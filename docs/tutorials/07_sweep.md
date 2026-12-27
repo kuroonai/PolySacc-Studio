@@ -36,3 +36,29 @@ runs take seconds. Add `forcefield` and `export` to get simulation files for
 every run. In the window a recipe with a sweep is opened and saved unchanged,
 but the window builds one structure at a time; run the batch from the command
 line.
+
+## What is written
+
+One directory for each run and one table of all of them, `cnc_sweep.csv`:
+
+```text
+07_sweep/
+  cnc_sweep.csv
+  surface_ds-0.1_seed-1/  cnc.pdb cnc.log cnc_functionalization.json
+  surface_ds-0.1_seed-2/  ...
+  surface_ds-0.2_seed-1/  ...
+  ... six directories
+```
+
+The table, with some of its columns:
+
+| run | atoms | DS | surface DS | charge density, e/nm2 | net charge | warnings |
+| --- | --- | --- | --- | --- | --- | --- |
+| surface_ds-0.1_seed-1 | 15400 | 0.060 | 0.100 | -0.195 | 0 | 0 |
+| surface_ds-0.1_seed-2 | 15400 | 0.060 | 0.100 | -0.195 | 0 | 0 |
+| surface_ds-0.2_seed-1 | 15572 | 0.119 | 0.199 | -0.391 | 0 | 0 |
+| surface_ds-0.2_seed-2 | 15572 | 0.119 | 0.199 | -0.391 | 0 | 0 |
+| surface_ds-0.3_seed-1 | 15748 | 0.181 | 0.301 | -0.591 | 0 | 0 |
+| surface_ds-0.3_seed-2 | 15748 | 0.181 | 0.301 | -0.591 | 0 | 0 |
+
+Two seeds at one surface degree of substitution give the same numbers and different sites.

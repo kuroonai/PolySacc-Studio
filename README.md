@@ -1,3 +1,5 @@
+<img src="packaging/icon.png" alt="" width="72" align="right">
+
 # PolySacc Studio
 
 Polysaccharide structure and simulation-input builder. It builds

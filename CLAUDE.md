@@ -121,7 +121,12 @@ as PNG, JPEG, TIFF, PDF, SVG and EPS, a turning movie, 3D model files; the new p
 includes Pillow; the tests that draw run only where those packages are, not in CI).
 Released as version 0.5.0 on 2026-12-27 by the same instruction, with the manual
 (chapter on figures, new first page from `docs/manual/figures/cover.yaml`) and the
-website (page Features) brought up to it.
+website (page Features) brought up to it. After 0.5.0 (same day, not
+released, by the user's decision that no release is needed; `CHANGELOG.md`,
+"Unreleased"): the four faults left from the audit of the figures, every key of the
+figure file and every option in the manual, a picture and the output in each of
+tutorials 1 to 14 (`docs/tutorials/figures/NN_*.yaml`), and the icon in the window,
+on the website and in the Windows installer (`packaging/make_icon.py`).
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

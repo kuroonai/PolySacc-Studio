@@ -1,0 +1,31 @@
+# Tutorial 5: the carboxylated slab with a film of water on each face and empty space beyond.
+#   polysacc figure docs/tutorials/figures/05_slab_water_films.yaml
+kind: figure
+source: ../recipes/05_carboxylated_slab_water_films.yaml
+layers:
+- name: water
+  select: {kind: [solvent]}
+  style: lines
+  colour: '#9CC3E6'
+  opacity: 0.35
+- name: crystal
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  carbon: '#5E7C8A'
+- name: carboxylate
+  select: {modification: [carboxylate]}
+  style: ball_and_stick
+  colour: '#D55E00'
+  atom_scale: 1.3
+- name: sodium
+  select: {kind: [ion]}
+  style: spheres
+  atom_scale: 0.6
+  colour: '#7B5CC4'
+camera: {along: x, up: z}
+light: {preset: soft, outline: 0.4}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+  axes: true
+  legend: {entries: [{label: carboxylate, colour: '#D55E00'}, {label: sodium, colour: '#7B5CC4'}, {label: water, colour: '#9CC3E6'}]}
+size: {width: 100.0, height: 150.0, dpi: 200.0}

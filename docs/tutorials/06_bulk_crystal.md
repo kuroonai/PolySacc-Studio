@@ -4,6 +4,10 @@ A block of 4 x 4 x 4 unit cells of cellulose I-beta that fills its box: no
 surface, no water. Use it to test a force field against the crystal
 structure (cell lengths, density, hydrogen bonds).
 
+![The bulk crystal seen down the chains. The black frame is the box; one copy on each side is drawn to show that the crystal has no surface.](figures/06_bulk_crystal.png)
+
+*The bulk crystal seen down the chains. The black frame is the box; one copy on each side is drawn to show that the crystal has no surface. Drawn with `polysacc figure` from [figures/06_bulk_crystal.yaml](figures/06_bulk_crystal.yaml).*
+
 Recipe: [recipes/06_bulk_crystal.yaml](recipes/06_bulk_crystal.yaml)
 
 ```yaml
@@ -18,6 +22,29 @@ structure:
 Result: 5376 atoms, 32 chains, box 31.136 x 32.804 x 41.520 A with
 gamma = 96.55 degrees: four times the cell of Nishiyama, Langan and Chanzy
 (doi:10.1021/ja0257319). The box is monoclinic; all four engines take it.
+
+## What is written
+
+```text
+06_bulk_crystal/
+  bulk.pdb
+  bulk.cif
+  bulk.log
+  gromacs/  bulk.top bulk.gro em.mdp nvt.mdp npt.mdp
+  lammps/  bulk.data bulk.settings in.min in.nvt in.npt
+```
+
+From the log:
+
+```text
+structure: 5376 atoms, 256 residues, 32 chains
+final structure: 5376 atoms, 256 residues
+box: 31.1360 32.8040 41.5200 A, 90.000 90.000 96.550 degrees
+  net charge +0.0000 (formal charge +0), molecules 32
+  complete: every atom has a type and every term has parameters
+warnings:
+  none
+```
 
 ## Command line
 

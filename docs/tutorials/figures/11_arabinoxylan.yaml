@@ -1,0 +1,18 @@
+# Tutorial 11: arabinoxylan, coloured by residue: xylose backbone, arabinose side chains.
+#   polysacc figure docs/tutorials/figures/11_arabinoxylan.yaml
+kind: figure
+source: ../recipes/11_arabinoxylan.yaml
+layers:
+- name: chain
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  colour: residue
+  rings: true
+
+box: {show: none}
+camera: {along: y}
+light: {preset: soft, ambient_occlusion: true}
+annotations:
+  scale_bar: {length: 1.0, unit: nm, position: lower_left}
+  legend: {}
+size: {width: 130.0, height: 90.0, dpi: 200.0}

@@ -31,9 +31,12 @@ def launch(recipe: Path | str | None = None, argv: Sequence[str] = ()) -> int:
     except ImportError as error:
         # PySide6 is there but Qt did not load: a library of the system is missing
         raise RuntimeError(LOAD_HINT.format(error=error)) from error
+    from PySide6.QtGui import QIcon
+
     from polysacc.gui.window import MainWindow
 
     application = QApplication.instance() or QApplication(["polysacc studio", *argv])
+    QApplication.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.png"))))
     window = MainWindow()
     if recipe is not None:
         window.open_recipe(Path(recipe))

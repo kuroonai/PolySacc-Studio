@@ -2409,6 +2409,43 @@ model, and \code{--geometry model.glb} the model for Blender and other programs.
 Drawing needs the packages of the window (\code{pip install "polysacc[gui]"}; the
 installers have them).
 
+\begin{tabularx}{\textwidth}{@{}P{5.0cm}L@{}}
+\toprule
+Option & Meaning \\
+\midrule
+\code{-o IMAGE}, \code{--output} & the image; its ending names the format. Without
+  it: \code{output.file} of the figure file, or the name of \code{FILE} with the
+  ending of the format, in the current directory. An existing folder: the default
+  name inside it \\
+\code{--preset NAME} & a whole look to start from (the table below) \\
+\code{--format} & \code{png}, \code{jpeg}, \code{tiff}, \code{pdf}, \code{svg},
+  \code{eps}, when the name of the image does not say it \\
+\code{--width}, \code{--height}, \code{--unit}, \code{--dpi} & the size; the unit is
+  \code{mm}, \code{cm}, \code{in} or \code{px}; 30 to 2400 dots per inch \\
+\code{--along DIRECTION} & look along \code{x}, \code{y}, \code{z}, a box vector
+  \code{a}, \code{b}, \code{c}, or against one of them (\code{-z}). Not for a figure
+  of several views \\
+\code{--transparent} & no background (PNG, TIFF and the vector formats) \\
+\code{--raster-model} & PDF, SVG, EPS: put the model into the file as a picture even
+  where it could be a drawing; text and lines stay shapes \\
+\code{--movie FILE} & also a turn of the model: \code{.gif}, \code{.mp4} (needs the
+  package \code{imageio} with ffmpeg), or a folder of numbered frames (a name without
+  an ending) \\
+\code{--geometry FILE} & also the model for another program: \code{.glb},
+  \code{.gltf}, \code{.obj}, \code{.wrl}, \code{.x3d} as meshes for Blender and the
+  like, or \code{.pdb} with each layer as a chain for PyMOL, VMD or ChimeraX \\
+\code{--save-figure YAML} & also write the figure file of what was drawn, to change
+  it by hand and draw it again \\
+\code{--no-image} & write no image, only what \code{--movie}, \code{--geometry} or
+  \code{--save-figure} name \\
+\bottomrule
+\end{tabularx}
+
+The command prints what it wrote, the size in millimetres and pixels, and notes: how
+many hydrogen bonds were found and by which rule, that the model went into a vector
+file as a picture and why, that a layer holds no atom, that labels lie on each other,
+or that a scale bar does not fit.
+
 \begin{tabularx}{\textwidth}{@{}P{3.4cm}L@{}}
 \toprule
 Preset & The look \\
@@ -2472,7 +2509,8 @@ you write other values), lines from counterions to their groups, arrows with the
 Miller indices of the crystal faces, cutting planes, and the annotations: title,
 panel letter, scale bar, colour key, axes, box lengths, measured distances, angles
 and torsions, free text and arrows. \code{panels} puts several views into one
-picture. Every key is listed in \code{docs/FIGURES.md}.
+picture. Every key, its default and its purpose are in
+Section~\ref{sec:figurekeys}.
 
 \begin{figure}[ht]
 \centering
@@ -2490,6 +2528,213 @@ sodium ions on it.}\label{fig:figures}
 \caption{Three views in one picture (\code{panels}), coloured by the crystal face
 each residue lies on.}\label{fig:panels}
 \end{figure}
+
+\subsection{Every key of the figure file}\label{sec:figurekeys}
+
+A key that is left out has its default; a file therefore holds only what differs from
+the defaults or from its preset. Colours are names (\code{black}, \code{grey},
+\code{orange}, \code{sky} and others) or \code{'\#RRGGBB'}. Lengths in the model are in
+\AA; sizes of text and widths of lines are in points at the final size of the image.
+
+\begin{longtable}{@{}P{3.5cm}P{2.6cm}P{9.5cm}@{}}
+\toprule
+Key & Default & Meaning and purpose \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textbf{The figure}} \\
+\code{source} & none & the recipe or structure file to draw (PDB, GRO, CIF, XYZ),
+  relative to the figure file. A CIF file must list every atom; a unit cell with its
+  symmetry is not expanded. An XYZ file names no residues: its atoms are divided into
+  molecules by their distances, a lone atom is an ion and H$_2$O is water \\
+\code{preset} & none & a whole look to start from; what the file says replaces that
+  part of it \\
+\code{layers} & polymer and ions & what is drawn and how (below) \\
+\code{background} & \code{white} & a colour, \code{transparent}, or
+  \code{[bottom, top]} for a gradient; dark backgrounds turn every mark with the
+  colour \code{auto} white \\
+\code{ion\_scale} & 1.0 & the size of ions, which are small next to their role \\
+\code{counterion\_links} & \code{false} & a thin line from each ion to the nearest
+  charged group within 8\A, to show which ion belongs where \\
+\code{font} & \code{arial} & \code{arial}, \code{times} or \code{courier} for all
+  text (Helvetica, Times and Courier in PDF and EPS) \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{layers: which atoms} (\code{select}; every condition given must hold)} \\
+\code{kind} & all & \code{polymer}, \code{ion}, \code{solvent} \\
+\code{component} & all & names of components of a system \\
+\code{chains}, \code{chain\_names} & all & chains by number (from 0, as in the 3D
+  view) or by name \\
+\code{residues}, \code{residue\_names} & all & residue numbers such as
+  \code{"1-4,8"}, or names \\
+\code{elements} & all & chemical elements, for example \code{[S, O]} \\
+\code{modification} & all & names of modifications; \code{any} for every added
+  group, \code{none} for the atoms that belong to no group \\
+\code{position} & all & hydroxyl positions, such as \code{O6} \\
+\code{face}, \code{depth} & none, 4.0 & atoms within \code{depth} of a crystal face,
+  \code{face: [1, 1, 0]} \\
+\code{exposure} & none & \code{surface} or \code{bulk}, by the area of each atom the
+  solvent reaches \\
+\code{within} & none & \code{\{of: sulfate, distance: 3.5\}}: whole residues within
+  that distance of the atoms of an earlier layer, without that layer; for water or
+  ions near a group \\
+\code{region} & none & ranges along $x$, $y$, $z$: \code{\{z: [10.0, 25.0]\}}; an
+  end may be \code{null} \\
+\code{hydrogens} & \code{all} & \code{all}, \code{polar} (hydrogens on carbon are
+  left out, which clears a crowded picture) or \code{none} \\
+\code{invert} & \code{false} & every atom but these \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{layers: how they are drawn}} \\
+\code{name} & & the name of the layer, used by \code{within}, \code{between} and the
+  colour key \\
+\code{show} & \code{true} & \code{false} keeps a layer in the file without drawing
+  it \\
+\code{style} & \code{ball\_and\_stick} & \code{ball\_and\_stick}, \code{sticks},
+  \code{lines}, \code{spheres} (van der Waals radii), \code{trace} (a tube through
+  the ring centres of each chain, for long chains), \code{none} (only its surface,
+  rings or labels) \\
+\code{opacity} & 1.0 & 0 to 1; a see-through layer shows what lies behind it \\
+\code{atom\_scale} & 1.0 & size of balls and spheres \\
+\code{bond\_radius} & by the style & thickness of sticks, \AA \\
+\code{line\_width} & 1.0 & points, for the style \code{lines} \\
+\code{trace\_radius} & 0.5 & thickness of the trace, \AA \\
+\code{rings}, \code{ring\_colour} & \code{false} & fill each sugar ring as a flat
+  polygon, which shows the orientation of the rings at a glance \\
+\code{surface} & none & \code{\{kind: ses\}}: \code{vdw} (van der Waals),
+  \code{sas} (solvent accessible) or \code{ses} (solvent excluded); \code{probe}
+  1.4\A; \code{opacity}; \code{colour} (default: the colours of the atoms beneath);
+  \code{spacing} of the grid, 0.5\A, smaller is smoother and slower \\
+\code{label} & none & \code{\{text: "\{resname\}\{resseq\}", per: residue\}}.
+  \code{per}: \code{atom}, \code{residue}, \code{chain}, \code{component},
+  \code{layer}. The text may use \code{\{name\}}, \code{\{element\}},
+  \code{\{resname\}}, \code{\{resseq\}}, \code{\{chain\}}, \code{\{component\}},
+  \code{\{modification\}}, \code{\{position\}}, \code{\{layer\}}, \code{\{number\}}.
+  \code{size} (8 points), \code{colour}, \code{bold}, \code{halo} (a border in the
+  colour of the background, on by default, which keeps text readable on the model).
+  A label that would lie on another moves up or down by a line or two \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{layers: colours}} \\
+\code{colour} & \code{element} & one colour, or a scheme: \code{element},
+  \code{residue}, \code{chain}, \code{component}, \code{modification} (the group an
+  atom was added by; the rest grey), \code{position} (the hydroxyl position),
+  \code{face} (the crystal face an atom lies on; inside grey), \code{layer},
+  \code{charge} (partial charge, blue for $-1\,e$ over white to red for $+1\,e$;
+  needs a force field in the recipe), \code{exposure}, \code{number} (the place of
+  the residue along its chain) \\
+\code{carbon} & by the element & with the scheme \code{element}: another colour for
+  carbon, to tell layers apart and keep the heteroatoms \\
+\code{palette} & by the scheme & \code{okabe\_ito}, \code{tol\_bright} (categories);
+  \code{viridis}, \code{cividis}, \code{blue\_white\_red}, \code{grey} (values); or a
+  list of colours \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{camera}} \\
+\code{along} & \code{y} & the direction of view: \code{x}, \code{y}, \code{z}, a box
+  vector \code{a}, \code{b}, \code{c}, a minus sign for the opposite, numbers
+  \code{[u, v, w]}, or the normal of a crystal face \code{\{hkl: [h, k, l]\}}. The
+  camera looks in this direction: to look at a face, name the opposite of its
+  outward normal \\
+\code{up} & \code{z} & what points upwards in the picture (\code{y} when looking
+  along $z$) \\
+\code{turn} & \code{[0, 0, 0]} & degrees about the vertical, the horizontal and the
+  direction of view, applied after \code{along} \\
+\code{zoom} & 1.0 & the model fills the picture at 1 \\
+\code{centre} & everything & a layer to centre and fit on \\
+\code{projection}, \code{field\_of\_view} & \code{orthographic} & lengths stay
+  comparable and a scale bar is true; or \code{perspective} with the angle of view \\
+\code{position}, \code{focus}, \code{scale} & & the exact camera, as the window
+  writes it after the model was turned by hand \\
+\code{views} & & cameras kept under a name; the tab offers them \\
+\code{panels}, \code{columns} & none, 3 & several views in one picture, each with
+  \code{camera}, \code{letter} and \code{title}, in a grid of \code{columns} \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{light}} \\
+\code{preset} & \code{soft} & \code{soft} (matte), \code{glossy}, \code{flat} (no
+  shading), \code{outline} (flat colours with black edges) \\
+\code{ambient\_occlusion} & \code{false} & darker where atoms lie close, which shows
+  depth without a light from one side \\
+\code{shadows} & \code{false} & shadows cast by the light \\
+\code{outline} & by the preset & width of black edges in points, with any material \\
+\code{depth\_cue} & none & \code{[0.3, 1.0]}: fade to the background between these
+  fractions of the depth, so that what is far recedes \\
+\code{specular} & by the preset & shine, 0 to 1 \\
+\code{antialias} & \code{ssaa} & smoothing of edges: \code{ssaa}, \code{msaa},
+  \code{fxaa}, \code{none} \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{box, periodic images, cuts}} \\
+\code{box.show} & \code{full} & the periodic box as lines: \code{full} (all twelve
+  edges), \code{corners} (short marks at the corners) or \code{none}. A structure
+  without a box has none to draw \\
+\code{box.colour}, \code{box.width} & \code{auto}, 0.75 & colour and line width in
+  points \\
+\code{periodic.images} & \code{[0, 0, 0]} & copies of the model beyond the box on
+  each side along $a$, $b$, $c$ (0 to 3), to show a surface or a fibril as it
+  continues \\
+\code{periodic.molecules} & \code{as\_built} & \code{whole} draws each molecule in
+  one piece (a chain bonded to its own image stays as built); \code{folded} puts
+  every atom into the box \\
+\code{periodic.bonds\_across} & \code{false} & draw the bonds to the next image \\
+\code{clip} & none & a list of planes \code{\{axis: z, at: 20.0, keep: below\}}, to
+  look inside; whole residues stay or go, by their centre \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{hydrogen bonds and crystal faces}} \\
+\code{hydrogen\_bonds} & off & \code{\{\}} switches them on, as dashed lines.
+  \code{distance} 3.5\A{} between donor and acceptor and \code{angle} 30$^\circ$
+  hydrogen--donor--acceptor (the default rule of \code{gmx hbond}); \code{between:
+  [a]} only among the atoms of layer \code{a}, \code{between: [a, b]} only from layer
+  \code{a} to layer \code{b}; \code{colour}, \code{width} in points, \code{dash}, the
+  length of a dash in \AA \\
+\code{crystal.faces} & \code{false} & an arrow along the outward normal of each face
+  of a crystal with its Miller indices; \code{crystal.colour}, \code{crystal.size} \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{annotations}} \\
+\code{title}, \code{letter} & none & a title at the top and the panel letter at the
+  upper left; a long title is written smaller \\
+\code{size}, \code{colour} & 10, \code{auto} & of title and letter. \code{auto},
+  the default of every mark, is black on a light background and white on a dark one \\
+\code{scale\_bar} & none & \code{\{length: 10.0, unit: A\}}; \code{unit} \code{A} or
+  \code{nm}; \code{position}, a corner (\code{lower\_right}); \code{colour};
+  \code{size}; \code{label: false} leaves the length unwritten. A bar longer than
+  the picture is left out with a note that says what fits \\
+\code{legend} & none & \code{\{\}}: the colour key of what is seen; \code{title},
+  \code{position} (\code{upper\_right}), \code{size}; \code{entries: [\{label,
+  colour\}]} replaces the entries. Several panels have the key once \\
+\code{axes} & \code{false} & the directions $x$, $y$, $z$ in the lower left corner \\
+\code{box\_lengths} & \code{false} & the lengths $a$, $b$, $c$ at the edges of the
+  box \\
+\code{measurements} & none & \code{[\{atoms: [12, 15]\}]}: a distance (two atoms), an
+  angle (three) or a torsion (four) with its value; atoms are numbered from 1 as in
+  the written files; \code{decimals} (2), \code{colour}, \code{size} \\
+\code{texts} & none & \code{[\{text: "(110)", at: [0.2, 0.8]\}]}: free text, placed
+  by fractions of the picture from the lower left; \code{size}, \code{colour},
+  \code{bold} \\
+\code{arrows} & none & \code{[\{start: [0.2, 0.75], end: [0.35, 0.6]\}]};
+  \code{colour}, \code{width} \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{size, output, movie}} \\
+\code{size} & 85 $\times$ 64 mm, 600 dpi & \code{width}, \code{height}, \code{unit}
+  (\code{mm}, \code{cm}, \code{in}, \code{px}), \code{dpi}; the resolution is written
+  into the file \\
+\code{output.format}, \code{file} & \code{png} & the format and the name of the
+  image, relative to the figure file \\
+\code{output.transparent} & \code{false} & no background; JPEG has none and gets
+  white \\
+\code{output.quality} & 95 & JPEG, 1 to 100 \\
+\code{output.raster\_model} & \code{false} & PDF, SVG, EPS: the model as a picture
+  under vector text \\
+\code{movie} & & \code{frames} (72), \code{degrees} (360), \code{axis}
+  (\code{vertical} or \code{horizontal}), \code{fps} (24), \code{width} and
+  \code{height} in pixels (800 $\times$ 600) \\
+\bottomrule
+\end{longtable}
+
+Marks that are given the same corner (scale bar, colour key, axes) are stacked there
+and do not cover each other.
+
+\textbf{The periodic box.} A model with a box (a fibril, a slab, a bulk crystal,
+anything with water, a system of several components) is drawn with its box as thin
+lines, in the tab \menu{Figure} and by \code{polysacc figure}, unless \code{box.show}
+is \code{none}; \code{annotations.box\_lengths} writes the lengths at its edges and
+\code{periodic.images} draws the neighbouring copies. A finite crystal or a chain that
+is built without water has no box, and none is drawn. In the tab \menu{3D view} the
+box is switched with the control \menu{Box}.
 
 \subsection{The tab Figure}
 
@@ -2646,7 +2891,7 @@ things out. \textbf{From a recipe}: write or save the recipe file and run it wit
 give the same files: the recipe that the step-by-step commands leave in the project
 directory can be run as it is.
 
-Options common to the commands: \code{-p DIR} (project directory), \code{--dry-run}
+Options common to the commands: \code{-p DIR} or \code{--project DIR} (project directory), \code{--dry-run}
 (check and show, write nothing), \code{--definitions DIR} (a directory with your own
 residue or modification definitions). An error ends the command with exit status 1 and
 one line that says what is wrong and, where it can, what is allowed in its place.
@@ -2674,6 +2919,8 @@ Option & Meaning \\
 \code{--torsion-search [DEGREES]} & for \code{build chain}: turn linkages in steps of
   DEGREES (default 30) where residues come too close
   (Section~\ref{sec:torsionsearch}) \\
+\code{--allow-overlap} & for \code{build chain} and \code{build polymer}: build even
+  if atoms come too close; the log names them \\
 \code{--torsion-clearance X} & smallest distance in \AA{} between heavy atoms of
   residues that are not linked, in a torsion search (default 3.0) \\
 \code{--counterion ION} & for \code{build chain} and \code{build polymer}: balance the
@@ -2731,7 +2978,7 @@ Option & Meaning \\
 \code{--allow-periodic-bonds} & AMBER: write a topology with bonds across the box \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{run RECIPE}} \\
-\code{-o DIR} & write somewhere else than the recipe says \\
+\code{-o DIR}, \code{--output DIR} & write somewhere else than the recipe says \\
 \code{--set KEY=V1,V2,...} & vary a value of the recipe; repeat for several
   (Section~\ref{sec:batch}) \\
 \midrule
@@ -2846,6 +3093,13 @@ Key & Meaning and default \\
   (\code{ds}, \code{surface\_ds}, \code{fraction}, \code{count} or \code{sites}) and
   the scope (\code{positions}, \code{location}, \code{faces}, \code{chains},
   \code{residue\_numbers}, \code{end}, \code{pattern}, \code{block\_length}) \\
+\code{min\_exposure}, \code{face\_depth}, \code{face\_inset} & in a step, rarely
+  needed: what counts as a surface site and as a site on a face. A site is exposed
+  when at least \code{min\_exposure} (0.01) of the sphere of a water probe around its
+  oxygen is free; it is on a face when its chain centre lies within
+  \code{face\_depth} (1.5\A) of the outermost chain along the normal of the face and
+  its oxygen no more than \code{face\_inset} (1.0\A) below the centre of its
+  residue \\
 \code{counterions} & \code{\{ion: sodium\}}; left out: no counterions \\
 \code{min\_distance} & smallest distance of a new group to other atoms (default
   1.5\A) \\

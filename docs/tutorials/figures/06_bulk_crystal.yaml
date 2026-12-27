@@ -1,0 +1,17 @@
+# Tutorial 6: the bulk crystal fills its box; one copy on each side shows how it continues.
+#   polysacc figure docs/tutorials/figures/06_bulk_crystal.yaml
+kind: figure
+source: ../recipes/06_bulk_crystal.yaml
+layers:
+- name: crystal
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  carbon: '#5E7C8A'
+periodic: {images: [1, 1, 0]}
+camera: {along: -z}
+light: {preset: soft, outline: 0.4}
+box: {width: 1.5}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+  box_lengths: true
+size: {width: 120.0, height: 95.0, dpi: 200.0}
