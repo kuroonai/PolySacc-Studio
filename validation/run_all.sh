@@ -40,6 +40,17 @@ for d in "$runs"/*/*/; do
     # the potential energy of every accepted step, from the energy file
     echo Potential | gmx energy -f em.edr -o em_potential.xvg > energy_em.log 2>&1 \
       || echo "  gmx energy failed: see $d/gromacs/energy_em.log"
+    # the starter file ends at a largest force of 1000 kJ/mol/nm, long before
+    # the energy levels off; for the figure the same run with emtol = 10
+    sed 's/^emtol .*/emtol                    = 10.0/' em.mdp > em_tight.mdp
+    gmx grompp -f em_tight.mdp -c system.gro -p system.top -o em_tight.tpr \
+      -po mdout_tight.mdp > grompp_em_tight.log 2>&1 \
+      || echo "  grompp failed: see $d/gromacs/grompp_em_tight.log"
+    gmx mdrun -deffnm em_tight -ntmpi 1 -pin off -nb cpu < /dev/null > mdrun_em_tight.log 2>&1 \
+      || echo "  mdrun failed: see $d/gromacs/mdrun_em_tight.log"
+    echo Potential | gmx energy -f em_tight.edr -o em_tight_potential.xvg \
+      > energy_em_tight.log 2>&1 \
+      || echo "  gmx energy failed: see $d/gromacs/energy_em_tight.log"
   ) fi
 
   if have lmp; then ( cd "$d/lammps" || exit

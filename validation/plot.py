@@ -36,6 +36,10 @@ ENGINES = {
     "CHARMM": ("#f2a600", "D"),
     "sander": ("#ee7fac", "v"),
 }
+# the run drawn for an engine in the figure of the minimizations, where it is
+# not the starter file: GROMACS with emtol = 10 (the starter file ends at 1000
+# kJ/mol/nm, after a few steps, while the energy still falls)
+DRAWN = {"GROMACS": "GROMACS (emtol 10)"}
 INK, MUTED = "#191919", "#666666"
 plt.rcParams.update(
     {
@@ -54,9 +58,12 @@ def read(name: str) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def legend(fig: plt.Figure, line: bool) -> None:
+def legend(fig: plt.Figure, line: bool, names: dict[str, str] | None = None) -> None:
+    names = names or {}
     handles = [
-        plt.Line2D([], [], marker=m, ls="-" if line else "", lw=1.2, ms=5.5, color=c, label=e)
+        plt.Line2D(
+            [], [], marker=m, ls="-" if line else "", lw=1.2, ms=5.5, color=c, label=names.get(e, e)
+        )
         for e, (c, m) in ENGINES.items()
     ]
     for handle in handles:
@@ -122,7 +129,8 @@ def minimization_energy() -> None:
                 points = [
                     (int(row["step"]), float(row["potential_kcal_mol"]))
                     for row in rows
-                    if (row["force_field"], row["system"], row["engine"]) == (field, system, engine)
+                    if (row["force_field"], row["system"], row["engine"])
+                    == (field, system, DRAWN.get(engine, engine))
                 ]
                 if points:
                     steps = [s for s, _ in points]
@@ -142,7 +150,7 @@ def minimization_energy() -> None:
             if i == len(FIELDS) - 1:
                 ax.set_xlabel("Minimization step")
         axes[i][0].set_ylabel("Potential energy minus\nthe first step (kcal/mol)")
-    legend(fig, line=True)
+    legend(fig, line=True, names=DRAWN)
     fig.savefig(RESULTS / "minimization_energy.png", dpi=300, bbox_inches="tight")
 
 

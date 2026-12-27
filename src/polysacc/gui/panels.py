@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -837,6 +837,8 @@ class ModificationsPanel(QGroupBox):
         self.remove_button.clicked.connect(self._remove)
         self.up_button.clicked.connect(self._up)
         self.list.itemDoubleClicked.connect(lambda _item: self._edit())
+        self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self._menu_at)
         self.counterion.currentIndexChanged.connect(self.changed)
         self.min_distance.valueChanged.connect(self.changed)
 
@@ -907,6 +909,40 @@ class ModificationsPanel(QGroupBox):
             steps[row - 1], steps[row] = steps[row], steps[row - 1]
             self.list.setCurrentRow(row - 1)
             self.set_steps(steps)
+
+    def _down(self) -> None:
+        row = self.list.currentRow()
+        if 0 <= row < len(self.steps) - 1:
+            steps = list(self.steps)
+            steps[row + 1], steps[row] = steps[row], steps[row + 1]
+            self.list.setCurrentRow(row + 1)
+            self.set_steps(steps)
+
+    def _duplicate(self) -> None:
+        row = self.list.currentRow()
+        if row >= 0:
+            self.set_steps([*self.steps[: row + 1], dict(self.steps[row]), *self.steps[row + 1 :]])
+            self.list.setCurrentRow(row + 1)
+
+    def menu(self, row: int) -> QMenu:
+        """What can be done with the step of a row (or, with -1, with the
+        list): the menu of a right click."""
+        menu = QMenu(self.list)
+        if 0 <= row < len(self.steps):
+            self.list.setCurrentRow(row)
+            menu.addAction("Edit...", self._edit)
+            menu.addAction("Duplicate", self._duplicate)
+            menu.addAction("Move up", self._up).setEnabled(row > 0)
+            menu.addAction("Move down", self._down).setEnabled(row < len(self.steps) - 1)
+            menu.addAction("Remove", self._remove)
+            menu.addSeparator()
+        menu.addAction("Add...", self._add)
+        return menu
+
+    def _menu_at(self, point: Any) -> None:
+        item = self.list.itemAt(point)
+        row = -1 if item is None else self.list.row(item)
+        self.menu(row).exec(self.list.viewport().mapToGlobal(point))
 
     def data(self) -> dict[str, Any] | None:
         ion = self.counterion.currentData()

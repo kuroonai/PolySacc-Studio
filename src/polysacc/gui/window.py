@@ -64,6 +64,7 @@ from polysacc.gui.panels import (
 )
 from polysacc.gui.status import StatusPanel
 from polysacc.recipe import (
+    Cancelled,
     Recipe,
     Settings,
     available,
@@ -80,6 +81,7 @@ from polysacc.recipe import (
     run,
     save_recipe,
     save_settings,
+    stoppable,
     turned_rotation,
 )
 
@@ -148,10 +150,19 @@ class Task(QThread):
     def __init__(self, function: Callable[[], Any], parent: QWidget) -> None:
         super().__init__(parent)
         self._function = function
+        self._stopped = False
+
+    def stop(self) -> None:
+        """The result is no longer wanted: a build ends at its next checkpoint,
+        and nothing is reported."""
+        self._stopped = True
 
     def run(self) -> None:
         try:
-            result = self._function()
+            with stoppable(lambda: self._stopped):
+                result = self._function()
+        except Cancelled:
+            return
         except ERRORS as error:
             self.failed.emit(str(error))
         except Exception:  # a fault of the program: said, not swallowed
@@ -163,6 +174,10 @@ class Task(QThread):
             self.done.emit(result)
 
 
+# changes of the form that follow each other within this time (ms) are one step of undo
+RECORD_DELAY = 400
+# the number of steps that can be taken back
+HISTORY_LIMIT = 100
 # the free distance (A) a new pinned component is given above the others
 STACK_GAP = 10.0
 # the pages of the form, in the order of the work; "system" only for a system
@@ -190,6 +205,14 @@ class MainWindow(QMainWindow):
         self._timer.setSingleShot(True)
         self._timer.setInterval(PREVIEW_DELAY)
         self._timer.timeout.connect(self.update_status)
+        # undo: the recipes the form has held, the newest last, and those taken back
+        self._history: list[Recipe] = []
+        self._future: list[Recipe] = []
+        self._restoring = False
+        self._recorder = QTimer(self)
+        self._recorder.setSingleShot(True)
+        self._recorder.setInterval(RECORD_DELAY)
+        self._recorder.timeout.connect(self._record)
         self._modified = False
         self._options = options()
         # keys of a recipe the form has no widgets for; kept as they are
@@ -348,6 +371,7 @@ class MainWindow(QMainWindow):
         self.layout_view = LayoutView()
         self.layout_view.picked.connect(self.composer.select)
         self.layout_view.placed.connect(self.composer.move_to)
+        self.layout_view.asked.connect(self._plan_menu)
         self.tabs.addTab(self.layout_view, "Layout")
         self.tabs.addTab(self.log, "Log")
         right_column.addWidget(self.tabs, 1)
@@ -413,6 +437,7 @@ class MainWindow(QMainWindow):
         self._structure_changed()
         self._arrange_pages()
         self._set_modified(False)
+        self._history_start()
         self.statusBar().showMessage(problem or "Ready")
         self._timer.start()
 
@@ -491,6 +516,11 @@ class MainWindow(QMainWindow):
         self._action(file, "quit", "&Quit", self.close, "Ctrl+Q")
 
         edit = bar.addMenu("&Edit")
+        self._action(edit, "undo", "&Undo", self.undo, "Ctrl+Z",
+                     "Take back the last change of the recipe")  # fmt: skip
+        self._action(edit, "redo", "&Redo", self.redo, "Ctrl+Y",
+                     "Make the change that was taken back again")  # fmt: skip
+        edit.addSeparator()
         self._action(edit, "add_step", "&Add a modification step...", self._add_step, "Ctrl+M")
         edit.addSeparator()
         settings = self._action(
@@ -941,7 +971,6 @@ class MainWindow(QMainWindow):
         self._stack = [c for c in self._stack if any(c is o for o in self.composer.components)]
         waiting = {c["name"] for c in self._stack}
         if lengths is not None:
-            length = lengths[2]
             for component in list(self._stack):
                 new = next((b for b in blocks if b.name == component["name"]), None)
                 if new is None:
@@ -949,41 +978,59 @@ class MainWindow(QMainWindow):
                 self._stack = [c for c in self._stack if c is not component]
                 waiting.discard(new.name)
                 settled = [b for b in blocks if b.name not in waiting and b.name != new.name]
-                centre = self._put_above(new.name, new.high[2] - new.low[2], settled, length)
-                if centre is not None:
-                    shift = (0.0, 0.0, centre - new.centre()[2])
-                    blocks[blocks.index(new)] = new.moved(shift)
-                    length = max(length, self.composer.box["z"].value())
+                size = tuple(top - low for top, low in zip(new.high, new.low))
+                put = self._put_above(new.name, size, new.locked, settled, lengths)  # type: ignore[arg-type]
+                if put is not None:
+                    k, centre = put
+                    shift = [0.0, 0.0, 0.0]
+                    shift[k] = centre - new.centre()[k]
+                    blocks[blocks.index(new)] = new.moved(tuple(shift))  # type: ignore[arg-type]
+                    grown = list(lengths)
+                    grown[k] = max(grown[k], self.composer.box["xyz"[k]].value())
+                    lengths = tuple(grown)  # type: ignore[assignment]
 
     def _put_above(
-        self, name: str, height: float, blocks: list[Block], length: float
-    ) -> float | None:
-        """Move a pinned component above the other pinned ones, with a gap,
-        and let the box grow along z to hold it. Returns the height of its
-        centre, or None where nothing is done: it is alone, or another
-        component is periodic along z and leaves no room above it."""
+        self,
+        name: str,
+        size: tuple[float, float, float],
+        locked: tuple[bool, bool, bool],
+        blocks: list[Block],
+        lengths: tuple[float, float, float],
+    ) -> tuple[int, float] | None:
+        """Move a pinned component clear of the other pinned ones, with a gap,
+        and let the box grow to hold it: above them along z, or beside them
+        along x or y where a component is periodic along z and leaves no room
+        above it. Returns the direction and the place of its centre there, or
+        None where nothing is done: it is alone, or no direction is free."""
         names = self.composer.names()
         others = [b for b in blocks if b.pinned and b.name != name and b.name in names]
         if not others:
             return None
-        if any(b.locked[2] for b in others):
+        free = [k for k in (2, 0, 1) if not locked[k] and not any(b.locked[k] for b in others)]
+        if not free:
             self.statusBar().showMessage(
-                f"{name} lies in a component that is periodic along z: move it aside "
-                "on the tab Layout, or design one of the two"
+                f"{name} lies in another component, and the components are periodic "
+                "along every direction: design one of them"
             )
             return None
+        k = free[0]
+        axis = "xyz"[k]
         for other in others:
             # one left at the middle of the box would follow the box as it grows
             place = self.composer.components[names.index(other.name)].get("place") or {}
-            if ((place.get("pinned") or {}).get("position") or [None] * 3)[2] is None:
-                self.composer.move_to(other.name, {"z": round(other.centre()[2], 2)})
-        bottom = max(b.high[2] for b in others) + STACK_GAP
-        if bottom + height + STACK_GAP > length:
-            self.composer.box_set["z"].setChecked(True)
-            self.composer.box["z"].setValue(round(bottom + height + STACK_GAP, 1))
-        centre = round(bottom + height / 2.0, 2)
-        self.composer.move_to(name, {"z": centre})
-        return centre
+            if ((place.get("pinned") or {}).get("position") or [None] * 3)[k] is None:
+                self.composer.move_to(other.name, {axis: round(other.centre()[k], 2)})
+        bottom = max(b.high[k] for b in others) + STACK_GAP
+        if bottom + size[k] + STACK_GAP > lengths[k]:
+            self.composer.box_set[axis].setChecked(True)
+            self.composer.box[axis].setValue(round(bottom + size[k] + STACK_GAP, 1))
+        centre = round(bottom + size[k] / 2.0, 2)
+        self.composer.move_to(name, {axis: centre})
+        if k != 2:
+            self.statusBar().showMessage(
+                f"{name} was put beside the others along {axis}: a component is periodic along z"
+            )
+        return k, centre
 
     def _layout_of_the_form(self) -> None:
         """What cannot be built at all (a component reaches outside the box,
@@ -1009,6 +1056,11 @@ class MainWindow(QMainWindow):
             )
         self.layout_view.set_blocks(blocks, box)
 
+    def _plan_menu(self, name: str, where: Any) -> None:
+        """A right click on the plan: the menu of that component, as in the list."""
+        names = self.composer.names()
+        self.composer.menu(names.index(name) if name in names else -1).exec(where)
+
     def _component_copied(self, source: str) -> None:
         """A copy of a pinned component would lie in the one it was copied
         from: it is put above the others."""
@@ -1017,7 +1069,8 @@ class MainWindow(QMainWindow):
         copy_ = self.composer.components[self.composer.current()]["name"]
         if block is None or plan.box is None or not self.composer.movable():
             return
-        self._put_above(copy_, block.high[2] - block.low[2], list(plan.blocks), plan.box[2])
+        size = tuple(top - low for top, low in zip(block.high, block.low))
+        self._put_above(copy_, size, block.locked, list(plan.blocks), plan.box)  # type: ignore[arg-type]
 
     def _repair_box(self, message: str) -> bool:
         """A box length that a periodic component fixes is not asked for, and
@@ -1168,6 +1221,7 @@ class MainWindow(QMainWindow):
             self.modifications.load(data["functionalize"])
             self._design_title()
         self._set_modified(False)
+        self._history_start()
 
     def _structure_changed(self) -> None:
         crystal = self._options["crystals"].get(self.structure.crystal_id() or "")
@@ -1182,6 +1236,8 @@ class MainWindow(QMainWindow):
         if self._selecting:
             return
         self._changes += 1
+        if not self._restoring:
+            self._recorder.start()
         self._set_modified(True)
         self.status.show_pending()
         if self.status.live.isChecked():
@@ -1198,6 +1254,8 @@ class MainWindow(QMainWindow):
         self._timer.stop()
         if self._preview is not None or self._task is not None:
             self._stale = True
+            if self._preview is not None:
+                self._preview.stop()  # what it builds is no longer the form
             return
         self._stale = False
         self._shown_of = self._changes
@@ -1272,6 +1330,83 @@ class MainWindow(QMainWindow):
         name = self.path.name if self.path is not None else "new recipe"
         self.setWindowTitle(f"{name}{' *' if modified else ''} - PolySacc Studio {__version__}")
 
+    # ------------------------------------------------------------------- undo
+    def _history_start(self) -> None:
+        """A recipe was opened or started: it is where undo ends."""
+        if self._restoring:
+            return
+        self._recorder.stop()
+        self._future = []
+        try:
+            self._history = [self.recipe()]
+        except ERRORS:
+            self._history = []
+        self._undo_actions()
+
+    def _record(self) -> None:
+        """Keep the recipe of the form as a step of undo. A form that is not a
+        recipe at the moment (a sequence half typed) is no step."""
+        self._recorder.stop()
+        try:
+            recipe = self.recipe()
+        except ERRORS:
+            return
+        if self._history and self._history[-1] == recipe:
+            return
+        self._history = [*self._history, recipe][-HISTORY_LIMIT:]
+        self._future = []
+        self._undo_actions()
+
+    def _undo_actions(self) -> None:
+        for name, possible in (("undo", len(self._history) > 1), ("redo", bool(self._future))):
+            action = self.actions_by_name.get(name)
+            if action is not None:
+                action.setEnabled(possible)
+
+    def undo(self) -> None:
+        """Take back the last change: the form shows the recipe before it."""
+        if self._recorder.isActive():
+            self._record()
+        if len(self._history) < 2 or self.busy():
+            return
+        self._future.append(self._history.pop())
+        self._restore(self._history[-1])
+
+    def redo(self) -> None:
+        if not self._future or self.busy():
+            return
+        self._history.append(self._future.pop())
+        self._restore(self._history[-1])
+
+    def _restore(self, recipe: Recipe) -> None:
+        """Show a recipe of the history; the file, the page and the selected
+        component stay as they are."""
+        page, tab, row = (
+            self.pages.currentWidget(),
+            self.tabs.currentWidget(),
+            self.composer.current(),
+        )
+        self._restoring = True
+        try:
+            self.set_recipe(recipe)
+            if 0 <= row < len(self.composer.components):
+                self.composer.list.setCurrentRow(row)
+            if self.pages.indexOf(page) >= 0:
+                self.pages.setCurrentWidget(page)
+            if self.tabs.isTabVisible(self.tabs.indexOf(tab)):
+                self.tabs.setCurrentWidget(tab)
+        finally:
+            self._restoring = False
+        self._recorder.stop()
+        self._changes += 1
+        self._set_modified(True)
+        self.status.show_pending()
+        if self.status.live.isChecked():
+            self._timer.start()
+        self._undo_actions()
+        left = len(self._history) - 1
+        self.statusBar().showMessage(f"{left} step{'' if left == 1 else 's'} can be taken back")
+
     def _may_discard(self, before: str) -> bool:
         """With changes that are not saved, ask before they are lost: save
         them, discard them, or stay. Returns whether to go on."""
@@ -1315,6 +1450,7 @@ class MainWindow(QMainWindow):
         self.log.clear()
         self.layout_view.set_blocks([], None)
         self._set_modified(False)
+        self._history_start()
 
     def open_recipe(self, path: Path) -> bool:
         try:
@@ -1496,7 +1632,9 @@ class MainWindow(QMainWindow):
             event.ignore()  # cancelled, or the recipe was not saved after all
             return
         self._timer.stop()
-        self.hide()  # a build that still runs is waited for out of sight
+        if self._preview is not None:
+            self._preview.stop()  # the display's build ends at its next step
+        self.hide()  # an export that still writes is waited for out of sight
         for task in (self._task, self._preview):
             if task is not None:
                 task.wait()

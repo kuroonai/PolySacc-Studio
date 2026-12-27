@@ -2,7 +2,10 @@ name: Release
 
 # Builds the installers on each operating system. On a tag v* they are
 # attached to a release of that tag, which is published as the latest once
-# the tutorials have run with the installed program on the three systems;
+# the tutorials have run with the installed program on Linux and Windows. The
+# macOS image is attached when its build and its tutorials have passed too;
+# when GitHub has no macOS runner the release is published without it, and
+# "Re-run failed jobs" on this run adds it later;
 # started by hand they are kept as workflow artifacts only. On a tag v* the Python package is also uploaded to
 # PyPI; started by hand, only when "pypi" is ticked and only from main or a tag. See packaging/README.md.
 on:
@@ -101,12 +104,16 @@ jobs:
             dist/*.AppImage
             dist/*.whl
           if-no-files-found: error
+          overwrite: true
 
   install-test:
     # The installed program on a fresh runner: every CHARMM36 tutorial, with a
-    # search path of the system alone and an empty home directory. The release
-    # is published only when this has passed on the three systems.
+    # search path of the system alone and an empty home directory. Each system
+    # that passes leaves a mark; the release reads the marks.
     name: Tutorials with the installed program (${{ matrix.os }})
+    # also when the build of another system failed or found no runner: the
+    # step that fetches the installer fails for the system that has none
+    if: always()
     needs: build
     runs-on: ${{ matrix.os }}
     strategy:
@@ -157,10 +164,20 @@ jobs:
         env:
           WINDOW: "1"
         run: bash packaging/install_test.sh "$POLYSACC" docs/tutorials "$PWD/toppar"
+      - name: Mark this system as passed
+        shell: bash
+        run: mkdir passed && echo passed > "passed/${{ matrix.os }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passed-${{ matrix.os }}
+          path: passed
+          overwrite: true
 
   release:
     name: Attach to the release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Runs also when a system failed or found no runner: Linux and Windows
+    # must have passed, macOS is left out of the release until it has.
+    if: always() && startsWith(github.ref, 'refs/tags/v')
     needs: [build, install-test]
     runs-on: ubuntu-latest
     permissions:
@@ -171,8 +188,24 @@ jobs:
           path: source
       - uses: actions/download-artifact@v4
         with:
+          pattern: installers-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: passed-*
+          path: passed
+          merge-multiple: true
+      - name: The systems that passed
+        run: |
+          ls passed
+          test -f passed/ubuntu-latest
+          test -f passed/windows-latest
+          : > late.md
+          if [ ! -f passed/macos-latest ]; then
+            rm -f dist/*.dmg
+            printf '\n%s\n' "The macOS disk image is not attached yet: its build or its tutorials did not run on GitHub. It is added when they have passed." > late.md
+          fi
       - name: Publish the release with the files
         env:
           GH_TOKEN: ${{ github.token }}
@@ -182,6 +215,7 @@ jobs:
           # the notes: the section of this version in the changelog
           awk -v v="${TAG#v}" '$1 == "##" { on = ($2 == v) ; next } on' source/CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          cat late.md >> notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # a release of this tag is there already (a draft, or a run started again)
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
@@ -198,10 +232,13 @@ jobs:
     # reviewer on GitHub to approve each upload by hand.
     name: Upload to PyPI
     # Only from a tag v* or, by hand, from main: never from another branch.
+    # It needs the Linux build alone (the step that fetches its files fails
+    # without it), so a macOS build that found no runner does not hold it back.
     if: >-
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
-      (github.event_name == 'workflow_dispatch' && inputs.pypi &&
-       (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'))
+      always() &&
+      ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+       (github.event_name == 'workflow_dispatch' && inputs.pypi &&
+        (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')))
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -223,3 +260,6 @@ jobs:
           test "$(ls dist | wc -l)" = 2
       # pinned to the commit of release v1.14.3; update the hash with the version
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          # a run started again (to add the macOS image) finds the version there
+          skip-existing: true

@@ -1727,3 +1727,140 @@ def test_a_component_moves_down(window, application):
     assert composer.names() == ["chain", "crystal"] and composer.current() == 1
     assert not composer.down_button.isEnabled()
     window._set_modified(False)
+
+
+def test_changes_are_taken_back_and_made_again(window, application):
+    """Undo and redo go through the recipes the form has held; a system that
+    was put together comes back as it was."""
+    undo, redo = window.actions_by_name["undo"], window.actions_by_name["redo"]
+    assert not undo.isEnabled() and not redo.isEnabled()
+    start = window.recipe()
+    window.seed.setValue(7)
+    window._record()
+    window.kind_system.setChecked(True)
+    window.composer.add("chain")
+    window.composer.name.setText("solute")
+    window.composer.name.editingFinished.emit()
+    window._record()
+    system = window.recipe()
+    assert [c.name for c in system.components] == ["crystal", "solute"]
+    assert undo.isEnabled()
+    window.composer.remove()
+    assert len(window.recipe().components) == 1  # not recorded yet: undo records it first
+    undo.trigger()
+    assert window.recipe() == system and window.composer.names() == ["crystal", "solute"]
+    assert window.pages.currentWidget() is window._page["system"]
+    undo.trigger()
+    assert window.recipe().seed == 7 and not window.composing()
+    undo.trigger()
+    assert window.recipe() == start and not undo.isEnabled() and window._modified
+    redo.trigger()
+    redo.trigger()
+    assert window.recipe() == system
+    # a new change ends what could be made again
+    window.seed.setValue(9)
+    window._record()
+    assert not redo.isEnabled()
+    window.new_recipe()
+    assert not undo.isEnabled()
+
+
+def test_the_lists_have_menus_on_a_right_click(window, application, monkeypatch):
+    steps = window.modifications
+    steps.set_steps([{"modification": "sulfate", "ds": 0.1}, {"modification": "methyl", "ds": 0.2}])
+    menu = steps.menu(0)
+    names = [a.text() for a in menu.actions() if a.text()]
+    assert names == ["Edit...", "Duplicate", "Move up", "Move down", "Remove", "Add..."]
+    by_name = {a.text(): a for a in menu.actions()}
+    assert not by_name["Move up"].isEnabled() and by_name["Move down"].isEnabled()
+    by_name["Move down"].trigger()
+    assert [s["modification"] for s in steps.steps] == ["methyl", "sulfate"]
+    assert steps.list.currentRow() == 1
+    {a.text(): a for a in steps.menu(1).actions()}["Duplicate"].trigger()
+    assert [s["modification"] for s in steps.steps] == ["methyl", "sulfate", "sulfate"]
+    assert [a.text() for a in steps.menu(-1).actions()] == ["Add..."]
+
+    window.structure.load({"type": "polymer", "polysaccharide": "dextran", "length": 10})
+    branches = window.structure.polymer.branches
+    assert [a.text() for a in branches.menu(0).actions() if a.text()][:2] == ["Change...", "Remove"]
+    {a.text(): a for a in branches.menu(0).actions()}["Remove"].trigger()
+    assert branches.entries == []
+    assert len(branches.menu(-1).actions()) == 1
+
+    # the plan asks for the menu of the component under the pointer
+    window.kind_system.setChecked(True)
+    asked = []
+    monkeypatch.setattr(
+        type(window.composer), "menu", lambda self, row: asked.append(row) or _Menu()
+    )
+    window.layout_view.asked.emit(window.composer.names()[0], None)
+    window.layout_view.asked.emit("", None)
+    assert asked == [0, -1]
+    window._set_modified(False)
+
+
+class _Menu:
+    def exec(self, where):
+        return None
+
+
+def test_a_component_is_put_beside_one_that_is_periodic_along_z(window, application):
+    """Above a component that is periodic along z there is no room: the new
+    one is put beside the others, along the first direction that is free."""
+    from polysacc.gui.layout import Block
+    from polysacc.gui.window import STACK_GAP
+
+    composer = window.composer
+    window.kind_system.setChecked(True)
+    composer.add("slab")
+    for _ in range(4):
+        _settle(window, application)
+    fibril = Block("crystal", (0.0, 0.0, 0.0), (30.0, 30.0, 50.0), True, (False, False, True))
+    put = window._put_above(
+        "slab", (20.0, 20.0, 10.0), (False, False, False), [fibril], (40.0, 40.0, 50.0)
+    )
+    assert put == (0, pytest.approx(30.0 + STACK_GAP + 10.0))
+    assert composer.box_set["x"].isChecked()
+    assert composer.box["x"].value() == pytest.approx(30.0 + 20.0 + 2 * STACK_GAP)
+    place = composer.components[1]["place"]["pinned"]["position"]
+    assert place[0] == pytest.approx(put[1])
+    assert composer.components[0]["place"]["pinned"]["position"][0] == pytest.approx(15.0)
+    assert "beside" in window.statusBar().currentMessage()
+    # nothing is free: said, and nothing is moved
+    wall = Block("crystal", (0.0, 0.0, 0.0), (30.0, 30.0, 50.0), True, (True, True, True))
+    assert window._put_above("slab", (20.0, 20.0, 10.0), (False,) * 3, [wall], (40.0,) * 3) is None
+    assert "design one of them" in window.statusBar().currentMessage()
+
+
+def test_a_display_that_is_out_of_date_is_stopped(window, application):
+    """A change of the form while the display is built ends that build at its
+    next step, and closing does not wait for it."""
+    window.structure.load({**SULFATED["structure"], "dp": 40})
+    window.update_status()
+    task = window._preview
+    assert task is not None
+    window.update_status()  # the form changed meanwhile
+    assert task._stopped
+    _settle(window, application)
+    assert window.status.state.text() == "up to date"
+
+
+def test_a_unit_or_side_chain_without_its_residues_is_not_taken(window):
+    """OK with the unit left empty keeps the dialog open and says what is
+    needed; an entry without it would be a recipe that cannot be read."""
+    from PySide6.QtWidgets import QDialog
+
+    from polysacc.gui.polymer import BranchDialog, UnitDialog
+
+    for dialog, field in (
+        (UnitDialog(window._options, None), "unit"),
+        (BranchDialog(window._options, None), "link"),
+    ):
+        editor = getattr(dialog, field)
+        editor.set_value("")
+        dialog.accept()
+        assert dialog.result() != QDialog.DialogCode.Accepted
+        assert "needed" in editor.text.placeholderText()
+        editor.set_value("DGalpa1-6")
+        dialog.accept()
+        assert dialog.result() == QDialog.DialogCode.Accepted

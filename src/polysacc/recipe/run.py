@@ -54,6 +54,7 @@ from polysacc.chem import (
     formal_charge,
     functionalize,
 )
+from polysacc.core.cancel import checkpoint
 from polysacc.core.system import System, combine
 from polysacc.core.topology import Topology
 from polysacc.defs import Registry
@@ -834,6 +835,7 @@ def _compose(
         varies = _varies(component)
         built: list[System] = []
         for copy in range(component.copies if varies else 1):
+            checkpoint()
             system, report, lines = _make(component_recipe(recipe, index, copy), registry)
             built.append(system)
             if report is not None:
@@ -1013,6 +1015,7 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 f"cell: the structure is at the {cell.position} of the box along z, from "
                 f"{low:.2f} to {high:.2f} A of {system.box.matrix[2, 2]:.2f} A",
             ]
+        checkpoint()
         if recipe.solvate is not None:
             wanted = recipe.solvate
             packer = None
@@ -1073,6 +1076,7 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                     f"  to fit them, molecules were let as near as {wet['clearance']:.1f} A to "
                     f"the structure (clearance asked for: {recipe.solvate.clearance:.1f} A)"
                 )
+        checkpoint()
         if recipe.ions is not None:
             wanted_ions = recipe.ions
             salt = wanted_ions.salt
@@ -1175,6 +1179,7 @@ def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: b
                 unread.append(f"the force field was not assigned: {error}")
         if forcefield is None:
             write_structure()
+        checkpoint()
         if forcefield is not None:
             allow = not write or any(entry.allow_incomplete for entry in recipe.export)
             system, topology = assign(system, forcefield, registry=registry, allow_incomplete=allow)

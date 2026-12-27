@@ -117,11 +117,18 @@ that make them are committed.
    ```
 3. The workflow `.github/workflows/release.yml` builds on Windows, macOS and
    Linux and runs the tutorials with each installed copy (job "Tutorials
-   with the installed program"). When that has passed on the three systems
+   with the installed program"). When that has passed on Linux and Windows
    it publishes the release `v0.1.0` as the latest, with the installers,
    `SHA256SUMS.txt` and the section of the changelog as its notes, and
-   uploads the Python package to PyPI. Nothing is pressed by hand.
-4. If the tutorial job fails, no release is published: read the job, and
+   uploads the Python package to PyPI. Nothing is pressed by hand. The macOS
+   disk image is attached when its build and its tutorials have passed too.
+   When GitHub has no macOS runner (the job is cancelled with "The job was
+   not acquired by Runner of type hosted", as on 2026-12-26), the release is
+   published without the image and says so in its notes: start the failed
+   jobs again later (Actions > the run > Re-run failed jobs); the release
+   job then runs again, attaches the image and takes the note away. PyPI is
+   not uploaded twice (`skip-existing`).
+4. If the tutorial job fails on Linux or Windows, no release is published: read the job, and
    start the failed jobs again (Actions > the run > Re-run failed jobs) or
    correct the fault in a new version. Up to 0.4.1 the release was a draft
    that a person published.

@@ -2133,7 +2133,9 @@ fifth page.)
   \menu{Move up}, \menu{Move down}, \menu{Remove} (Del) and \menu{Add}. A system keeps at least one
   component.
   A new pinned component is put 10~\AA{} above the ones that are there, and the box
-  grows along $z$ to hold it. A box length that a periodic component fixes is unticked
+  grows along $z$ to hold it; next to a component that is periodic along $z$ it is put
+  beside the others, along $x$ or else $y$. The same menu opens on a rectangle of the
+  tab Layout, and \menu{Edit > Undo} (Ctrl+Z) takes a change back. A box length that a periodic component fixes is unticked
   for you, and one that nothing fixes is ticked.
   \menu{Duplicate} copies the selected component with its design.
 \item \textbf{Designing.} The pages Structure and Modifications show one component at a
@@ -2252,7 +2254,8 @@ page. The edge between the form and the view can also be dragged.
 Menu & Contents \\
 \midrule
 File & new, open, recently opened recipes, save, open the output folder, quit \\
-Edit & add a modification step; Settings \\
+Edit & undo (Ctrl+Z) and redo (Ctrl+Y) of the changes of the form, up to 100 steps;
+  add a modification step; Settings \\
 View & go to a page (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); hide the
   form (F9) or the summary (F10); largest 3D view (F11); drawing style, colouring,
   hydrogens, solvent, box; reset the view; save an image \\
@@ -2263,6 +2266,12 @@ Help & the guides, about \\
 \bottomrule
 \end{tabularx}
 
+A right click gives a menu in each list of the form: the components of a system (also
+on their rectangles in the tab Layout), the modification steps, and the backbone units
+and side chains of a polysaccharide. \menu{Edit > Undo} takes back the last change of
+the form and \menu{Edit > Redo} makes it again; opening or starting a recipe is where
+undo ends.
+
 \subsection{The live summary}
 
 After each change the structure is rebuilt in memory and the summary shows the size,
@@ -2270,6 +2279,8 @@ the box, the degree of substitution, the surface values, the charge, whether the
 field is complete, and all warnings. Nothing is written until you press
 \menu{Build and export}. For very large structures switch off
 \menu{Update while editing} and use \menu{Update now}.
+A change made while the structure is being rebuilt ends that build at its next step;
+closing the window does not wait for it.
 
 \menu{Check} verifies the recipe and lists the files that would be written, without
 writing them.

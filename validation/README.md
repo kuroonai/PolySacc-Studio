@@ -61,6 +61,15 @@ the first energies and the paths differ; the figure shows each run relative to
 its own first step. NAMD prints the energy of every trial step of its line
 search, which shows as spikes.
 
+The starter file of GROMACS ends at a largest force of 1000 kJ/mol/nm
+(`emtol`), which these systems reach after 8 to 503 steps, while the energy
+still falls. So that its curve can be compared with the others, GROMACS is
+run a second time with that one setting changed to `emtol = 10`
+(`em_tight.mdp`, made from `em.mdp` by `run_all.sh`; added on 2026-12-26).
+The tables hold both runs, as `GROMACS` and `GROMACS (emtol 10)`; the figure
+draws the second. With 5000 steps of steepest descent three of the six reach
+the limit of steps before 10 kJ/mol/nm; the energy is level by then.
+
 ## Results
 
 | File | Content |

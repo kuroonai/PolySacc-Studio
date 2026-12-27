@@ -23,6 +23,7 @@ from polysacc.chem.exposure import (
     face_area,
     sphere_points,
 )
+from polysacc.core.cancel import checkpoint
 from polysacc.core.cell import cell_matrix, reciprocal
 from polysacc.core.elements import atomic_weight
 from polysacc.core.geometry import place_atoms, unit
@@ -695,6 +696,7 @@ def _run_step(
     sites: list[SiteKey] = []
     skipped = 0
     for i in _order(system, found, step, rng):
+        checkpoint()
         if len(sites) >= wanted:
             break
         label = found.label[i]
@@ -902,6 +904,7 @@ def functionalize(
     )
     elements_before = set(np.unique(system.elements).tolist())
     for step in steps:
+        checkpoint()
         system, step_report = _run_step(system, step, registry, rng, min_distance, groups, surface)
         reports.append(step_report)
 

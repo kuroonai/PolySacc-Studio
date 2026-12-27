@@ -24,6 +24,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from polysacc.build.chain import assemble
+from polysacc.core.cancel import checkpoint
 from polysacc.core.cell import cell_matrix, parse_symmetry_operation, reciprocal
 from polysacc.core.geometry import unit
 from polysacc.core.system import Box, System
@@ -460,6 +461,7 @@ def build_crystal(
             lateral = (cell_chain.center @ inverse)[:2] @ np.linalg.inv(basis)
             home[k] = -np.floor(lateral + 0.25)
     for chain_index, (i, j, k) in enumerate(selected):
+        checkpoint()
         cell_chain = chains[k]
         period = np.array(cell_chain.period, dtype=float)
         base = np.array([*((i + home[k, 0]) * basis[0] + (j + home[k, 1]) * basis[1]), 0.0])

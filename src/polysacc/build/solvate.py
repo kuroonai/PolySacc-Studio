@@ -27,6 +27,7 @@ from numpy.typing import NDArray
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
+from polysacc.core.cancel import checkpoint
 from polysacc.core.elements import AVOGADRO, atomic_weight, vdw_radius
 from polysacc.core.neighbors import Cloud
 from polysacc.core.system import Box, System
@@ -314,9 +315,11 @@ def solvate(
     else:
         molecules = lattice(compression, used)
     while packer is None and len(molecules) < wanted and compression < MAX_COMPRESSION:
+        checkpoint()
         compression = min(compression * 1.02, MAX_COMPRESSION)
         molecules = lattice(compression, used)
     while packer is None and len(molecules) < wanted and used > MIN_CLEARANCE:
+        checkpoint()
         used = round(max(used - 0.1, MIN_CLEARANCE), 6)
         molecules = lattice(compression, used)
     if len(molecules) > wanted:

@@ -1,21 +1,27 @@
 force_field,system,engine,steps,unit_reported,first_reported,last_reported,first_kcal_mol,last_kcal_mol,converged,stopped_by
 charmm36,vacuum_functionalized_crystal,GROMACS,169,kJ/mol,27333.8555,10833.3516,6532.9482,2589.2332,yes,converged to Fmax < 1000
+charmm36,vacuum_functionalized_crystal,GROMACS (emtol 10),4496,kJ/mol,27333.8555,9511.9014,6532.9482,2273.3990,yes,converged to machine precision
 charmm36,vacuum_functionalized_crystal,LAMMPS,818,kcal/mol,5798.8678,1547.7545,5798.8678,1547.7545,yes,energy tolerance
 charmm36,vacuum_functionalized_crystal,NAMD,1000,kcal/mol,6413.3251,2104.6709,6413.3251,2104.6709,n/a,fixed number of steps (NAMD has no stopping test)
 charmm36,vacuum_functionalized_crystal,CHARMM,1000,kcal/mol,5798.8678,1583.8892,5798.8678,1583.8892,no,number of steps limit (500) exceeded
 charmm36,chain_in_water,GROMACS,488,kJ/mol,1087.1865,-67363.6172,259.8438,-16100.2909,yes,converged to Fmax < 1000
+charmm36,chain_in_water,GROMACS (emtol 10),5000,kJ/mol,1087.1865,-75556.1250,259.8438,-18058.3473,no,did not converge to Fmax < 10
 charmm36,chain_in_water,LAMMPS,1231,kcal/mol,266.2937,-19707.1111,266.2937,-19707.1111,yes,energy tolerance
 charmm36,chain_in_water,NAMD,1000,kcal/mol,265.3129,-17949.7810,265.3129,-17949.7810,n/a,fixed number of steps (NAMD has no stopping test)
 charmm36,chain_in_water,CHARMM,1000,kcal/mol,263.4836,-19463.5436,263.4836,-19463.5436,no,number of steps limit (500) exceeded
 charmm36,periodic_crystal,GROMACS,8,kJ/mol,105465.4688,68657.6016,25206.8520,16409.5606,yes,converged to Fmax < 1000
+charmm36,periodic_crystal,GROMACS (emtol 10),1944,kJ/mol,105465.4688,63093.9531,25206.8520,15079.8167,yes,converged to Fmax < 10
 charmm36,periodic_crystal,LAMMPS,141,kcal/mol,25217.3355,15082.6748,25217.3355,15082.6748,yes,energy tolerance
 charmm36,periodic_crystal,NAMD,1000,kcal/mol,25216.3196,15081.4755,25216.3196,15081.4755,n/a,fixed number of steps (NAMD has no stopping test)
 charmm36,periodic_crystal,CHARMM,1000,kcal/mol,25216.2292,15080.5851,25216.2292,15080.5851,no,number of steps limit (500) exceeded
 glycam06,vacuum_functionalized_crystal,GROMACS,191,kJ/mol,24031.4219,9009.3496,5743.6477,2153.2862,yes,converged to Fmax < 1000
+glycam06,vacuum_functionalized_crystal,GROMACS (emtol 10),5000,kJ/mol,24031.4219,7968.1406,5743.6477,1904.4313,no,did not converge to Fmax < 10
 glycam06,vacuum_functionalized_crystal,LAMMPS,1212,kcal/mol,5699.1903,1673.9789,5699.1903,1673.9789,yes,energy tolerance
 glycam06,vacuum_functionalized_crystal,sander,2000,kcal/mol,5699.1000,1782.7000,5699.1000,1782.7000,no,cycle limit
 glycam06,chain_in_water,GROMACS,503,kJ/mol,1917.6392,-66212.6953,458.3268,-15825.2140,yes,converged to Fmax < 1000
+glycam06,chain_in_water,GROMACS (emtol 10),5000,kJ/mol,1917.6392,-74693.2500,458.3268,-17852.1152,no,did not converge to Fmax < 10
 glycam06,chain_in_water,LAMMPS,1743,kcal/mol,460.1157,-19304.4972,460.1157,-19304.4972,yes,energy tolerance
 glycam06,chain_in_water,sander,2000,kcal/mol,454.4100,-19563.0000,454.4100,-19563.0000,no,cycle limit
 glycam06,periodic_crystal,GROMACS,8,kJ/mol,102744.5312,74012.8984,24556.5323,17689.5073,yes,converged to Fmax < 1000
+glycam06,periodic_crystal,GROMACS (emtol 10),575,kJ/mol,102744.5312,70166.5391,24556.5323,16770.2053,yes,converged to Fmax < 10
 glycam06,periodic_crystal,LAMMPS,114,kcal/mol,24564.0028,16709.6299,24564.0028,16709.6299,yes,energy tolerance

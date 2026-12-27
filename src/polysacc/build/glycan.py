@@ -18,6 +18,7 @@ from numpy.typing import NDArray
 from scipy.spatial import cKDTree
 
 from polysacc.build.chain import _sources, _template, assemble
+from polysacc.core.cancel import checkpoint
 from polysacc.core.geometry import angle, dihedral, kabsch, place_atom
 from polysacc.core.system import System
 from polysacc.defs.loader import Registry, check_linkage_fits
@@ -484,6 +485,7 @@ def build_glycan(
     order: list[int] = []
     queue = [roots[0]]
     while queue:
+        checkpoint()
         above = queue.pop()
         for child in children[above]:
             order.append(child)
@@ -675,6 +677,7 @@ def _place_coil(
     tries = failures = 0
     i = 0
     while i < len(order):
+        checkpoint()
         k = order[i]
         for _ in range(COIL_TRIES):
             tries += 1
@@ -744,6 +747,7 @@ def _place_search(
         chosen: list[tuple[float, float]] = [(0.0, 0.0)] * len(order)
         i = 0
         while i < len(order):
+            checkpoint()
             k = order[i]
             while at[i] < len(choices[i]):
                 turn = choices[i][at[i]]

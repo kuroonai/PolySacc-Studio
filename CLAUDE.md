@@ -102,6 +102,12 @@ request): the tab Layout (components as rectangles that are dragged), names for
 components, the faults found by an audit of the window by three testers, and
 `validation/` (the engine runs behind the paper: scripts and result tables in
 the repository, the full run directories only on this machine, git-ignored).
+The first two release runs of 0.4.2 found no macOS runner on GitHub and published
+nothing; the tag was moved a third time with, at the user's request: undo and
+redo in the window, menus on a right click in the other lists, a build that is no
+longer wanted is stopped (`core/cancel.py`), and a release workflow that publishes with
+Linux and Windows when macOS has no runner (the macOS image is added by running the
+failed jobs again).
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

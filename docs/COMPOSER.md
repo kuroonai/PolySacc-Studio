@@ -246,7 +246,9 @@ the first component. (With **One structure** there is no page System.)
   Rename (F2), Design, Duplicate, Move up, Move down, Remove (Del) and Add. A system
   keeps at least one component. A new pinned component, or a copy of one, is
   put 10 A above the ones that are there, and the box grows along z to hold
-  it. A box length that a periodic component
+  it; next to a component that is periodic along z it is put beside the
+  others, along x or else y. The same menu opens on a rectangle of the tab
+  Layout, and Edit > Undo (Ctrl+Z) takes a change back. A box length that a periodic component
   fixes is unticked for you, and one that nothing fixes is ticked.
 - **Designing:** the pages **3 Structure** and **4 Modifications** show one
   component at a time. The box **Component** at their top says which and

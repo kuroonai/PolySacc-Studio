@@ -25,11 +25,18 @@ preview, Check the recipe, Build and export, and Settings.
 | Menu | What it holds |
 | --- | --- |
 | File | new, open, the recipes opened recently, save, open the output folder, quit |
-| Edit | add a modification step; Settings |
+| Edit | undo (Ctrl+Z) and redo (Ctrl+Y) of the changes of the form, up to 100 steps; add a modification step; Settings |
 | View | go to a page of the form (Ctrl+1 to Ctrl+4), the 3D view (F3) or the log (F4); hide the form (F9) or the summary (F10), largest 3D view (F11); drawing style, colouring, hydrogens, solvent, box; reset the view; save an image |
 | Build | update the preview (F5), update while editing, check the recipe (Ctrl+T), build and export (Ctrl+B); run the minimization in the simulation programs; stop the running program |
 | Tools | Settings; the installation report; what can be named in a recipe |
 | Help | this guide, the command-line reference, about |
+
+A right click gives a menu in each list of the form: the components of a
+system (also on their rectangles in the tab Layout), the modification steps,
+and the backbone units and side chains of a polysaccharide. A change of the
+form while the live display is being built ends that build at its next step
+and starts one of the form as it is now; closing the window does not wait for
+it (an export that is writing files is waited for).
 
 The mouse wheel scrolls the page. A box with choices or a number changes with
 the wheel only after you have clicked it.

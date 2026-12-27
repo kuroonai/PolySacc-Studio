@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -120,6 +121,19 @@ class _Dialog(QDialog):
         buttons.rejected.connect(self.reject)
         return buttons
 
+    def _needed(self) -> UnitEditor:
+        """The field that must not be left empty."""
+        raise NotImplementedError
+
+    def accept(self) -> None:
+        field = self._needed()
+        if not field.value():
+            # an entry without it would be a recipe that cannot be read
+            field.text.setPlaceholderText("needed: choose a residue, or type the unit")
+            field.text.setFocus()
+            return
+        super().accept()
+
 
 class UnitDialog(_Dialog):
     """One kind of repeating unit of the backbone, and its share."""
@@ -156,6 +170,9 @@ class UnitDialog(_Dialog):
             self.unit.set_value(unit["unit"])
             self.share.setValue(unit.get("share", 1.0))
             self.block.setValue(unit.get("block") or 0)
+
+    def _needed(self) -> UnitEditor:
+        return self.unit
 
     def value(self) -> dict[str, Any]:
         unit: dict[str, Any] = {"unit": self.unit.value(), "share": self.share.value()}
@@ -224,6 +241,9 @@ class BranchDialog(_Dialog):
         if branch is not None:
             self._load(branch)
         self._amount_changed()
+
+    def _needed(self) -> UnitEditor:
+        return self.link
 
     def _amount_changed(self) -> None:
         kind = self.amount.currentData()
@@ -324,6 +344,9 @@ class _Entries(QWidget):
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setMaximumHeight(110)
         self.list.itemDoubleClicked.connect(lambda _item: self._edit())
+        self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self._menu_at)
+        self._what = what
         add = QPushButton(f"Add {what}...")
         edit = QPushButton("Change...")
         remove = QPushButton("Remove")
@@ -368,6 +391,23 @@ class _Entries(QWidget):
             row = len(self.entries) - 1
         if row >= 0:
             self.set_entries([*self.entries[:row], *self.entries[row + 1 :]])
+
+    def menu(self, row: int) -> QMenu:
+        """What can be done with the entry of a row (or, with -1, with the
+        list): the menu of a right click."""
+        menu = QMenu(self.list)
+        if 0 <= row < len(self.entries):
+            self.list.setCurrentRow(row)
+            menu.addAction("Change...", self._edit)
+            menu.addAction("Remove", self._remove)
+            menu.addSeparator()
+        menu.addAction(f"Add {self._what}...", self._add)
+        return menu
+
+    def _menu_at(self, point: Any) -> None:
+        item = self.list.itemAt(point)
+        row = -1 if item is None else self.list.row(item)
+        self.menu(row).exec(self.list.viewport().mapToGlobal(point))
 
 
 class PolymerForm(QWidget):

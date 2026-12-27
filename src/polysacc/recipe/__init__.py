@@ -1,5 +1,6 @@
 """Recipes: one file that describes a whole build, and the function that runs it."""
 
+from polysacc.core.cancel import Cancelled, stoppable
 from polysacc.recipe.engines import EngineRun, available, minimization_commands, minimize
 from polysacc.recipe.model import (
     Recipe,
@@ -43,6 +44,7 @@ from polysacc.recipe.sweep import SweepResult, expand, parse_variation, sweep
 __all__ = [
     "ENGINES",
     "PROGRAMS",
+    "Cancelled",
     "EngineRun",
     "ForceFieldLocation",
     "Recipe",
@@ -78,6 +80,7 @@ __all__ = [
     "save_recipe",
     "save_settings",
     "settings_path",
+    "stoppable",
     "sweep",
     "turned_rotation",
 ]

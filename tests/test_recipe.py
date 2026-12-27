@@ -20,6 +20,7 @@ from polysacc.export import ExportError, format_mdp
 from polysacc.export.amber import format_mdin
 from polysacc.export.charmm import format_charmm_input, format_namd_input
 from polysacc.recipe import (
+    Cancelled,
     RecipeError,
     catalog,
     expand,
@@ -30,6 +31,7 @@ from polysacc.recipe import (
     preview,
     run,
     save_recipe,
+    stoppable,
     sweep,
 )
 
@@ -1153,3 +1155,29 @@ def test_output_the_console_cannot_show_is_not_an_error(tmp_path, monkeypatch):
     print("date: 2026\u5e74", file=sys.stdout)  # would raise without the replacement
     stream.flush()
     assert b"date: 2026?" in stream.buffer.getvalue()
+
+
+def test_a_build_that_is_no_longer_wanted_is_stopped():
+    """A program that runs builds in a thread of its own can end one: it
+    stops at its next checkpoint. Other threads, and builds outside the
+    block, are not touched."""
+    import threading
+
+    recipe = parse_recipe({k: v for k, v in SULFATED.items() if k != "forcefield"})
+    asked = []
+
+    def stop() -> bool:
+        asked.append(1)
+        return len(asked) > 3
+
+    with stoppable(stop):
+        with pytest.raises(Cancelled):
+            preview(recipe)
+        elsewhere: list[object] = []
+        thread = threading.Thread(target=lambda: elsewhere.append(preview(recipe)))
+        thread.start()
+        thread.join()
+        assert elsewhere and elsewhere[0].system is not None
+    assert len(asked) > 3
+    assert not isinstance(Cancelled(), ValueError)  # not taken for a fault of the recipe
+    assert preview(recipe).system is not None

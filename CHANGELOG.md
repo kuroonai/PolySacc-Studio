@@ -5,6 +5,35 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## 0.4.2 (2026-12-26)
 
+- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) in the menu Edit take back and
+  make again the changes of the form, up to 100 steps; changes that follow
+  each other within 0.4 s are one step. Opening or starting a recipe is
+  where undo ends.
+- A right click gives a menu also in the list of modification steps (Edit,
+  Duplicate, Move up, Move down, Remove, Add), in the lists of backbone
+  units and side chains of a polysaccharide (Change, Remove, Add), and on a
+  component in the tab Layout (the menu of the list of components). The
+  steps have a button **Down** and can be duplicated.
+- A build for the live display that is no longer wanted is stopped: a change
+  of the form ends the build of the older form at its next step (it ran to
+  its end before, and the display of a large system lagged behind by a whole
+  build), and closing the window no longer waits for it. An export that is
+  writing files is still waited for. In the library, `polysacc.core.cancel`
+  (`stoppable`, `checkpoint`, `Cancelled`) does this; the command line is
+  not changed.
+- A new pinned component next to one that is periodic along z (a fibril, a
+  periodic crystal) is put beside the others along x, or along y, with the
+  same gap of 10 A; it was left inside them with a message. Only where every
+  direction is taken does the message remain.
+- The dialogs for a backbone unit and a side chain stay open when the unit
+  is left empty and say that it is needed; the entry made a recipe that
+  could not be read.
+- The release workflow publishes a release when the tutorials have passed
+  with the installed program on Linux and Windows. The macOS disk image is
+  attached when its build and tutorials have passed too; when GitHub has no
+  macOS runner, as on 2026-12-26, the release appears without it, says so in
+  its notes, and "Re-run failed jobs" adds the image later. The first
+  two runs for this version found no macOS runner and published nothing.
 - The window, for a system: a tab **Layout** beside the 3D view draws the
   box and the components as rectangles, seen along x, y or z; a pinned
   component is moved by dragging its rectangle, and the distances between
@@ -41,7 +70,7 @@ All notable changes to PolySacc Studio. Versions follow
   - with "Update while editing" off, the summary said "up to date" for a
     form changed during the build;
   - closing during a build froze the window; it is hidden at once now and
-    the build ends out of sight;
+    only an export that is writing files ends out of sight;
   - a fault of the program in a build left "updating..." for ever; it is
     reported with its text;
   - removing every component left a system without components; renaming or
@@ -62,12 +91,13 @@ All notable changes to PolySacc Studio. Versions follow
 - `validation/`: the single-point energies and the starter minimizations in
   GROMACS, LAMMPS, NAMD, CHARMM and sander, run again on 2026-12-26, with
   the scripts that run them, extract the energies and draw the figures, and
-  the tables (`validation/README.md`). The full run directories are not in
+  the tables (`validation/README.md`). GROMACS is also run with `emtol = 10`
+  for the figure of the minimizations: its starter file ends at 1000
+  kJ/mol/nm, after 8 to 503 steps, while the energy still falls. The full run directories are not in
   the repository. The table of `docs/EXPORT.md` has the chain in water as
   it is built now (4741 atoms).
 - The release workflow publishes the release itself, as the latest and with
-  the section of the changelog as its notes, once the tutorials have run
-  with the installed program on the three systems; it made a draft before.
+  the section of the changelog as its notes; it made a draft before.
   Its Windows job failed at a checksum tool that Git Bash does not have;
   corrected.
 - The automated checks on GitHub had stopped at the type check, because the

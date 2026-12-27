@@ -13,7 +13,15 @@ import itertools
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import (
+    QColor,
+    QContextMenuEvent,
+    QFont,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+)
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 AXES = "xyz"
@@ -89,6 +97,7 @@ class Plan(QWidget):
 
     picked = Signal(str)  # a component was clicked
     placed = Signal(str, object)  # a component was dragged: its name, {axis: centre}
+    asked = Signal(str, object)  # a right click: the name under it (or ""), where on the screen
 
     def __init__(self) -> None:
         super().__init__()
@@ -211,6 +220,12 @@ class Plan(QWidget):
             self.selected = block.name
             self._drag, self._shift = (block.name, event.position()), (0.0, 0.0, 0.0)
             self.update()
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        """A right click: on a component its menu is asked for, elsewhere
+        that of the list (the name is empty)."""
+        block = self.at(QPointF(event.pos()))
+        self.asked.emit("" if block is None else block.name, event.globalPos())
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._drag is not None:
@@ -335,6 +350,8 @@ class LayoutView(QWidget):
 
     picked = Signal(str)
     placed = Signal(str, object)
+    # a right click: the name of the component under it (or "") and where on the screen
+    asked = Signal(str, object)
 
     def __init__(self) -> None:
         super().__init__()
@@ -363,6 +380,7 @@ class LayoutView(QWidget):
         self.look.currentIndexChanged.connect(lambda _: self.plan.set_look(self.look.currentData()))
         self.plan.picked.connect(self.picked)
         self.plan.placed.connect(self.placed)
+        self.plan.asked.connect(self.asked)
 
     def set_blocks(self, blocks: list[Block], box: tuple[float, float, float] | None) -> None:
         self.plan.set_blocks(blocks, box)

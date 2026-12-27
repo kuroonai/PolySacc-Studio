@@ -23,6 +23,7 @@ import re
 import shutil
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,10 +49,10 @@ def reference(info: dict) -> collect.Energies:
     }
 
 
-def gromacs_min(folder: Path) -> Run:
-    lines = collect._text(folder / "em_potential.xvg").splitlines()
+def gromacs_min(folder: Path, stem: str = "em") -> Run:
+    lines = collect._text(folder / f"{stem}_potential.xvg").splitlines()
     rows = [line.split() for line in lines if line and line[0] not in "#@"]
-    log = collect._text(folder / "em.log")
+    log = collect._text(folder / f"{stem}.log")
     end = re.search(r"^.*(converged to|did not converge to) (.*?) in \d+ steps", log, re.MULTILINE)
     if end is None:
         raise ValueError("no closing message in em.log")
@@ -120,7 +121,11 @@ def sander_min(folder: Path) -> Run:
 
 # folder in a system's directory: (engine, unit of its output, kcal/mol per unit, reader)
 MINIMIZERS: dict[str, list[tuple[str, str, float, Callable[[Path], Run]]]] = {
-    "gromacs": [("GROMACS", "kJ/mol", 1 / collect.KCAL, gromacs_min)],
+    "gromacs": [
+        # the starter file as exported (emtol = 1000), and the same with emtol = 10
+        ("GROMACS", "kJ/mol", 1 / collect.KCAL, gromacs_min),
+        ("GROMACS (emtol 10)", "kJ/mol", 1 / collect.KCAL, partial(gromacs_min, stem="em_tight")),
+    ],
     "lammps": [("LAMMPS", "kcal/mol", 1.0, lammps_min)],
     "charmm": [
         ("NAMD", "kcal/mol", 1.0, namd_min),

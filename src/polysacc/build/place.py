@@ -24,6 +24,7 @@ from numpy.typing import NDArray
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
+from polysacc.core.cancel import checkpoint
 from polysacc.core.neighbors import image_vectors
 from polysacc.core.system import Box, System
 
@@ -435,6 +436,7 @@ def place(
             rng = np.random.default_rng([seed, index, number])
             found: Array | None = None
             for _ in range(attempts):
+                checkpoint()
                 tries += 1
                 xyz = _try_copy(body, region, box, rng)
                 if xyz is None:
