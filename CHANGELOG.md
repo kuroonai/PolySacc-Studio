@@ -3,6 +3,15 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
+## Unreleased
+
+- Manual and website: the pictures of the window were taken again with the
+  current program, so that they show the tab Figure and the button
+  "Figure...".
+- License review: the comparison of the source with the reference codes was
+  repeated for version 0.5.1 (25 of 14,183 lines in common, single lines of
+  general use).
+
 ## 0.5.1 (2026-12-27)
 
 - Figures, the four faults left from the audit of 0.5.0:

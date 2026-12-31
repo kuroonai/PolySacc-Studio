@@ -12,9 +12,9 @@ PolySacc Studio itself is under the MIT license (`LICENSE`).
 ## Summary
 
 - **No code was copied** from any reference code. All of `src/` and `tools/`
-  was written for this project. A mechanical comparison (below) finds 19 of
-  7,892 lines in common with the reference codes, all of them one-line Python
-  idioms.
+  was written for this project. A mechanical comparison (below) finds 25 of
+  14,183 lines in common with the reference codes, all of them single lines
+  of general use.
 - **Methods were reimplemented from publications.** Copyright protects code
   and text, not methods or facts, so this needs citation, which is in place,
   and no permission. Patents were not searched; none is known for these
@@ -36,6 +36,13 @@ LEaP source of AmberTools), and every Python and YAML file under `src/` and
 `tools/`. It strips white space and reports each line of ours of 30
 characters or more, other than imports, comments and bare `return` or `raise`
 lines, that also occurs in a reference file.
+
+Result on 2026-12-30 (version 0.5.1): 14,183 lines of ours were compared;
+17 occur in CelluloseForge, 6 in Cellulose Modeler and 2 in Nanocraft (some in
+more than one), none in the others. The two in Nanocraft are lines of the
+rotation formula of Rodrigues in `draw/camera.py`
+(`axis = axis / np.linalg.norm(axis)`, `+ np.cross(axis, vector) * np.sin(angle)`);
+the others are of the kinds named below.
 
 Result on 2026-12-19: 7,892 lines of ours were compared; 14 occur in
 CelluloseForge and 5 in Cellulose Modeler (some in both), none in the others.
