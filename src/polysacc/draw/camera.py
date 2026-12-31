@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.spatial.transform import Rotation
 
 from polysacc.draw.geometry import Shapes
 from polysacc.recipe.figure import Camera
@@ -18,14 +19,10 @@ MARGIN = 1.06  # the picture is this much larger than what is drawn
 
 
 def _turned(vector: Array, axis: Array, degrees: float) -> Array:
-    """``vector`` turned about ``axis`` (Rodrigues' formula)."""
-    angle = np.radians(degrees)
-    axis = axis / np.linalg.norm(axis)
-    turned: Array = (
-        vector * np.cos(angle)
-        + np.cross(axis, vector) * np.sin(angle)
-        + axis * float(axis @ vector) * (1.0 - np.cos(angle))
-    )
+    """``vector`` turned about ``axis`` by ``degrees``, counter-clockwise for an
+    observer whom the axis points at (the right-hand rule)."""
+    rotation = Rotation.from_rotvec(np.radians(degrees) * axis / np.linalg.norm(axis))
+    turned: Array = np.asarray(rotation.apply(vector), dtype=np.float64)
     return turned
 
 

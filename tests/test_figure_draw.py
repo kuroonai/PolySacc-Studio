@@ -958,3 +958,20 @@ def test_shadows_with_ambient_occlusion_show_both_and_warn_of_nothing(scene, cap
     for alone in (drawn(ambient_occlusion=True), drawn(shadows=True), drawn()):
         assert np.abs(both - alone).mean() > 0.5
         assert both.mean() < alone.mean()  # darker than with one of them or neither
+
+
+def test_a_vector_is_turned_by_the_right_hand_rule():
+    """Known cases: x turned about z by a quarter goes to y; a vector along the
+    axis stays; the length is kept; a full turn changes nothing."""
+    from polysacc.draw.camera import _turned
+
+    x, y, z = np.eye(3)
+    assert np.allclose(_turned(x, z, 90.0), y)
+    assert np.allclose(_turned(y, z, 90.0), -x)
+    assert np.allclose(_turned(z, x, 90.0), -y)
+    assert np.allclose(_turned(z, 3.0 * z, 137.0), z)  # the axis need not have length 1
+    vector = np.array([1.5, -2.0, 0.7])
+    axis = np.array([0.3, 1.0, -0.4])
+    assert np.isclose(np.linalg.norm(_turned(vector, axis, 71.0)), np.linalg.norm(vector))
+    assert np.allclose(_turned(vector, axis, 360.0), vector)
+    assert np.allclose(_turned(_turned(vector, axis, 40.0), axis, -40.0), vector)

@@ -12,7 +12,7 @@ PolySacc Studio itself is under the MIT license (`LICENSE`).
 ## Summary
 
 - **No code was copied** from any reference code. All of `src/` and `tools/`
-  was written for this project. A mechanical comparison (below) finds 25 of
+  was written for this project. A mechanical comparison (below) finds 23 of
   14,183 lines in common with the reference codes, all of them single lines
   of general use.
 - **Methods were reimplemented from publications.** Copyright protects code
@@ -38,11 +38,14 @@ characters or more, other than imports, comments and bare `return` or `raise`
 lines, that also occurs in a reference file.
 
 Result on 2026-12-30 (version 0.5.1): 14,183 lines of ours were compared;
-17 occur in CelluloseForge, 6 in Cellulose Modeler and 2 in Nanocraft (some in
-more than one), none in the others. The two in Nanocraft are lines of the
-rotation formula of Rodrigues in `draw/camera.py`
-(`axis = axis / np.linalg.norm(axis)`, `+ np.cross(axis, vector) * np.sin(angle)`);
-the others are of the kinds named below.
+17 occur in CelluloseForge and 6 in Cellulose Modeler (some in both), none in
+the others; they are of the kinds named below. A first run that day also found
+two lines of the rotation formula of Rodrigues in `draw/camera.py` that occur
+in Nanocraft (MIT); the formula is a textbook one, but the function was
+written anew with the rotation of SciPy and gives the same result to
+rounding. A second comparison, of runs of three consecutive lines, exact and
+with the names of variables replaced, finds none in common with any
+reference code.
 
 Result on 2026-12-19: 7,892 lines of ours were compared; 14 occur in
 CelluloseForge and 5 in Cellulose Modeler (some in both), none in the others.

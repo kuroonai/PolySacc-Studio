@@ -9,8 +9,9 @@ All notable changes to PolySacc Studio. Versions follow
   current program, so that they show the tab Figure and the button
   "Figure...".
 - License review: the comparison of the source with the reference codes was
-  repeated for version 0.5.1 (25 of 14,183 lines in common, single lines of
-  general use).
+  repeated for version 0.5.1 (23 of 14,183 lines in common, single lines of
+  general use; no run of three consecutive lines). The turning of the camera
+  uses the rotation of SciPy; the result is the same to rounding.
 
 ## 0.5.1 (2026-12-27)
 
