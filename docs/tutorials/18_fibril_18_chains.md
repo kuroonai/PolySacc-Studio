@@ -81,8 +81,8 @@ program wants them), whatever unit the recipe used.
 
 ```
 polysacc build crystal cellulose_Ibeta --section fibril_18_34443 --length 40 \
-    --periodic-chain --padding 12 --name fibril18 -p fibril18
-polysacc export gromacs --forcefield charmm36 --solvate 0.997 --seed 1 -p fibril18
+    --periodic-chain --padding 12 --name fibril18 --seed 1 -p fibril18
+polysacc export gromacs --forcefield charmm36 --solvate 0.997 -p fibril18
 ```
 
 ## Window
