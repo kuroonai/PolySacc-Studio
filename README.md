@@ -93,7 +93,7 @@ groups, and its files carry no license), a GPU path (a build of 418,000 atoms
 takes under a minute on one core; `docs/PERFORMANCE.md`), and signed
 installers.
 
-Start with the tutorials in `docs/tutorials/`: fifteen worked examples with
+Start with the tutorials in `docs/tutorials/`: sixteen worked examples with
 recipes, command lines and the steps in the window, among them a sulfated
 (110) surface under water and the figures of a nanocrystal for a paper.
 

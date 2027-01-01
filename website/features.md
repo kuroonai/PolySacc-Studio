@@ -21,6 +21,11 @@ in one document.
 **Cellulose crystals.** Built from the published diffraction structures of
 cellulose Iα, Iβ, II and III_I. The cross-section is set by the crystal faces
 you name and the number of chain layers between them, or by unit cells.
+Sizes can also be given in ångström (a thickness between two faces, the width
+of a slab, the length of the chains); the program takes the smallest whole
+number of layers or residues that reaches them and says what it built. The
+36-chain fibrils with hexagonal and with diamond cross-section have names
+(`section: fibril_36_hexagonal`), each with its source.
 
 | Model | What it is | Use it for |
 | --- | --- | --- |
@@ -28,6 +33,13 @@ you name and the number of chain layers between them, or by unit cells.
 | Fibril | the same cross-section with infinite chains, periodic along the chain axis | side faces without end effects |
 | Surface slab | one crystal face as a surface, periodic in both directions along it | adsorption, interfaces, water on a face |
 | Bulk crystal | periodic in all three directions | properties of the crystal itself |
+
+**Bundles.** One line repeats a crystal side by side at a spacing you give,
+in a hexagonal or square pattern or in a row, all parallel or every second
+one turned over: the fibrils of a fibre, or crystallites next to each other.
+[Tutorial 16: a bundle of seven fibrils in water](tutorials/16_fibril_bundle.md)
+
+![Seven fibrils of 36 chains in water, seen down the chains](tutorials/figures/16_fibril_bundle.png){ width="60%" }
 
 Any crystal can be turned so that a chosen face looks along z. Unit-cell
 dimensions and densities of the built crystals are tested against the
@@ -85,6 +97,7 @@ Surfaces, crystals and chains in one box, each built and modified on its own:
 
 - a component is pinned at a position, or a number of copies are placed at
   random without overlaps;
+- a crystal is repeated as a bundle, each copy built and modified on its own;
 - the box is given or fitted to the pinned components with a padding;
 - water fills the box or only a region you name, such as the gap between two
   surfaces;

@@ -1,0 +1,24 @@
+# Tutorial 16: a bundle of seven 36-chain fibrils of infinite chains, in water.
+kind: recipe
+name: bundle
+seed: 16
+structure_files: [gro]
+components:
+- name: fibril
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    section: fibril_36_hexagonal   # a published cross-section: 36 chains in eight sheets
+    length: 30.0                   # angstrom; rounded up to whole unit cells
+    periodic_chain: true           # each chain is bonded to its own image
+  bundle:
+    count: 7                       # one in the middle and six around it
+    spacing: 48.0                  # angstrom between the centres of neighbours
+    pattern: hexagonal
+box: {padding: 10.0}               # space between the bundle and the sides of the box
+solvate: {}
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+- {engine: namd}
+output: out/16_fibril_bundle

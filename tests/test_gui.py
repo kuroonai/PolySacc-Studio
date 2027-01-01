@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication
 from polysacc.cli import main
 from polysacc.gui.panels import StepDialog, describe_step
 from polysacc.gui.window import MainWindow
-from polysacc.recipe import load_recipe, options, parse_recipe, save_recipe
+from polysacc.recipe import load_recipe, options, parse_recipe, save_recipe, written_out
 
 REPO = Path(__file__).parent.parent
 CHARMM36 = REPO / "reference/forcefields/charmm36/toppar"
@@ -956,9 +956,10 @@ def test_the_window_keeps_every_tutorial_recipe_as_it_is(window):
     """A tutorial recipe opened in the window and saved again is the same recipe."""
     folder = Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
     recipes = sorted(folder.glob("*.yaml"))
-    assert len(recipes) == 15
+    assert len(recipes) == 16
     for path in recipes:
-        recipe = load_recipe(path)
+        # the window shows a recipe with its short forms written out (tutorial 16)
+        recipe = written_out(load_recipe(path), path.parent)
         window.set_recipe(recipe)
         assert window.recipe() == recipe, path.name
 

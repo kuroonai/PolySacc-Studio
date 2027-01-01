@@ -1,9 +1,10 @@
 # Tutorials
 
-Fifteen worked examples: nine for cellulose, from a dry nanocrystal to a
+Sixteen worked examples: nine for cellulose, from a dry nanocrystal to a
 charged surface under water, three for other polysaccharides written by
 the polymer generator, two for systems of several components in one box,
-and one that draws figures of a model for a paper. Each has a recipe file in [recipes/](recipes/) that runs
+one that draws figures of a model for a paper, and one for a bundle of
+fibrils sized in angstrom. Each has a recipe file in [recipes/](recipes/) that runs
 as it is, the same build step by step on the command line, and the same build
 in the window.
 
@@ -24,6 +25,7 @@ in the window.
 | 13 | [Two charged surfaces with water, ions and chains between them](13_slabs_with_chains.md) | GLYCAM06j-1 | `13_slabs_with_chains.yaml` |
 | 14 | [Several chains in salt water](14_chains_in_salt_water.md) | CHARMM36 | `14_chains_in_salt_water.yaml` |
 | 15 | [Figures of a sulfated nanocrystal](15_figures.md) | CHARMM36 | `15_figures.yaml` |
+| 16 | [A bundle of seven fibrils in water](16_fibril_bundle.md) | CHARMM36 | `16_fibril_bundle.yaml` |
 
 Tutorial 4 is the most detailed. Read it first if you want a surface for
 adsorption studies.

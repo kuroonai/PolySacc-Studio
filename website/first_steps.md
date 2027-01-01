@@ -105,7 +105,7 @@ written. File > Save writes the same recipe file the command line reads.
 4. **Build > Build and export** (Ctrl+B), then **Build > Run the
    minimization** if a program is linked.
 
-The [tutorials](tutorials/index.md) go through fifteen examples step by step,
+The [tutorials](tutorials/index.md) go through sixteen examples step by step,
 each on the command line and in the window.
 
 ## A picture of the model

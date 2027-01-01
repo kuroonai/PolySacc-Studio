@@ -1,0 +1,19 @@
+# Tutorial 16: the seven fibrils of the bundle in their box of water, down the chains.
+#   polysacc figure docs/tutorials/figures/16_fibril_bundle.yaml
+kind: figure
+source: ../recipes/16_fibril_bundle.yaml
+layers:
+- name: water
+  select: {kind: [solvent]}
+  style: lines
+  colour: '#9CC3E6'
+  opacity: 0.3
+- name: fibrils
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  colour: component
+camera: {along: -z, zoom: 0.9}
+light: {preset: soft, outline: 0.4}
+annotations:
+  scale_bar: {length: 2.0, unit: nm}
+size: {width: 130.0, height: 130.0, dpi: 200.0}

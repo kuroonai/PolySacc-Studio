@@ -66,6 +66,7 @@ nav:
       - 13 Surfaces with chains: tutorials/13_slabs_with_chains.md
       - 14 Chains in salt water: tutorials/14_chains_in_salt_water.md
       - 15 Figures for a paper: tutorials/15_figures.md
+      - 16 Bundle of fibrils: tutorials/16_fibril_bundle.md
   - Reference:
       - Command line: reference/CLI.md
       - The window: reference/GUI.md

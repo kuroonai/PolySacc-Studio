@@ -185,7 +185,7 @@ is a small text file, so it is drawn again, the same, when the model changes.
 | [Features](features.md) | everything the program does, stage by stage |
 | [Install](install.md) | installers for Windows and Linux, or from source |
 | [First steps](first_steps.md) | the force-field files, a first build on the command line and in the window |
-| [Tutorials](tutorials/index.md) | fifteen worked examples with recipes |
+| [Tutorials](tutorials/index.md) | sixteen worked examples with recipes |
 | [Figures](reference/FIGURES.md) | pictures of a model for papers and talks |
 | [Screenshots](screenshots.md) | the window, page by page |
 | [Manual (PDF)](manual/polysacc_manual.pdf) | everything in one document |

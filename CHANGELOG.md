@@ -17,6 +17,9 @@ All notable changes to PolySacc Studio. Versions follow
 - Bundles: a crystal repeated side by side (`bundle` on a component,
   `--bundle COUNT SPACING`), hexagonal, square or in a row, all parallel or
   every second one turned over.
+- Tutorial 16: a bundle of seven 36-chain fibrils of infinite chains in
+  water, written with a named cross-section, a length and a bundle; the
+  website (page Features) names the three.
 - Fault corrected: a structure that was turned in a system of several
   components so that a periodic direction with bonds across the box was
   reversed (infinite chains along x turned by 180 degrees about y or z, or
