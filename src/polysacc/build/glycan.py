@@ -615,7 +615,7 @@ class _Placed:
         centre = xyz.mean(axis=0)
         slot = self.where[k]
         self.centres[slot], self.points[slot] = centre, xyz
-        self.radii[slot] = float(np.linalg.norm(xyz - centre, axis=1).max())
+        self.radii[slot] = float(np.max(np.linalg.norm(xyz - centre, axis=1)))
 
     def place(self, k: int, turn: tuple[float, float]) -> dict[str, Array]:
         link, above = self.links[k], self.units[k].parent
@@ -629,7 +629,7 @@ class _Placed:
         assert link is not None and above is not None
         xyz = np.array([trial[name] for name in self.atoms[k]])
         centre = xyz.mean(axis=0)
-        reach = float(np.linalg.norm(xyz - centre, axis=1).max())
+        reach = float(np.max(np.linalg.norm(xyz - centre, axis=1)))
         near = np.linalg.norm(self.centres[:filled] - centre, axis=1) < (
             self.radii[:filled] + reach + self.clearance
         )

@@ -5,6 +5,8 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+## 0.6.0 (2026-12-31)
+
 - Sizes in angstrom: the thickness between two faces (`thickness`,
   `--face 1 1 0 35A`), the width and thickness of a slab (`span`,
   `thickness`) and the length of the chains (`length`, `--length`) can be
@@ -26,6 +28,8 @@ All notable changes to PolySacc Studio. Versions follow
   along z about x) kept, for each such bond, the image on the wrong side,
   which the CHARMM image patches are written from. The image now turns with
   the structure. A slab turned about x, its chains along x, was not affected.
+- The source passes the type check with NumPy 2.6 as well (its stricter type
+  information had stopped the check on GitHub; the tests were not affected).
 - Manual and website: the pictures of the window were taken again with the
   current program, so that they show the tab Figure and the button
   "Figure...".

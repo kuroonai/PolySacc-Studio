@@ -6,7 +6,7 @@ Polysaccharide structure and simulation-input builder. It builds
 polysaccharide structures, functionalizes them chemically, and writes complete,
 ready-to-run input files for GROMACS, CHARMM, NAMD, AMBER, and LAMMPS.
 
-**Status: version 0.5.1 (2026-12-27).** It is validated
+**Status: version 0.6.0 (2026-12-31).** It is validated
 for cellulose: crystals, nanocrystals, surfaces, fibrils and chains. Other
 polysaccharides can be built as single chains from a sequence; they are not
 validated, and there are no crystal packings for them yet. `CHANGELOG.md`
@@ -17,7 +17,7 @@ lists what each version holds. What works:
 - cross-sections bounded by chosen crystal faces, for example (110), (1-10),
   (100), (010)
 - finite crystals and crystals with infinite (periodic) chains
-- after 0.5.1 (in the source, not yet in a release): sizes in angstrom in
+- since 0.6.0: sizes in angstrom in
   place of counts (`thickness`, `span`, `length`; `--face 1 1 0 35A`,
   `--length 100`), rounded up to whole layers and residues; named
   cross-sections with their sources (`--section fibril_36_hexagonal`); and
@@ -195,7 +195,7 @@ polysacc functionalize sulfate --ds 0.05 --positions O6 --location surface \
 polysacc export gromacs namd --forcefield charmm36 --ff-dir /path/to/toppar \
     --solvate 12 -p my_cnc
 
-# after 0.5.1: a named 36-chain cross-section, 100 A long
+# since 0.6.0: a named 36-chain cross-section, 100 A long
 polysacc build crystal cellulose_Ibeta --section fibril_36_hexagonal --length 100 -p fibril
 # seven such fibrils of infinite chains side by side, 48 A from centre to centre
 polysacc build crystal cellulose_Ibeta --section fibril_36_hexagonal --length 30 \

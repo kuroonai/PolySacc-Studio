@@ -146,7 +146,7 @@ def excluded_volume(
     symbols, inverse = np.unique(elements, return_inverse=True)
     radii = np.array([vdw_radius(str(symbol)) for symbol in symbols])
     everywhere = (True, True, True)
-    cloud = Cloud(xyz, matrix, everywhere, margin=float(radii.max()) + probe + spacing)
+    cloud = Cloud(xyz, matrix, everywhere, margin=float(np.max(radii)) + probe + spacing)
     kind = inverse[cloud.owner]
     inside = np.zeros(len(points), dtype=bool)
     blocked = np.zeros(len(points), dtype=bool)  # a probe centred here touches an atom

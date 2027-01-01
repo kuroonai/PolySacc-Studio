@@ -118,7 +118,7 @@ def _shifts(scene: Scene, figure: Figure) -> NDArray[np.int64]:
     cell = np.asarray(scene.box, dtype=float)
     fractional = scene.xyz @ np.linalg.inv(cell)
     if how == "folded":
-        return -np.floor(fractional).astype(np.int64)
+        return np.asarray(-np.floor(fractional), dtype=np.int64)
     # whole: walk along the bonds; each atom goes next to the one it is bonded
     # to. The bonds to a periodic image are not walked: they close a chain
     # without ends on itself, which has no whole form and stays as built.

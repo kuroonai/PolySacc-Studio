@@ -254,7 +254,7 @@ class System:
             [[i if i >= 0 else n + (-i - 1) for i in pair] for pair in add_bonds], dtype=np.int64
         ).reshape(len(add_bonds), 2)
         all_bonds = position[np.vstack([bonds, fresh])]
-        if all_bonds.size and all_bonds.min() < 0:
+        if all_bonds.size and int(np.min(all_bonds)) < 0:
             raise ValueError("a new bond refers to an atom that is being removed")
         res_mods = [dict(m) for m in self.res_mods]
         for res, entries in mods.items():

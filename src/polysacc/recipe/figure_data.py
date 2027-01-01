@@ -83,7 +83,7 @@ def guess_bonds(xyz: NDArray[np.float64], elements: NDArray[np.str_]) -> NDArray
     bonding = np.nonzero(radii > 0.0)[0]
     if len(bonding) < 2:
         return np.zeros((0, 2), dtype=np.int64)
-    reach = 2.0 * float(radii.max()) + BOND_TOLERANCE
+    reach = 2.0 * float(np.max(radii)) + BOND_TOLERANCE
     pairs = cKDTree(xyz[bonding]).query_pairs(reach, output_type="ndarray")
     a, b = bonding[pairs[:, 0]], bonding[pairs[:, 1]]
     distance = np.linalg.norm(xyz[a] - xyz[b], axis=1)
@@ -547,8 +547,8 @@ def scheme_colours(
         return _by_value(scene.exposed / top, values_palette), key
     # number: the place of a residue along its chain, from 0 to 1
     place = np.zeros(len(scene.res_names))
-    for chain in np.unique(scene.res_chain):
-        members = np.nonzero(scene.res_chain == chain)[0]
+    for one in np.unique(scene.res_chain):
+        members = np.nonzero(scene.res_chain == one)[0]
         place[members] = np.linspace(0.0, 1.0, len(members)) if len(members) > 1 else 0.0
     key += [("first residue", first), ("last residue", last)]  # type: ignore[list-item]
     return _by_value(place[res], values_palette), key

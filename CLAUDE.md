@@ -6,7 +6,7 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Version 0.5.1 was tagged on 2026-12-27 (0.5.0 the same day; 0.4.2 on 2026-12-26; 0.3.1, 0.4.0 and 0.4.1 on 2026-12-23, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
+**Version 0.6.0 was tagged on 2026-12-31 (0.5.0 and 0.5.1 on 2026-12-27; 0.4.2 on 2026-12-26; 0.3.1, 0.4.0 and 0.4.1 on 2026-12-23, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
 open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
@@ -127,13 +127,14 @@ Linux): the four faults left from the audit of the figures, every key of the
 figure file and every option in the manual, a picture and the output in each of
 tutorials 1 to 14 (`docs/tutorials/figures/NN_*.yaml`), and the icon in the window,
 on the website, in the manual and in the Windows installer (`packaging/make_icon.py`).
-After 0.5.1 (not yet released; `CHANGELOG.md`, "Unreleased"), by the user's
+Version 0.6.0 (2026-12-31, at the user's request), by the user's
 instruction of 2026-12-31 after Nanopolysaccharide Builder was read for the paper
 (`reference/FEATURES.md`): sizes in angstrom (`thickness`, `span`, `length`), named
 cross-sections of a crystal (`section`; `sections:` in the crystal definition, each
 with its source), and bundles of crystals (`bundle` on a component). All three are
 short forms that `recipe/explicit.py` writes out into counts, pairs of faces and
-pinned components before anything is built. Chosen by the user the same day and
+pinned components before anything is built; tutorial 16 (a bundle of fibrils).
+Chosen by the user the same day and
 not started: crystals of chitin (this reverses "crystals stay cellulose-only" for
 chitin; it waits for the papers with the crystal structures).
 Update this section whenever a phase is approved and completed.
