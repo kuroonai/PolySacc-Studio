@@ -74,7 +74,10 @@ crystal planes of the outer chains, and deacetylation of chitin, to a charge
 density in mmol/g, with the achieved value reported. The sites are drawn with
 `random` without a seed. The CHARMM36 topology comes from psfgen with residues
 added to a copy of the topology file (PSF), the GLYCAM06j-1 one from LEaP
-(PRMTOP; carboxylate only). Counterions and water are not added by the program;
+(PRMTOP; carboxylate only). The residue it uses for the protonated share, BGLD,
+has the atoms and charges of BGLCA0 of the CHARMM file (the carboxylate with
+charges of zero, no acid hydrogen); neither force-field file has a protonated
+uronic acid, so this share cannot be offered here. Counterions and water are not added by the program;
 example scripts for VMD and LEaP do it. GROMACS files are made by the user
 with TopoTools in VMD.
 
