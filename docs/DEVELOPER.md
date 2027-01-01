@@ -75,6 +75,19 @@ A linkage is the same: `l1n_*` files come from the tool; others are written
 by hand. A linkage takes part in the automatic choice when its
 `donor.orientation` and `acceptor.orientation` are set (`docs/BUILDER.md`).
 
+## Adding a named cross-section of a crystal
+
+A cross-section is an entry under `sections:` of a crystal definition: an
+`id`, a `name`, the pairs of faces with their layers, the number of `chains`
+it holds, a `layout` in words and its `sources`. For the cellulose crystals
+the entry goes into `tools/make_cellulose_data.py` (`IBETA_SECTIONS`), not
+into the generated file. Add it only with a published figure or table that
+the build has been checked against; a test builds every section and compares
+its number of chains (`tests/test_sizes_sections.py`). Recipes name it with
+`section:`; `recipe/explicit.py` writes it out as faces before the build,
+together with sizes in angstrom and bundles, so the builders themselves
+take counts only.
+
 ## Adding a named polysaccharide
 
 A file in `src/polysacc/data/polysaccharides/` (or in a directory given with

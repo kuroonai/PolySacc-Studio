@@ -13,8 +13,10 @@ hide:
 
 Cellulose Iα, Iβ, II and III_I, built from the diffraction structures:
 nanocrystals bounded by the faces you choose, fibrils of infinite chains,
-surface slabs and bulk crystals. Unit cells and densities are tested against
-the published values.
+surface slabs and bulk crystals, sized in layers and residues or in ångström.
+Published 36-chain cross-sections have names, and one line repeats a fibril
+as a bundle. Unit cells and densities are tested against the published
+values.
 
 Chains of any length come from a sequence such as
 `DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH`, straight or as a random coil, and
@@ -168,7 +170,7 @@ is a small text file, so it is drawn again, the same, when the model changes.
 
 | | |
 |---|---|
-| Structures | cellulose Iα, Iβ, II, III_I as nanocrystal, fibril, slab or bulk; chains and branched molecules of 27 residues; 13 named polysaccharides |
+| Structures | cellulose Iα, Iβ, II, III_I as nanocrystal, fibril, slab, bulk or bundle of fibrils; chains and branched molecules of 27 residues; 13 named polysaccharides |
 | Groups | sulfate, carboxylate, phosphate (three protonation states), amine, acetyl, methyl; by position, face, surface, chain end or site |
 | Systems | several components in one box, water in a region, salt, neutralizing ions |
 | Force fields | CHARMM36 carbohydrates, GLYCAM06j-1 |

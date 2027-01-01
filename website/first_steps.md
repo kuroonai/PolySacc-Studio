@@ -27,6 +27,13 @@ polysacc functionalize sulfate --ds 0.05 --positions O6 --location surface \
 polysacc export gromacs namd --forcefield charmm36 --solvate 12 -p my_cnc
 ```
 
+A size can be a length: `--face 1 1 0 35A` is a thickness of 35 Å and
+`--length 100` a chain length of 100 Å, each rounded up to whole layers and
+residues. `--section fibril_36_hexagonal` names a published cross-section,
+and `--bundle 7 48` repeats the crystal seven times, 48 Å apart
+([tutorial 16](tutorials/16_fibril_bundle.md)). These need the version after
+0.5.1.
+
 Each command updates `my_cnc/recipe.yaml` and runs it. The directory then
 holds the structure, one directory for each simulation program with topology,
 coordinates and starter inputs for minimization and equilibration, and a log

@@ -17,6 +17,13 @@ lists what each version holds. What works:
 - cross-sections bounded by chosen crystal faces, for example (110), (1-10),
   (100), (010)
 - finite crystals and crystals with infinite (periodic) chains
+- after 0.5.1 (in the source, not yet in a release): sizes in angstrom in
+  place of counts (`thickness`, `span`, `length`; `--face 1 1 0 35A`,
+  `--length 100`), rounded up to whole layers and residues; named
+  cross-sections with their sources (`--section fibril_36_hexagonal`); and
+  bundles of crystals side by side, hexagonal, square or in a row, parallel
+  or antiparallel (`--bundle 7 48`; `docs/CLI.md`, `docs/COMPOSER.md`,
+  tutorial 16)
 - surface slabs: any face parallel to the chains as the surface, periodic
   along it and at right angles to z; or any crystal turned so that a chosen
   face looks along +z (`--slab`, `--up`; see `docs/CLI.md`)
@@ -95,7 +102,8 @@ installers.
 
 Start with the tutorials in `docs/tutorials/`: sixteen worked examples with
 recipes, command lines and the steps in the window, among them a sulfated
-(110) surface under water and the figures of a nanocrystal for a paper.
+(110) surface under water, the figures of a nanocrystal for a paper and a
+bundle of seven fibrils in water.
 
 Website with the instructions, tutorials and screenshots:
 <https://kuroonai.github.io/PolySacc-Studio/> (built from `website/` and
@@ -123,7 +131,7 @@ The force-field files are not part of the program. Download them once and say
 where they are (`polysacc config`, or Tools > Settings in the window); the
 tutorials start with these steps. The Windows installer and the Linux files
 were tried on systems with nothing else installed, last for 0.4.0: all
-fourteen tutorials ran (`CHANGELOG.md`).
+fourteen tutorials of that version ran (`CHANGELOG.md`).
 
 The installers are built from this source with
 `python packaging/build_installer.py` (PyInstaller, and Inno Setup on
@@ -186,6 +194,12 @@ polysacc functionalize sulfate --ds 0.05 --positions O6 --location surface \
 # CHARMM36 in water; files and starter inputs for GROMACS and NAMD
 polysacc export gromacs namd --forcefield charmm36 --ff-dir /path/to/toppar \
     --solvate 12 -p my_cnc
+
+# after 0.5.1: a named 36-chain cross-section, 100 A long
+polysacc build crystal cellulose_Ibeta --section fibril_36_hexagonal --length 100 -p fibril
+# seven such fibrils of infinite chains side by side, 48 A from centre to centre
+polysacc build crystal cellulose_Ibeta --section fibril_36_hexagonal --length 30 \
+    --periodic-chain --bundle 7 48 -p bundle
 ```
 
 Each command updates `my_cnc/recipe.yaml` and runs it; `polysacc run
@@ -263,7 +277,9 @@ src/polysacc/
   export/     GROMACS, CHARMM/NAMD, AMBER and LAMMPS writers
   io/         PDB, mmCIF, GRO, XYZ
   validate/   checks on built structures
-  recipe/     the recipe file (one file for a whole build) and the function that runs it
+  recipe/     the recipe file (one file for a whole build) and the function that runs it;
+              figure files
+  draw/       figures: pages, vector files, the 3D painter
   cli/        the `polysacc` command: argument parsing only
   gui/        the `polysacc studio` window: widgets only (optional install)
 tests/        test suite
