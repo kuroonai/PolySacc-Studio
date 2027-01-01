@@ -95,8 +95,10 @@ def _parser() -> argparse.ArgumentParser:
         "crystal",
         help="a crystal from unit-cell data",
         description="Build a crystal. Give the cross-section as --supercell, as one "
-        "--face for each pair of faces, or as --slab (a surface for adsorption, periodic "
-        "along the surface and turned towards z), and the length as --dp or --repeats.",
+        "--face for each pair of faces, as --slab (a surface for adsorption, periodic "
+        "along the surface and turned towards z) or as --section (a cross-section that "
+        "the crystal names), and the length as --dp, --repeats or --length. A size may be "
+        "given in angstrom where a count is expected: write it with an A, as in 35A.",
     )
     crystal.add_argument("crystal", metavar="CRYSTAL", help="crystal id; see 'polysacc list'")
     shape = crystal.add_mutually_exclusive_group(required=True)
@@ -106,18 +108,24 @@ def _parser() -> argparse.ArgumentParser:
     shape.add_argument(
         "--face",
         nargs=4,
-        type=int,
         action="append",
         metavar=("H", "K", "L", "LAYERS"),
-        help="a pair of opposite faces (hkl) with LAYERS chain layers between them; repeat",
+        help="a pair of opposite faces (hkl) with LAYERS chain layers between them, or as "
+        "many as a thickness in angstrom takes (35A); repeat",
     )
     shape.add_argument(
         "--slab",
         nargs=5,
-        type=int,
         metavar=("H", "K", "L", "WIDTH", "LAYERS"),
         help="a slab with the face (hkl) as its surface, towards +z: WIDTH cells along "
-        "the surface (periodic) and LAYERS lattice planes of the face thick",
+        "the surface (periodic) and LAYERS lattice planes of the face thick; either may "
+        "be a size in angstrom (40A), which is rounded up",
+    )
+    shape.add_argument(
+        "--section",
+        metavar="NAME",
+        help="a cross-section that the definition of the crystal names, such as "
+        "fibril_36_hexagonal; see 'polysacc list'",
     )
     crystal.add_argument(
         "--up",
@@ -130,15 +138,39 @@ def _parser() -> argparse.ArgumentParser:
     length = crystal.add_mutually_exclusive_group(required=True)
     length.add_argument("--dp", type=int, help="residues per chain (finite chains)")
     length.add_argument("--repeats", type=int, help="unit cells along the chain axis")
+    length.add_argument(
+        "--length",
+        type=float,
+        metavar="A",
+        help="length along the chains in angstrom, rounded up to whole residues (to whole "
+        "cells with --periodic-chain)",
+    )
     crystal.add_argument(
         "--periodic-chain",
         action="store_true",
-        help="bond each chain to its own image (infinite chains); needs --repeats",
+        help="bond each chain to its own image (infinite chains); needs --repeats or --length",
     )
     crystal.add_argument("--periodic-a", action="store_true", help="periodic along a (supercell)")
     crystal.add_argument("--periodic-b", action="store_true", help="periodic along b (supercell)")
     crystal.add_argument(
         "--padding", type=float, help="empty space on each open side of the box, angstrom"
+    )
+    crystal.add_argument(
+        "--bundle",
+        nargs=2,
+        metavar=("COUNT", "SPACING"),
+        help="COUNT of these crystals side by side, SPACING angstrom from centre to centre; "
+        "the result is a system of components",
+    )
+    crystal.add_argument(
+        "--bundle-pattern",
+        choices=("hexagonal", "square", "row"),
+        help="how the crystals of a bundle are arranged (default: hexagonal)",
+    )
+    crystal.add_argument(
+        "--antiparallel",
+        action="store_true",
+        help="turn every second crystal of a bundle over, so that its chains run the other way",
     )
     chain = kinds.add_parser(
         "chain",
@@ -578,6 +610,26 @@ def _branch(text: str) -> dict[str, Any]:
     return branch
 
 
+def _sized(text: str, count: str, size: str, option: str) -> dict[str, Any]:
+    """A count, or a size in angstrom written with an A (35A), as a recipe key."""
+    try:
+        if text[-1:] in ("A", "a"):
+            return {size: float(text[:-1])}
+        return {count: int(text)}
+    except ValueError:
+        raise ValueError(
+            f"{option}: {text!r} is neither a whole number ({count}) nor a size in angstrom "
+            "written with an A, such as 35A"
+        ) from None
+
+
+def _hkl(values: list[str], option: str) -> list[int]:
+    try:
+        return [int(value) for value in values]
+    except ValueError:
+        raise ValueError(f"{option}: the indices h k l are whole numbers") from None
+
+
 def _build(args: argparse.Namespace) -> Recipe:
     structure: dict[str, Any]
     if args.kind == "crystal":
@@ -590,13 +642,24 @@ def _build(args: argparse.Namespace) -> Recipe:
             }
         elif args.slab is not None:
             structure["slab"] = {
-                "hkl": args.slab[:3], "width": args.slab[3], "layers": args.slab[4]
-            }  # fmt: skip
+                "hkl": _hkl(args.slab[:3], "--slab"),
+                **_sized(args.slab[3], "width", "span", "--slab"),
+                **_sized(args.slab[4], "layers", "thickness", "--slab"),
+            }
+        elif args.section is not None:
+            structure["section"] = args.section
         else:
-            structure["faces"] = [{"hkl": face[:3], "layers": face[3]} for face in args.face]
+            structure["faces"] = [
+                {
+                    "hkl": _hkl(face[:3], "--face"),
+                    **_sized(face[3], "layers", "thickness", "--face"),
+                }
+                for face in args.face
+            ]
         _set(structure, "up", args.up)
         _set(structure, "dp", args.dp)
         _set(structure, "repeats", args.repeats)
+        _set(structure, "length", args.length)
         _set(structure, "padding", args.padding)
         structure["periodic_chain"] = args.periodic_chain
     else:
@@ -628,6 +691,17 @@ def _build(args: argparse.Namespace) -> Recipe:
         elif args.torsion_clearance is not None:
             raise ValueError("--torsion-clearance needs --torsion-search")
     data: dict[str, Any] = {"structure": structure}
+    bundle = getattr(args, "bundle", None)
+    if bundle is not None:
+        try:
+            made = {"count": int(bundle[0]), "spacing": float(bundle[1])}
+        except ValueError:
+            raise ValueError("--bundle takes a whole number and a distance in angstrom") from None
+        _set(made, "pattern", args.bundle_pattern)
+        made["antiparallel"] = args.antiparallel
+        data = {"components": [{"name": "crystal", "structure": structure, "bundle": made}]}
+    elif args.kind == "crystal" and (args.bundle_pattern or args.antiparallel):
+        raise ValueError("--bundle-pattern and --antiparallel need --bundle")
     if getattr(args, "counterion", None) is not None:
         data["functionalize"] = {"counterions": {"ion": args.counterion}}
     _set(data, "name", args.name)

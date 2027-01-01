@@ -38,55 +38,83 @@ class SupercellSpec(_Model):
     periodic: tuple[bool, bool] = (False, False)
 
 
+def _one_size(spec: Any, count: str, size: str) -> None:
+    if (getattr(spec, count) is None) == (getattr(spec, size) is None):
+        raise ValueError(f"give exactly one of: {count}, {size} (angstrom)")
+
+
 class FaceSpec(_Model):
-    """A pair of opposite crystal faces with ``layers`` chain layers between them."""
+    """A pair of opposite crystal faces with ``layers`` chain layers between
+    them, or as many layers as it takes for ``thickness`` angstrom."""
 
     hkl: Hkl
-    layers: int = Field(ge=1)
+    layers: int | None = Field(default=None, ge=1)
+    thickness: float | None = Field(default=None, gt=0.0)
+
+    @model_validator(mode="after")
+    def _one(self) -> FaceSpec:
+        _one_size(self, "layers", "thickness")
+        return self
 
 
 class SlabSpec(_Model):
     """A slab with the crystal face ``hkl`` and its opposite as its two
     surfaces: periodic along the surface, ``width`` cells wide, and
-    ``layers`` lattice planes of that face thick."""
+    ``layers`` lattice planes of that face thick. ``span`` and ``thickness``
+    give the two sizes in angstrom instead; each is rounded up to whole cells
+    and planes."""
 
     hkl: Hkl
-    width: int = Field(ge=1)
-    layers: int = Field(ge=1)
+    width: int | None = Field(default=None, ge=1)
+    span: float | None = Field(default=None, gt=0.0)
+    layers: int | None = Field(default=None, ge=1)
+    thickness: float | None = Field(default=None, gt=0.0)
+
+    @model_validator(mode="after")
+    def _one(self) -> SlabSpec:
+        _one_size(self, "width", "span")
+        _one_size(self, "layers", "thickness")
+        return self
 
 
 class CrystalSpec(_Model):
-    """A crystal: give ``supercell``, ``faces`` or ``slab``, and ``dp`` or
-    ``repeats``. ``up`` names the crystal face that looks along +z, with the
-    chains along x; without it the chains run along z. A slab is always built
-    with its own face upwards."""
+    """A crystal: give ``supercell``, ``faces``, ``slab`` or ``section`` (a
+    cross-section that the definition of the crystal names), and ``dp``,
+    ``repeats`` or ``length`` (angstrom along the chains, rounded up to whole
+    residues, or to whole cells for infinite chains). ``up`` names the crystal
+    face that looks along +z, with the chains along x; without it the chains
+    run along z. A slab is always built with its own face upwards."""
 
     type: Literal["crystal"]
     crystal: str
     supercell: SupercellSpec | None = None
     faces: tuple[FaceSpec, ...] | None = Field(default=None, min_length=1)
     slab: SlabSpec | None = None
+    section: Name | None = None
     up: Hkl | None = None
     center: tuple[float, float] = (0.0, 0.0)
     dp: int | None = Field(default=None, ge=1)
     repeats: int | None = Field(default=None, ge=1)
+    length: float | None = Field(default=None, gt=0.0)
     periodic_chain: bool = False
     padding: float = Field(default=10.0, ge=0.0)
 
     @model_validator(mode="after")
     def _consistent(self) -> CrystalSpec:
-        given = (self.supercell, self.faces, self.slab)
+        given = (self.supercell, self.faces, self.slab, self.section)
         if sum(item is not None for item in given) != 1:
-            raise ValueError("a crystal needs exactly one of: supercell, faces, slab")
+            raise ValueError("a crystal needs exactly one of: supercell, faces, slab, section")
         for hkl in (self.up, self.slab.hkl if self.slab else None):
             if hkl is not None and (hkl[2] != 0 or not any(hkl)):
                 raise ValueError(
                     f"face {list(hkl)}: a face parallel to the chain axis is needed (l = 0)"
                 )
-        if (self.dp is None) == (self.repeats is None):
-            raise ValueError("a crystal needs exactly one of: dp, repeats")
-        if self.periodic_chain and self.repeats is None:
-            raise ValueError("periodic_chain needs repeats (unit cells along the chain)")
+        if sum(item is not None for item in (self.dp, self.repeats, self.length)) != 1:
+            raise ValueError("a crystal needs exactly one of: dp, repeats, length")
+        if self.periodic_chain and self.dp is not None:
+            raise ValueError(
+                "periodic_chain needs repeats (unit cells along the chain) or length (angstrom)"
+            )
         return self
 
 
@@ -283,12 +311,33 @@ class PlaceSpec(_Model):
         return self
 
 
+class BundleSpec(_Model):
+    """Several crystals side by side with their chains along z: ``count`` of
+    them, ``spacing`` angstrom from centre to centre, on the points of a
+    ``pattern``. ``hexagonal``: the points of a triangular lattice nearest to
+    the first one (seven make a ring of six around one). ``square``: rows of
+    a square lattice, as near to a square as the count allows (four make two
+    by two). ``row``: a line along x. With ``antiparallel`` every second
+    crystal is turned by 180 degrees about x, so that its chains run the
+    other way: neighbours along a row of a square lattice or a line, and
+    every second row of a hexagonal one. ``center`` puts the middle of the
+    bundle at this x and y (angstrom from the corner of the box); it is
+    needed only when the recipe gives these lengths of the box."""
+
+    count: int = Field(ge=2)
+    spacing: float = Field(gt=0.0)
+    pattern: Literal["hexagonal", "square", "row"] = "hexagonal"
+    antiparallel: bool = False
+    center: tuple[float, float] | None = None
+
+
 class ComponentSpec(_Model):
     """One component of a system: a structure with its own modifications,
     built as a recipe with one structure builds it, and where it goes.
     ``copies`` of a component that is not pinned are placed; each is built
     anew with its own random numbers (so coiled chains differ) unless
-    ``identical`` is set."""
+    ``identical`` is set. ``bundle`` stands for several pinned components
+    with this structure, named ``name_1``, ``name_2`` and so on."""
 
     name: Name
     structure: CrystalSpec | ChainSpec | PolymerSpec = Field(discriminator="type")
@@ -296,12 +345,31 @@ class ComponentSpec(_Model):
     copies: int = Field(default=1, ge=1)
     identical: bool = False
     place: PlaceSpec = PlaceSpec()
+    bundle: BundleSpec | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> ComponentSpec:
         if self.place.pinned is not None and self.copies != 1:
             raise ValueError("a pinned component is one copy; add it again for another")
+        if self.bundle is not None:
+            if not isinstance(self.structure, CrystalSpec):
+                raise ValueError("a bundle is made of crystals")
+            if self.structure.up is not None or self.structure.slab is not None:
+                raise ValueError(
+                    "the crystals of a bundle have their chains along z: leave out up and slab"
+                )
+            if self.copies != 1 or self.place != PlaceSpec():
+                raise ValueError(
+                    "a bundle says itself how many crystals there are and where they go: "
+                    "leave out copies and place"
+                )
         return self
+
+    def names(self) -> tuple[str, ...]:
+        """The names of the components this entry stands for."""
+        if self.bundle is None:
+            return (self.name,)
+        return tuple(f"{self.name}_{number + 1}" for number in range(self.bundle.count))
 
 
 class BoxSpec(_Model):
@@ -466,10 +534,15 @@ class Recipe(_Model):
                     "use solvate.region and solvate.thickness"
                 )
             return self
-        names = [component.name for component in self.components]
+        names = [name for component in self.components for name in component.names()]
         if len(set(names)) != len(names):
             raise ValueError("two components have the same name")
-        pinned = {c.name for c in self.components if c.place.pinned is not None}
+        pinned = {
+            name
+            for c in self.components
+            if c.place.pinned is not None or c.bundle is not None
+            for name in c.names()
+        }
         regions = [(f"component {c.name}", c.place.region) for c in self.components]
         if self.solvate is not None:
             regions.append(("solvate.within", self.solvate.within))

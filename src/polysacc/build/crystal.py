@@ -269,6 +269,69 @@ def _select_by_faces(
             raise ValueError("the chosen faces do not enclose a finite cross-section")
 
 
+def _cell_chains(crystal: str, registry: Registry | None) -> tuple[list[_CellChain], Array]:
+    """The chains of the unit cell of a crystal, and its cell matrix."""
+    registry = registry or Registry.default()
+    cdef = registry.crystal(crystal)
+    matrix = cell_matrix(**cdef.cell.model_dump())
+    defs, frac = _unit_cell(cdef, registry)
+    return _find_chains(cdef, defs, frac, registry.linkage(cdef.linkage), matrix), matrix
+
+
+def chain_repeat(crystal: str, registry: Registry | None = None) -> tuple[float, int]:
+    """The length of the unit cell along the chains, in angstrom, and the
+    number of residues of one chain in it."""
+    chains, matrix = _cell_chains(crystal, registry)
+    return float(np.linalg.norm(matrix[2])), len(chains[0].members)
+
+
+def layer_spacing(
+    crystal: str, hkl: tuple[int, int, int], registry: Registry | None = None
+) -> float:
+    """The distance, in angstrom, from one layer of chains to the next along
+    the normal of the face ``hkl``: the mean over one period of the lattice.
+    ``n`` layers between a pair of faces take up ``n`` times this."""
+    _primitive(hkl)
+    chains, matrix = _cell_chains(crystal, registry)
+    normal = unit(np.array(hkl, dtype=float) @ reciprocal(matrix))
+    reach = 6
+    heights = [
+        float((chain.center + i * matrix[0] + j * matrix[1]) @ normal)
+        for i in range(-reach, reach + 1)
+        for j in range(-reach, reach + 1)
+        for chain in chains
+    ]
+    levels = np.unique(np.round(np.array(heights) / LEVEL_TOLERANCE).astype(np.int64))
+    # the outermost levels are not complete rows of the block; the middle ones are
+    middle = levels[len(levels) // 4 : -(len(levels) // 4)] * LEVEL_TOLERANCE
+    return float((middle[-1] - middle[0]) / (len(middle) - 1))
+
+
+def slab_lengths(
+    crystal: str, hkl: tuple[int, int, int], registry: Registry | None = None
+) -> tuple[float, float]:
+    """For a slab with the face ``hkl``: the length, in angstrom, of one cell
+    along the surface (across the chains), and the distance between two
+    lattice planes of the face."""
+    h, k, _ = _primitive(hkl)
+    registry = registry or Registry.default()
+    matrix = cell_matrix(**registry.crystal(crystal).cell.model_dump())
+    along = k * matrix[0] - h * matrix[1]
+    plane = np.array([h, k, 0], dtype=float) @ reciprocal(matrix)
+    return float(np.linalg.norm(along)), float(1.0 / np.linalg.norm(plane))
+
+
+def section(crystal: str, name: str, registry: Registry | None = None) -> Faces:
+    """The cross-section that the definition of the crystal gives under ``name``."""
+    registry = registry or Registry.default()
+    cdef = registry.crystal(crystal)
+    for entry in cdef.sections:
+        if entry.id == name:
+            return Faces(tuple(Face(face.hkl, face.layers) for face in entry.faces), entry.center)
+    known = ", ".join(entry.id for entry in cdef.sections) or "none"
+    raise ValueError(f"crystal {cdef.id} has no cross-section named {name!r}; it has: {known}")
+
+
 def _face_up(
     coords: list[dict[str, Array]],
     links: list[tuple[int, int, Any, tuple[int, int, int]]],

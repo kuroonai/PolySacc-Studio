@@ -59,12 +59,53 @@ The same recipe and seed always give the same files.
 | Option | Meaning |
 | --- | --- |
 | `--supercell NA NB` | a block of NA x NB unit cells; with `--periodic-a`, `--periodic-b` periodic sideways |
-| `--face H K L LAYERS` | a pair of opposite faces with LAYERS chain layers between them; repeat for each pair |
-| `--slab H K L WIDTH LAYERS` | a slab with the face (H K L) as its surface, looking along +z: WIDTH cells along the surface (periodic), LAYERS lattice planes thick (see below) |
+| `--face H K L LAYERS` | a pair of opposite faces with LAYERS chain layers between them; repeat for each pair. LAYERS written with an A (`35A`) is a thickness in angstrom |
+| `--section NAME` | a named cross-section of the crystal, for example `fibril_36_hexagonal` (see "Sizes in angstrom and named cross-sections") |
+| `--slab H K L WIDTH LAYERS` | a slab with the face (H K L) as its surface, looking along +z: WIDTH cells along the surface (periodic), LAYERS lattice planes thick (see below). Either may be a length in angstrom, written with an A |
 | `--up H K L` | turn the crystal so that this face looks along +z and the chains run along x (see below) |
 | `--dp N` | residues per chain (finite chains) |
 | `--repeats N` | unit cells along the chain; with `--periodic-chain` the chains are infinite |
+| `--length A` | length of the chains in angstrom, instead of `--dp` or `--repeats` |
+| `--bundle COUNT SPACING` | COUNT copies of the crystal side by side, SPACING angstrom from centre to centre; `--bundle-pattern hexagonal`, `square` or `row`; `--antiparallel` turns every second one over (see [COMPOSER.md](COMPOSER.md), "Bundles") |
 | `--padding A` | empty space on each open side of the box, in angstrom (default 10) |
+
+#### Sizes in angstrom and named cross-sections
+
+A crystal is made of whole chains and whole residues, so its size is a count.
+Where a length is more convenient, give it in angstrom and the program takes
+the smallest count that reaches it:
+
+| Command line | Recipe | Rounded up to whole |
+| --- | --- | --- |
+| `--face 1 1 0 35A` | `{hkl: [1, 1, 0], thickness: 35}` | chain layers of that face |
+| `--slab 1 1 0 30A 20A` | `slab: {hkl: [1, 1, 0], span: 30, thickness: 20}` | cells along the surface; lattice planes |
+| `--length 100` | `length: 100` | residues, or unit cells when `--repeats` would be used (infinite chains) |
+
+The log says what was asked for and what was built, for example
+`(1 1 0): 30 A asked for; 6 layers of 5.314 A, 31.89 A`. The spacing of the
+layers is measured on the chains of the crystal, so it holds for every
+crystal definition. A recipe written with lengths gives the same files as one
+written with the counts the log names.
+
+`--section NAME` (`section: NAME` in a recipe) stands for the pairs of faces
+of a published cross-section. `polysacc list "crystal cross-sections"` prints
+them with their sources:
+
+| Crystal | Name | Chains | Faces and layers | Source |
+| --- | --- | --- | --- | --- |
+| `cellulose_Ibeta` | `fibril_36_hexagonal` | 36, in sheets of 3, 4, 5, 6, 6, 5, 4 and 3 | (1 0 0) 8, (1 1 0) 6, (1 -1 0) 7 | Gomes and Skaf 2012, doi:10.1002/jcc.22959 (the model of Ding and Himmel) |
+| `cellulose_Ibeta` | `fibril_36_diamond` | 36, six layers of six | (1 1 0) 6, (1 -1 0) 6 | Oehme et al. 2015, doi:10.1104/pp.114.254664 |
+
+```
+polysacc build crystal cellulose_Ibeta --section fibril_36_hexagonal --length 100 -p fibril
+```
+
+A cross-section is data of the crystal definition (`sections:`), so your own
+crystal file can name its own. Fibrils of 18 and 24 chains are built by giving
+the faces: (1 0 0) 6, (1 1 0) 4, (1 -1 0) 5 gives 18 chains in sheets of 2, 3,
+4, 4, 3 and 2; (1 0 0) 6, (1 1 0) 5, (1 -1 0) 6 gives 24 in sheets of 3, 4, 5,
+5, 4 and 3. They have no name here because no published figure of them has
+been checked against the build.
 
 #### A surface along z
 
@@ -455,9 +496,11 @@ structure:
   crystal: cellulose_Ibeta
   faces:                   # or  supercell: {na: 4, nb: 4, periodic: [true, true]}
                            # or  slab: {hkl: [1, 1, 0], width: 6, layers: 4}
-  - {hkl: [1, 1, 0], layers: 6}
+                           # or  section: fibril_36_hexagonal
+  - {hkl: [1, 1, 0], layers: 6}      # or  thickness: 30  (angstrom) in place of layers
   - {hkl: [1, -1, 0], layers: 6}
   dp: 20                   # or  repeats: 10  (with  periodic_chain: true  for infinite chains)
+                           # or  length: 100  (angstrom)
   up: [1, -1, 0]           # optional: this face looks along +z (a slab has its own face there)
 functionalize:
   steps:

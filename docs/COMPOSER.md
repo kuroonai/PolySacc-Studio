@@ -67,6 +67,7 @@ structure. Tutorials 13 and 14 are two complete examples.
 | `place` | `pinned`, or `region`, or nothing (placed at random in the whole box). |
 | `copies` | How many are placed at random (default 1). A pinned component is one copy. |
 | `identical` | `true`: every copy is the same structure. |
+| `bundle` | Several copies of a crystal side by side at given distances (see "Bundles"). |
 
 Copies are built anew, each with its own random numbers, when the component
 has anything random in it (a coil, a polysaccharide written by the
@@ -79,6 +80,50 @@ Counterions that a component's `functionalize` asks for stay next to their
 groups and belong to the component: they move with every copy. To have the
 counterions free in the solvent, leave `counterions` out and use
 `ions: {neutralize: true}`.
+
+## Bundles
+
+A bundle is one crystal repeated side by side, all with their chains along
+the same direction: the fibrils of a fibre, or crystallites next to each
+other. It is written on the component and stands for pinned components:
+
+```yaml
+components:
+- name: fibril
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    section: fibril_36_hexagonal
+    length: 40
+    periodic_chain: true
+  bundle: {count: 7, spacing: 48}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `count` | How many crystals (2 or more). |
+| `spacing` | Distance between the centres of neighbours, in angstrom. |
+| `pattern` | `hexagonal` (default): one in the middle, the others around it in rings, each with six neighbours. `square`: rows and columns. `row`: a line along x. |
+| `antiparallel` | `true`: every second crystal is turned over (by 180 degrees about x), so that its chains run the other way. In a square or a row all neighbours are opposite; in the hexagonal pattern the rows alternate. Default `false`. |
+| `center` | `[x, y]` of the middle of the bundle in the box, in angstrom. Needed only when the recipe gives the box a length along x or y; otherwise the box is fitted around the bundle (`box.padding`). |
+
+The crystals get the names `fibril_1`, `fibril_2`, ... in the order of their
+distance from the middle; regions (`above: fibril_3`) and the log use these
+names. The log lists what the bundle became, under "sizes and short forms".
+Each crystal is built and functionalized on its own, with its own random
+numbers, as copies are; their counterions stay with them.
+
+The spacing is not chosen for you: crystals that come closer to each other
+than the tolerance are refused with the two names and the distance. The
+width of one crystal is in the log of a build of it alone. With infinite
+chains the bundle is periodic along the chains and open sideways; water then
+fills the space between and around the crystals (`solvate`). A component
+with a bundle cannot have `copies` or `place`, and its crystal cannot be a
+slab or be turned with `up`.
+
+On the command line: `polysacc build crystal cellulose_Ibeta --section
+fibril_36_hexagonal --length 40 --periodic-chain --bundle 7 48`, with
+`--bundle-pattern` and `--antiparallel`.
 
 ## Placing
 
@@ -297,7 +342,10 @@ the first component. (With **One structure** there is no page System.)
 - A click on an atom selects its component. Colour **Component** in the 3D
   view gives each component its own colour.
 
-The recipe the window saves is the one the command line runs.
+The recipe the window saves is the one the command line runs. A recipe that
+was written by hand with a bundle, a named cross-section or sizes in angstrom
+is opened as what these stand for: the pinned crystals, the faces and the
+counts, which the window then shows and saves.
 
 ## Limits of this version
 

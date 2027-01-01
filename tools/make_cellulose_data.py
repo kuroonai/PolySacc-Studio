@@ -130,6 +130,44 @@ IBETA_FACES = [
         ],
     },
 ]
+# Cross-sections described in the literature, by the pairs of faces that bound
+# them. The numbers of layers were found by building: they are the ones that
+# give the arrangement the source shows (tests/test_crystal_sections.py).
+IBETA_SECTIONS = [
+    {
+        "id": "fibril_36_hexagonal",
+        "name": "36-chain fibril, hexagonal",
+        "chains": 36,
+        "layout": "eight sheets parallel to (1 0 0) with 3, 4, 5, 6, 6, 5, 4 and 3 chains",
+        "faces": [
+            {"hkl": [1, 0, 0], "layers": 8},
+            {"hkl": [1, 1, 0], "layers": 6},
+            {"hkl": [1, -1, 0], "layers": 7},
+        ],
+        "sources": [
+            {
+                **GOMES_2012,
+                "note": "Figure 1: 'Model proposed by Ding and Himmel for maize primary cell "
+                "wall elementary fibril ... This I-beta elementary fibril possesses 36 "
+                "cellulose chains'; the figure shows rows of 3, 4, 5, 6, 6, 5, 4 and 3 chains",
+            }
+        ],
+    },
+    {
+        "id": "fibril_36_diamond",
+        "name": "36-chain fibril, diamond",
+        "chains": 36,
+        "layout": "six layers of six chains between (1 1 0) and between (1 -1 0) faces",
+        "faces": [{"hkl": [1, 1, 0], "layers": 6}, {"hkl": [1, -1, 0], "layers": 6}],
+        "sources": [
+            {
+                **OEHME_2015,
+                "note": "Introduction: 'a diamond-like shape where two hydrophilic (110 and "
+                "1-10) faces are exposed' (citing Matthews et al. 2006), of the 36-chain model",
+            }
+        ],
+    },
+]
 IALPHA_FACES = [
     {
         "hkl": [1, 1, 0],
@@ -476,6 +514,7 @@ def main() -> None:
                     },
                 },
                 "faces": IBETA_FACES,
+                "sections": IBETA_SECTIONS,
             },
         ),
     )

@@ -2,6 +2,7 @@
 
 from polysacc.core.cancel import Cancelled, stoppable
 from polysacc.recipe.engines import EngineRun, available, minimization_commands, minimize
+from polysacc.recipe.explicit import bundle_points, explicit_crystal, explicit_recipe
 from polysacc.recipe.figure import (
     FORMATS,
     GEOMETRY_FORMATS,
@@ -40,6 +41,7 @@ from polysacc.recipe.run import (
     preview_layout,
     run,
     turned_rotation,
+    written_out,
 )
 from polysacc.recipe.scene import Scene
 from polysacc.recipe.settings import (
@@ -77,10 +79,13 @@ __all__ = [
     "Variation",
     "add_exposure",
     "available",
+    "bundle_points",
     "catalog",
     "check",
     "component_recipe",
     "expand",
+    "explicit_crystal",
+    "explicit_recipe",
     "figure_from_text",
     "find_program",
     "format_figure",
@@ -114,4 +119,5 @@ __all__ = [
     "sweep",
     "turned_rotation",
     "with_changes",
+    "written_out",
 ]

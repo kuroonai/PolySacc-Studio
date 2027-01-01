@@ -395,7 +395,7 @@ def test_sweep_expands_to_a_grid():
 @pytest.mark.parametrize(
     ("variation", "message"),
     [
-        ("structure.length=2,4", "structure.length is not in the recipe"),
+        ("structure.height=2,4", "structure.height is not in the recipe"),
         ("functionalize.steps.3.ds=0.1", "functionalize.steps.3 is not in the recipe"),
         ("structure.repeats=2,4", "exactly one of: dp, repeats"),
         ("structure.dp=4,4", "two runs would both be called dp-4"),

@@ -127,6 +127,15 @@ Linux): the four faults left from the audit of the figures, every key of the
 figure file and every option in the manual, a picture and the output in each of
 tutorials 1 to 14 (`docs/tutorials/figures/NN_*.yaml`), and the icon in the window,
 on the website, in the manual and in the Windows installer (`packaging/make_icon.py`).
+After 0.5.1 (not yet released; `CHANGELOG.md`, "Unreleased"), by the user's
+instruction of 2026-12-31 after Nanopolysaccharide Builder was read for the paper
+(`reference/FEATURES.md`): sizes in angstrom (`thickness`, `span`, `length`), named
+cross-sections of a crystal (`section`; `sections:` in the crystal definition, each
+with its source), and bundles of crystals (`bundle` on a component). All three are
+short forms that `recipe/explicit.py` writes out into counts, pairs of faces and
+pinned components before anything is built. Chosen by the user the same day and
+not started: crystals of chitin (this reverses "crystals stay cellulose-only" for
+chitin; it waits for the papers with the crystal structures).
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development

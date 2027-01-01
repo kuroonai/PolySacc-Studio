@@ -139,8 +139,29 @@ Crystal faces (surfaces of crystal models):
   (the hexagonal 36-chain model): not obtained.
 - Matthews et al., Carbohydr. Res. 2006, 341, 138-152 (PMID 16297893; DOI to be
   confirmed; the diamond-shaped 36-chain model): not obtained.
+- Fibrils of 18 and 24 chains (named cross-sections, asked for on 2026-12-31):
+  no figure of such a model has been checked against the build, so these
+  cross-sections have no name in `cellulose_Ibeta.yaml`; the layer counts that
+  give them are in `docs/CLI.md`. A source that shows the arrangement of the
+  chains is needed (for example Fernandes et al., PNAS 2011, 108, E1195, or a
+  later paper on the 18-chain fibril); none was read.
 - No statement about the surfaces of cellulose II or III_I was found in the
   collected papers; these crystals have no described faces.
+
+Chitin crystals (chosen by the user on 2026-12-31; nothing built yet). The
+coordinates of the chains are needed from the papers or their supporting
+information; none was downloaded:
+
+- alpha-chitin: Sikorski, Hori & Wada, Biomacromolecules 2009, 10, 1100-1105,
+  https://doi.org/10.1021/bm801251e: not open access.
+- beta-chitin, anhydrous: Nishiyama, Noishiki & Wada, Macromolecules 2011, 44,
+  950-957, https://doi.org/10.1021/ma102240r: not open access.
+- beta-chitin dihydrate: Sawada et al., PLoS ONE 2012, 7, e39376,
+  https://doi.org/10.1371/journal.pone.0039376: open access; not yet fetched
+  (only wanted if the hydrate is to be built).
+
+The coordinate files of chitin in `code/nanopolysaccharide-builder/` are under
+GPL-3 and are not used.
 
 Functionalization models:
 

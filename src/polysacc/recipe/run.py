@@ -72,6 +72,7 @@ from polysacc.export import (
 from polysacc.ff import assign, load_forcefield
 from polysacc.ff.load import forcefield_directory, water_files_directory
 from polysacc.io import write_gro, write_mmcif, write_pdb, write_xyz
+from polysacc.recipe.explicit import explicit_crystal, explicit_recipe, has_short_forms
 from polysacc.recipe.model import (
     BoxSpec,
     ChainSpec,
@@ -458,17 +459,21 @@ def _build(recipe: Recipe, registry: Registry) -> System:
                 **generated.record,
             }
         return add_end_group(built, registry)
+    structure, _ = explicit_crystal(structure, registry)
     cross_section: Supercell | Faces
     if structure.supercell is not None:
         cell = structure.supercell
         cross_section = Supercell(cell.na, cell.nb, cell.periodic)
     elif structure.slab is not None:
+        assert structure.slab.width is not None and structure.slab.layers is not None
         cross_section = slab(structure.slab.hkl, structure.slab.width, structure.slab.layers)
     else:
         assert structure.faces is not None
-        cross_section = Faces(
-            tuple(Face(face.hkl, face.layers) for face in structure.faces), structure.center
-        )
+        pairs = []
+        for face in structure.faces:
+            assert face.layers is not None
+            pairs.append(Face(face.hkl, face.layers))
+        cross_section = Faces(tuple(pairs), structure.center)
     return build_crystal(
         structure.crystal,
         cross_section,
@@ -659,11 +664,22 @@ def preview(recipe: Recipe, base: Path | str = ".") -> Result:
     return _run(recipe, Path(base), _resolve(Path(base), recipe.output), dry_run=False, write=False)
 
 
+def written_out(recipe: Recipe, base: Path | str = ".") -> Recipe:
+    """The recipe with its sizes in angstrom, named cross-sections and bundles
+    written out as counts, pairs of faces and pinned components: the form a
+    window shows, and the one every run works with. A recipe without any of
+    these is returned as it is, and its definitions are not read."""
+    if not has_short_forms(recipe):
+        return recipe
+    return explicit_recipe(recipe, _registry(recipe, Path(base)))[0]
+
+
 def preview_layout(recipe: Recipe, base: Path | str = ".") -> Result:
     """The pinned components of a system where the recipe puts them, in
     memory, also when they overlap: what a display shows while components
     are being arranged and the system cannot be put together yet. Packed
     components, solvent, ions and the force field are left out."""
+    recipe, _ = explicit_recipe(recipe, _registry(recipe, Path(base)))
     pinned = tuple(c for c in recipe.components if c.place.pinned is not None)
     if not pinned:
         raise RecipeError("there is no pinned component to show")
@@ -975,11 +991,15 @@ def _compose(
 
 def _run(recipe: Recipe, base: Path, directory: Path, *, dry_run: bool, write: bool) -> Result:
     registry = _registry(recipe, base)
+    # the log shows the recipe as it was written; the work is done with its
+    # sizes, named cross-sections and bundles written out
+    log = _header(recipe, dry_run)
+    recipe, written_out = explicit_recipe(recipe, registry)
     problems = check(recipe, registry)
     if problems:
         raise RecipeError("the recipe cannot be run:\n" + "\n".join(f"  {p}" for p in problems))
-
-    log = _header(recipe, dry_run)
+    if written_out:
+        log += ["sizes and short forms:", *("  " + line for line in written_out), ""]
     if dry_run:
         for prefix, part in _parts(recipe):
             if prefix:
@@ -1350,6 +1370,18 @@ def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
                 {"hkl": list(face.hkl), "character": face.character, "note": face.note}
                 for face in crystal.faces
             ],
+            # cross-sections the literature describes, by name
+            "sections": [
+                {
+                    "id": entry.id,
+                    "name": entry.name,
+                    "chains": entry.chains,
+                    "layout": entry.layout,
+                    "faces": [[*face.hkl, face.layers] for face in entry.faces],
+                    "center": list(entry.center),
+                }
+                for entry in crystal.sections
+            ],
         }
     forcefields = {}
     for key in sorted(registry.forcefields):
@@ -1441,6 +1473,15 @@ def catalog(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
         + "]"
         for crystal in registry.crystals.values()
         for face in crystal.faces
+    ]
+    listing["crystal cross-sections"] = [
+        f"{crystal.id} {entry.id}: {entry.name}, {entry.chains} chains"
+        + (f" ({entry.layout})" if entry.layout else "")
+        + " ["
+        + "; ".join(source.doi or source.url or "" for source in entry.sources)
+        + "]"
+        for crystal in registry.crystals.values()
+        for entry in crystal.sections
     ]
     listing["engines"] = sorted(ENGINES)
     return listing

@@ -424,6 +424,28 @@ class CrystalFace(_Model):
     sources: list[Source] = Field(min_length=1)
 
 
+class SectionFace(_Model):
+    """A pair of opposite faces of a named cross-section and the chain layers between them."""
+
+    hkl: tuple[int, int, int]
+    layers: int = Field(ge=1)
+
+
+class CrystalSection(_Model):
+    """A cross-section that the literature describes, under a name: the pairs
+    of faces that bound it, as a recipe would list them. ``chains`` is the
+    number of chains it holds and ``layout`` says how they are arranged; a
+    test builds the section and counts."""
+
+    id: Identifier
+    name: str
+    chains: int = Field(ge=1)
+    layout: str | None = None
+    faces: list[SectionFace] = Field(min_length=2)
+    center: tuple[float, float] = (0.0, 0.0)
+    sources: list[Source] = Field(min_length=1)
+
+
 class CrystalDef(_Model):
     kind: Literal["crystal"]
     id: Identifier
@@ -437,6 +459,7 @@ class CrystalDef(_Model):
     hydroxyl_orientation: HydroxylOrientation | None = None
     reference_values: dict[Identifier, ReferenceValue] = Field(default_factory=dict)
     faces: list[CrystalFace] = Field(default_factory=list)
+    sections: list[CrystalSection] = Field(default_factory=list)
     note: str | None = None
 
     @model_validator(mode="after")
@@ -447,6 +470,9 @@ class CrystalDef(_Model):
             parse_symmetry_operation(op)
         if not self.asymmetric_unit:
             raise ValueError(f"crystal {self.id}: the asymmetric unit is empty")
+        names = [section.id for section in self.sections]
+        if len(set(names)) != len(names):
+            raise ValueError(f"crystal {self.id}: two sections have the same id")
         if self.hydroxyl_orientation is not None:
             labels = {entry.label for entry in self.asymmetric_unit}
             unknown = set(self.hydroxyl_orientation.donors_by_label) - labels

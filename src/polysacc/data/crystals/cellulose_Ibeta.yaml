@@ -105,3 +105,34 @@ faces:
   - {doi: 10.1104/pp.114.254664, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4424011', citation: 'Oehme,
       Downton, Doblin, Wagner, Gidley, Bacic, Plant Physiol. 2015, 168, 3-17', note: 'Introduction: a
       square shape ''in which the hydrophobic (100) and hydrophilic (010) faces are exposed to solvent'''}
+sections:
+- id: fibril_36_hexagonal
+  name: 36-chain fibril, hexagonal
+  chains: 36
+  layout: eight sheets parallel to (1 0 0) with 3, 4, 5, 6, 6, 5, 4 and 3 chains
+  faces:
+  - hkl: [1, 0, 0]
+    layers: 8
+  - hkl: [1, 1, 0]
+    layers: 6
+  - hkl: [1, -1, 0]
+    layers: 7
+  sources:
+  - {doi: 10.1002/jcc.22959, citation: 'Gomes, Skaf, J. Comput. Chem. 2012, 33, 1338-1346', note: 'Figure
+      1: ''Model proposed by Ding and Himmel for maize primary cell wall elementary fibril ... This I-beta
+      elementary fibril possesses 36 cellulose chains''; the figure shows rows of 3, 4, 5, 6, 6, 5, 4
+      and 3 chains'}
+- id: fibril_36_diamond
+  name: 36-chain fibril, diamond
+  chains: 36
+  layout: six layers of six chains between (1 1 0) and between (1 -1 0) faces
+  faces:
+  - hkl: [1, 1, 0]
+    layers: 6
+  - hkl: [1, -1, 0]
+    layers: 6
+  sources:
+  - {doi: 10.1104/pp.114.254664, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4424011', citation: 'Oehme,
+      Downton, Doblin, Wagner, Gidley, Bacic, Plant Physiol. 2015, 168, 3-17', note: 'Introduction: ''a
+      diamond-like shape where two hydrophilic (110 and 1-10) faces are exposed'' (citing Matthews et
+      al. 2006), of the 36-chain model'}

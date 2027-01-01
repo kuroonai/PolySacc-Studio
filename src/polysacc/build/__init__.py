@@ -2,7 +2,17 @@
 
 from polysacc.build.cell import place_in_cell
 from polysacc.build.chain import build_chain
-from polysacc.build.crystal import Face, Faces, Supercell, build_crystal, slab
+from polysacc.build.crystal import (
+    Face,
+    Faces,
+    Supercell,
+    build_crystal,
+    chain_repeat,
+    layer_spacing,
+    section,
+    slab,
+    slab_lengths,
+)
 from polysacc.build.glycan import (
     Coil,
     CoilError,
@@ -54,15 +64,19 @@ __all__ = [
     "build_chain",
     "build_crystal",
     "build_glycan",
+    "chain_repeat",
     "find_linkage",
     "format_sequence",
     "free_slice",
     "generate",
+    "layer_spacing",
     "parse_fragment",
     "parse_sequence",
     "place",
     "place_in_cell",
+    "section",
     "slab",
+    "slab_lengths",
     "slice_zones",
     "solvate",
 ]

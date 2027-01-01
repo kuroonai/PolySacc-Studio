@@ -112,15 +112,17 @@ def turn(system: System, rotation: Sequence[float]) -> System:
     if not any(abs(float(angle)) > 1e-12 for angle in rotation):
         return system
     matrix = Rotation.from_euler("xyz", list(rotation), degrees=True).as_matrix()
+    bond_image = system.bond_image
     if system.box is not None:
         for axis, periodic in enumerate(system.box.periodic):
             vector = np.asarray(system.box.matrix, dtype=float)[axis]
             turned = matrix @ vector
-            if (
-                periodic
-                and min(float(np.abs(turned - vector).max()), float(np.abs(turned + vector).max()))
-                > 1e-6
-            ):
+            if periodic and float(np.abs(turned + vector).max()) <= 1e-6:
+                # the box vector now points the other way: a bond that went to the
+                # next image along it goes to the one before
+                bond_image = bond_image.copy()
+                bond_image[:, axis] *= -1
+            elif periodic and float(np.abs(turned - vector).max()) > 1e-6:
                 raise PlacementError(
                     f"a structure that is periodic along {AXES[axis]} cannot be turned by "
                     f"{tuple(float(a) for a in rotation)} degrees: its box vector along "
@@ -129,7 +131,7 @@ def turn(system: System, rotation: Sequence[float]) -> System:
                 )
     centre = _centre(system.xyz)
     xyz = (system.xyz - centre) @ matrix.T + centre
-    return replace(system, xyz=xyz, provenance=dict(system.provenance))
+    return replace(system, xyz=xyz, bond_image=bond_image, provenance=dict(system.provenance))
 
 
 def compose_box(

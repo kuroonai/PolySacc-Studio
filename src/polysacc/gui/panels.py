@@ -428,6 +428,18 @@ class StructurePanel(QGroupBox):
             self.face_menu.addSeparator()
         other = self.face_menu.addAction("Other faces (set h, k, l in the row)")
         other.triggered.connect(lambda _checked=False: self.add_face((1, 0, 0), 4))
+        entry = self._options["crystals"].get(self.crystal.currentData())
+        # a cross-section with a name is shown as its pairs of faces; one that is
+        # not centred on the first chain cannot be, and is left to the recipe file
+        named = [s for s in (entry or {}).get("sections", []) if not any(s["center"])]
+        if named:
+            self.face_menu.addSeparator()
+        for section in named:
+            action = self.face_menu.addAction(f"All faces of: {section['name']}")
+            action.setToolTip(section["layout"] or f"{section['chains']} chains")
+            action.triggered.connect(
+                lambda _checked=False, faces=section["faces"]: self.set_faces(faces)
+            )
         self.face_menu.setToolTipsVisible(True)
 
     def defaults(self, crystal: str | None = None) -> dict[str, Any]:
@@ -468,6 +480,12 @@ class StructurePanel(QGroupBox):
             box.valueChanged.connect(self.changed)
             self.faces.setCellWidget(row, column, box)
         self.changed.emit()
+
+    def set_faces(self, faces: list[list[int]]) -> None:
+        """Replace the rows by these pairs of faces: h, k, l and layers each."""
+        self.faces.setRowCount(0)
+        for h, k, l, layers in faces:  # noqa: E741
+            self.add_face((h, k, l), layers)
 
     def _remove_face(self) -> None:
         if not self.faces.rowCount():

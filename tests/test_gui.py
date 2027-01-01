@@ -1864,3 +1864,35 @@ def test_a_unit_or_side_chain_without_its_residues_is_not_taken(window):
         editor.set_value("DGalpa1-6")
         dialog.accept()
         assert dialog.result() == QDialog.DialogCode.Accepted
+
+
+def test_named_cross_sections_and_short_forms_in_the_window(window, tmp_path):
+    """The menu "Add faces" sets all faces of a named cross-section, and a recipe
+    written with a cross-section, lengths or a bundle opens as what it stands for."""
+    menu = {action.text(): action for action in window.structure.face_menu.actions()}
+    menu["All faces of: 36-chain fibril, hexagonal"].trigger()
+    assert [(face.hkl, face.layers) for face in window.recipe().structure.faces] == [
+        ((1, 0, 0), 8),
+        ((1, 1, 0), 6),
+        ((1, -1, 0), 7),
+    ]
+    crystal = {
+        "type": "crystal",
+        "crystal": "cellulose_Ibeta",
+        "section": "fibril_36_diamond",
+        "length": 26.0,
+    }
+    import yaml
+
+    path = tmp_path / "short.yaml"
+    path.write_text(yaml.safe_dump({"kind": "recipe", "structure": crystal}), encoding="utf-8")
+    assert window.open_recipe(path)
+    structure = window.recipe().structure
+    assert structure.section is None and structure.dp == 6 and len(structure.faces) == 2
+    assert "written out" in window.statusBar().currentMessage()
+
+    crystal.update(length=20.0, periodic_chain=True)
+    bundle = {"name": "fibril", "structure": crystal, "bundle": {"count": 3, "spacing": 50.0}}
+    path.write_text(yaml.safe_dump({"kind": "recipe", "components": [bundle]}), encoding="utf-8")
+    assert window.open_recipe(path)
+    assert [c.name for c in window.recipe().components] == ["fibril_1", "fibril_2", "fibril_3"]

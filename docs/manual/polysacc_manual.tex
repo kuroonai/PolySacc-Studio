@@ -1208,6 +1208,29 @@ faces are different choices: (110) and ($\bar{1}\bar{1}$0) put opposite sides of
 crystal on top. Indices in proportion name the same face, so (200) is (100). The
 face must be a free face of the structure.
 
+\textbf{Sizes in \AA{} and named cross-sections.} A crystal is made of whole chains
+and whole residues, so its size is a count. Where a length is more convenient, give it
+in \AA{} and the program takes the smallest count that reaches it: the thickness
+between two faces (\code{thickness: 35} in place of \code{layers}; \code{--face 1 1 0
+35A}), the width and thickness of a slab (\code{span}, \code{thickness};
+\code{--slab 1 1 0 30A 20A}) and the length of the chains (\code{length: 100} in place
+of \code{dp} or \code{repeats}; \code{--length 100}). The log says what was asked for
+and what was built, for example \code{(1 1 0): 30 A asked for; 6 layers of 5.314 A,
+31.89 A}.
+
+A \emph{named cross-section} stands for the pairs of faces of a published model
+(\code{section:} in a recipe, \code{--section}, and the entries \menu{All faces of}
+in the menu \menu{Add faces} of the window). For cellulose \Ibeta{} there are two
+fibrils of 36 chains: \code{fibril\_36\_hexagonal}, eight sheets of 3, 4, 5, 6, 6, 5,
+4 and 3 chains between (100), (110) and (1$\bar{1}$0) faces (the model of Ding and
+Himmel as drawn by Gomes and Skaf, doi:10.1002/jcc.22959), and
+\code{fibril\_36\_diamond}, six layers of six chains between (110) and (1$\bar{1}$0)
+faces (Oehme and co-workers, doi:10.1104/pp.114.254664).
+\code{polysacc list "crystal cross-sections"} prints them with their sources. Fibrils
+of 18 and 24 chains are built by giving the faces: (100) 6, (110) 4, (1$\bar{1}$0) 5
+gives 18 chains in sheets of 2, 3, 4, 4, 3 and 2; (100) 6, (110) 5, (1$\bar{1}$0) 6
+gives 24 in sheets of 3, 4, 5, 5, 4 and 3.
+
 \textbf{Build a slab.} A slab continues without end along the surface and has the
 chosen face and its opposite as its only surfaces (\menu{Surface slab} on the
 Structure page, \code{--slab H K L WIDTH LAYERS}, \code{slab:} in a recipe). Any face
@@ -2098,6 +2121,9 @@ Key & Meaning \\
   box \\
 \code{copies} & how many are placed at random (default 1) \\
 \code{identical} & every copy is the same structure (default no) \\
+\code{bundle} & a crystal repeated side by side: \code{count}, \code{spacing} (\AA{}
+  between the centres of neighbours), \code{pattern} (\code{hexagonal}, \code{square}
+  or \code{row}), \code{antiparallel}, \code{center} \\
 \midrule
 \code{box} & \code{x}, \code{y}, \code{z}: the lengths along the directions in which
   no component is periodic \\
@@ -2132,6 +2158,23 @@ build stops and says how many were placed. A component with anything random in i
 coil, a polysaccharide written by the generator, a random substitution) is built
 anew for every copy, so the chains of a solution differ; \code{identical: true}
 places copies of one structure.
+
+\paragraph{Bundles.} A bundle is one crystal repeated side by side with the chains
+along the same direction: the fibrils of a fibre, or crystallites next to each other.
+\code{bundle: \{count: 7, spacing: 48\}} on a component stands for seven pinned
+components named after it (\code{fibril\_1} to \code{fibril\_7}, in the order of their
+distance from the middle). The pattern is \code{hexagonal} (one in the middle, the
+others around it in rings; the default), \code{square} or \code{row}. With
+\code{antiparallel: true} every second crystal is turned over, so that its chains run
+the other way. The spacing is yours to choose: crystals that come closer than the
+tolerance are refused with their names and the distance. The box is fitted around the
+bundle; when the recipe gives the box a length along $x$ or $y$, \code{center: [x, y]}
+says where the middle of the bundle goes. Each crystal is built and functionalized on
+its own, as copies are. A component with a bundle has no \code{copies} or
+\code{place}, and its crystal is not a slab and is not turned with \code{up}. On the
+command line: \code{--bundle COUNT SPACING}, \code{--bundle-pattern},
+\code{--antiparallel}. The window opens such a recipe as the pinned crystals it
+stands for.
 
 \paragraph{Regions} are ranges along $z$, the height of the box: two heights
 (\code{z: [20, 60]}), the space between two pinned components
@@ -2933,11 +2976,19 @@ Option & Meaning \\
 \endhead
 \multicolumn{2}{@{}l}{\textbf{build crystal CRYSTAL}} \\
 \code{--face H K L LAYERS} & a pair of opposite faces with LAYERS chain layers between
-  them; repeat for each pair \\
+  them; repeat for each pair. \code{35A} in place of LAYERS is a thickness in \AA \\
+\code{--section NAME} & a named cross-section, for example
+  \code{fibril\_36\_hexagonal} (Chapter~\ref{sec:build}) \\
+\code{--length X} & length of the chains in \AA, in place of \code{--dp} or
+  \code{--repeats} \\
+\code{--bundle COUNT SPACING} & COUNT copies of the crystal side by side, SPACING \AA{}
+  apart; \code{--bundle-pattern hexagonal}, \code{square} or \code{row};
+  \code{--antiparallel} (Chapter~\ref{sec:system}) \\
 \code{--supercell NA NB} & a block of unit cells; \code{--periodic-a},
   \code{--periodic-b} make it periodic sideways \\
 \code{--slab H K L WIDTH LAYERS} & a slab with this face as its surface, looking
-  along $+z$ (Section~\ref{sec:slab}) \\
+  along $+z$ (Section~\ref{sec:slab}); WIDTH and LAYERS may be lengths in \AA,
+  written with an A \\
 \code{--up H K L} & turn the crystal so that this face looks along $+z$ \\
 \code{--padding X} & empty space on each open side of the box in \AA \\
 \code{--coil DEGREES} & for \code{build chain}: a random coil; each linkage torsion is
@@ -3085,11 +3136,14 @@ Key & Meaning and default \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{structure}, with \code{type: crystal}} \\
 \code{crystal} & the allomorph, for example \code{cellulose\_Ibeta} \\
-\code{faces}, \code{supercell}, \code{slab} & the cross-section; give exactly one
-  (Chapter~\ref{sec:build}) \\
-\code{dp} or \code{repeats} & the length: residues per chain, or unit cells along the
-  chain \\
-\code{periodic\_chain} & \code{true} for infinite chains (needs \code{repeats}) \\
+\code{faces}, \code{supercell}, \code{slab}, \code{section} & the cross-section; give
+  exactly one (Chapter~\ref{sec:build}). A face has \code{layers} or a
+  \code{thickness} in \AA; a slab has \code{width} or \code{span}, and \code{layers}
+  or \code{thickness} \\
+\code{dp}, \code{repeats} or \code{length} & the length: residues per chain, unit
+  cells along the chain, or \AA \\
+\code{periodic\_chain} & \code{true} for infinite chains (needs \code{repeats} or
+  \code{length}) \\
 \code{up} & the face that looks along $+z$ \\
 \code{padding} & empty space on each open side of the box (default 10\A) \\
 \midrule

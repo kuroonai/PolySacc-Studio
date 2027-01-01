@@ -83,6 +83,7 @@ from polysacc.recipe import (
     save_settings,
     stoppable,
     turned_rotation,
+    written_out,
 )
 
 RECIPE_FILTER = "Recipe files (*.yaml *.yml);;All files (*)"
@@ -1497,7 +1498,9 @@ class MainWindow(QMainWindow):
 
     def open_recipe(self, path: Path) -> bool:
         try:
-            recipe = load_recipe(path)
+            asked = load_recipe(path)
+            # the form has counts, pairs of faces and pinned components only
+            recipe = written_out(asked, Path(path).parent)
         except ERRORS as error:
             self._failed(str(error))
             return False
@@ -1511,7 +1514,15 @@ class MainWindow(QMainWindow):
         self.path = Path(path)
         self._set_modified(False)
         self._remember(self.path)
-        self.statusBar().showMessage(f"Opened {path}")
+        self.statusBar().showMessage(
+            f"Opened {path}"
+            + (
+                ""
+                if recipe == asked
+                else "; its sizes in angstrom, named cross-sections and bundles are shown "
+                "written out"
+            )
+        )
         try:
             shown = self.recipe().model_dump(mode="json")
         except ERRORS:

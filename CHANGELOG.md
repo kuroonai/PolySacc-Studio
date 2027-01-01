@@ -5,6 +5,24 @@ All notable changes to PolySacc Studio. Versions follow
 
 ## Unreleased
 
+- Sizes in angstrom: the thickness between two faces (`thickness`,
+  `--face 1 1 0 35A`), the width and thickness of a slab (`span`,
+  `thickness`) and the length of the chains (`length`, `--length`) can be
+  given as lengths. The program takes the smallest number of layers, cells or
+  residues that reaches the length and says so in the log.
+- Named cross-sections of a crystal (`section`, `--section`; `sections:` in a
+  crystal definition): for cellulose I-beta the 36-chain fibril with hexagonal
+  and with diamond cross-section, each with its source. In the window they are
+  in the menu "Add faces".
+- Bundles: a crystal repeated side by side (`bundle` on a component,
+  `--bundle COUNT SPACING`), hexagonal, square or in a row, all parallel or
+  every second one turned over.
+- Fault corrected: a structure that was turned in a system of several
+  components so that a periodic direction with bonds across the box was
+  reversed (infinite chains along x turned by 180 degrees about y or z, or
+  along z about x) kept, for each such bond, the image on the wrong side,
+  which the CHARMM image patches are written from. The image now turns with
+  the structure. A slab turned about x, its chains along x, was not affected.
 - Manual and website: the pictures of the window were taken again with the
   current program, so that they show the tab Figure and the button
   "Figure...".
