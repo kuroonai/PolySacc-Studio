@@ -47,6 +47,12 @@ rounding. A second comparison, of runs of three consecutive lines, exact and
 with the names of variables replaced, finds none in common with any
 reference code.
 
+On 2026-12-31 Nanopolysaccharide Builder (GPL-3.0; commit f17a265, 1,499
+files) was added under `reference/code/` for the comparison in the paper, and
+both comparisons were repeated: no line of ours occurs in it, the count stays
+at 23 of 14,183, and there is still no run of three lines. It was read after
+the program was written, and nothing of it was used.
+
 Result on 2026-12-19: 7,892 lines of ours were compared; 14 occur in
 CelluloseForge and 5 in Cellulose Modeler (some in both), none in the others.
 They are lines such as `directory.mkdir(parents=True, exist_ok=True)`,
@@ -69,6 +75,7 @@ images) from every one of them.
 | Cellulose Modeler 0.8.0 | MIT | The idea of a seeded, reproducible choice of sites and of a surface model for C6 groups. Its transcriptions of cellulose II and III_I were compared with the papers as a check. | No code. Our II and III_I files are our own transcriptions of the printed tables. |
 | Nanocraft 1.0.0 | MIT | The design of placing groups: amounts capped by the sites available, evenly spread choice of sites, a group placed in a local outward frame and turned until it fits, a site skipped when nothing fits. | No code. The design was written anew for a bonded, periodic, residue-based model. |
 | functionalizedCellulose | none (all rights reserved) | Read only as a record of a workflow. Nothing taken. | No. |
+| Nanopolysaccharide Builder (commit f17a265) | GPL-3.0 | Read on 2026-12-31 for the comparison in the paper, after the program was written. Nothing taken. | No. |
 | AmberTools 26, LEaP source | GPL-3.0 | Read to learn two rules that the AMBER file format depends on: which atoms get an improper term, and how a water molecule is written (a third bond, no angle). Both are behaviour that a compatible file must reproduce. | No code. The rules are described in `docs/FORCEFIELDS.md` and `docs/EXPORT.md` with the place they were read. |
 
 GPL code may be read. What the GPL forbids is distributing a work that

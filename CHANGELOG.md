@@ -12,6 +12,10 @@ All notable changes to PolySacc Studio. Versions follow
   repeated for version 0.5.1 (23 of 14,183 lines in common, single lines of
   general use; no run of three consecutive lines). The turning of the camera
   uses the rotation of SciPy; the result is the same to rounding.
+- Reference material: Nanopolysaccharide Builder was read for the comparison
+  with other tools (`reference/FEATURES.md`, `reference/INVENTORY.md`); the
+  comparison of the source with the reference codes, repeated with it, is
+  unchanged.
 
 ## 0.5.1 (2026-12-27)
 

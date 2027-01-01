@@ -61,6 +61,27 @@ boundaries, and its facets are Cartesian cubic families.
 a workflow: remove the hydroxyl H, bond the linker carbon to the oxygen, fix the
 oxygen charge, generate a density series.
 
+**Nanopolysaccharide Builder** (added 2026-12-31; static read of commit
+f17a265 and of its manual, after PolySacc Studio was written). A graphical
+program (PySide, with VMD-Python, psfgen and AmberTools behind it; Linux and
+macOS, GPL-3) that builds cellulose I-alpha, I-beta and II and alpha- and
+beta-chitin in fixed cross sections (hexagon of 18, 24 or 36 chains, square,
+rectangle, parallelogram), bundles of 4 or 7 crystallites, and a chitosan
+chain, with finite or infinite chains. It is the one earlier tool that writes
+a topology for a modified crystal: carboxylate at C6 (with a share of
+protonated groups from a pH and a pKa of 3.25) and sulfate at C6 on chosen
+crystal planes of the outer chains, and deacetylation of chitin, to a charge
+density in mmol/g, with the achieved value reported. The sites are drawn with
+`random` without a seed. The CHARMM36 topology comes from psfgen with residues
+added to a copy of the topology file (PSF), the GLYCAM06j-1 one from LEaP
+(PRMTOP; carboxylate only). Counterions and water are not added by the program;
+example scripts for VMD and LEaP do it. GROMACS files are made by the user
+with TopoTools in VMD.
+
+Of the gaps listed below, it covers 3 (for C6), 6 (for the carboxylate), 7 (for
+its two groups), 9 (chitin crystals) and 11, which the list, written on
+2026-12-16 without this tool, says nobody does.
+
 ## Gaps that PolySacc Studio has to fill
 
 No existing tool does any of the following:

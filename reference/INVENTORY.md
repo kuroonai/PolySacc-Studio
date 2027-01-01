@@ -16,6 +16,7 @@ or transcribed data. **NONE** = no license granted, ideas only.
 | CelluloseForge | code (Python) | https://github.com/askforarun/cellulose-forge | v1.1.0 source zip, tag commit `1bb82d8`; SHA-1 `8920643d85bfac527468074090733f4dfb1db987` | **GPL-3.0-or-later** | `code/cellulose-forge/cellulose-forge-1.1.0/` | already present (extracted in place) |
 | Cellulose Modeler | code (Python) | https://github.com/andre-aracaetano/cellulose-modeler | v0.8.0, commit `f9a15997b95e13e0b4073bb9d5a4b79927621a18` (2026-10-19) | MIT | `code/cellulose-modeler/` | downloaded (git clone) |
 | Nanocraft | code (Python, Jupyter) | https://github.com/jgrll/Nanocraft/ | v1.0.0, commit `84e57715692c27c93cb1026f8e8245739bb35717` (2026-12-15) | MIT | `code/Nanocraft/` | downloaded (git clone) |
+| Nanopolysaccharide Builder (NPB) | code (Python, GUI; needs VMD-Python, psfgen, AmberTools) | https://github.com/Hugo-Wan/Nanopolysaccharide-Builder | `main`, commit `f17a2653b37f087d2ecc486d33f5ee8ac68e01b6` (2025-09-22); tags up to v1.1.7 | **GPL-3.0** | `code/nanopolysaccharide-builder/` | downloaded (git clone, 2026-12-31) |
 | functionalizedCellulose | code (Python 2 scripts) | https://github.com/jordancaraballo/functionalizedCellulose | commit `1bbd48be275706b8030f8f92e93dcdf20f080d22` (2019-09-04) | **NONE** (no license file or statement anywhere in the tree) | `code/functionalizedCellulose/` | downloaded (git clone) |
 | Packmol | program (optional packer for the solvent; run as installed, no code of it is used or included) | https://m3g.github.io/packmol/ ; https://github.com/m3g/packmol ; paper https://doi.org/10.1002/jcc.21224 | checked with 100.4.0 (conda-forge), 2026-12-19 | MIT | none (installed by the user; in WSL here: conda environment `packmol`) | not collected: external program only |
 
@@ -27,6 +28,10 @@ Notes
 - CelluloseForge's crystallographic JSON files are transcribed from
   Cellulose-Builder, so they inherit the GPL question. Use the COD CIFs and the
   primary papers instead (see Structures).
+- Nanopolysaccharide Builder was added on 2026-12-31, after the program was
+  written, for the comparison in the paper; nothing of it was used. Its
+  `topology/charmm36/top_all36_carb.rtf` is a changed copy of the CHARMM file
+  (added residues such as BGLS, BGLA, BGLD); do not take it for the original.
 - functionalizedCellulose depends on Wolffia classes that are not in its repo.
 - The Cellulose-Builder archive bundles `top_all36_carb.rtf` (CHARMM, v1.98,
   2011-07-20). It is superseded by the Feb 2026 toppar below.
@@ -37,6 +42,8 @@ Notes
 |---|---|---|---|---|---|
 | Cellulose-Builder (Gomes & Skaf, J. Comput. Chem. 2012, 33, 1338) | paper | https://doi.org/10.1002/jcc.22959 | publisher copyright | `papers/cellulose-builder/J Comput Chem - 2012 - Gomes - Cellulose‐Builder  A toolkit for building crystalline structures of cellulose.pdf` | already present |
 | Nanocraft (Grill et al., ChemRxiv 2026) | preprint | https://doi.org/10.26434/chemrxiv.15009532/v1 | see ChemRxiv page | `papers/nanocraft/chemrxiv.15009532_v1.pdf` | already present |
+| CelluloseForge (Sridhar & Bajada, ChemRxiv 2026, posted 2026-11-09) | preprint | https://doi.org/10.26434/chemrxiv.15011884/v1 | CC-BY 4.0 | none in the repository (supplied by the owner on 2026-12-31; kept with the paper) | read |
+| Nanopolysaccharide Builder manual | docs | in repo | GPL-3.0 | `code/nanopolysaccharide-builder/manual.pdf` | downloaded (with clone) |
 | Nanocraft user guide | docs | in repo | MIT | `code/Nanocraft/docs/Nanocraft_User_Guide_release.pdf` | downloaded (with clone) |
 | Cellulose Modeler citation file | citation | https://github.com/andre-aracaetano/cellulose-modeler/blob/main/CITATION.cff | MIT | `code/cellulose-modeler/CITATION.cff` | downloaded (with clone) |
 | Cellulose Iβ structure (Nishiyama, Langan, Chanzy, J. Am. Chem. Soc. 2002, 124, 9074) | paper | https://doi.org/10.1021/ja0257319 | publisher copyright (ACS) | `papers/cellulose-structures/ja0257319.pdf`, SHA-1 `4590674984b10a90ca7a5387d63d15734c7e0359` | already present (supplied by the project owner, 2026-12-16) |
@@ -106,6 +113,13 @@ working copies were moved to `papers/cellulose-structures/`, which is
 git-ignored. The copies committed to `main` are still in the git history.
 
 Not attempted or not obtainable automatically. Nothing was worked around.
+
+Tools:
+
+- Nanopolysaccharide Builder: Wan et al., J. Chem. Inf. Model. 2025, 65, 11915,
+  https://doi.org/10.1021/acs.jcim.5c01204: not open access; only the abstract
+  was read (2026-12-31). The program is described here from its repository and
+  manual.
 
 Force-field papers:
 
