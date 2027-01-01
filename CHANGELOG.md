@@ -3,6 +3,20 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
+## 0.7.1 (2027-01-01)
+
+A correction release; the program is that of 0.7.0.
+
+- Tutorial 18: in the commands of the page, `--seed 1` stood on `polysacc
+  export`, which has no such option; it belongs on `polysacc build`. The
+  release run of 0.7.0 found it when it ran the tutorials with the installed
+  program. Version 0.7.0 was already on PyPI with the old page in its source
+  archive, which is why this has a number of its own.
+- A new test gives every command printed in the README, the pages under
+  `docs/` and `website/`, the tutorials and the manual to the argument
+  parser, so that an option that does not exist is found before a release.
+  All other printed commands passed it.
+
 ## 0.7.0 (2027-01-01)
 
 - Crystals of chitin: `chitin_alpha` (Sikorski, Hori, Wada, Biomacromolecules
