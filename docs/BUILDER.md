@@ -380,4 +380,8 @@ straight, 279 A with a spread of 15 degrees, 165 A with 30, 155 A with 60
 - Linkages from a position other than 1 (ketoses, sialic acids) and 1<->1.
 - Ends other than `-OH` and `-OME` (for example `-OtBu`, or a glycoside of
   an amino acid).
-- Crystal packings of polysaccharides other than cellulose.
+- Crystal packings of polysaccharides other than cellulose and chitin.
+- alpha-chitin with both positions of O6 in one crystal (the article proposes
+  that they alternate between chains; `chitin_alpha` and `chitin_alpha_O6B`
+  have one position each).
+- Descriptions from the literature of the faces of the chitin crystals.

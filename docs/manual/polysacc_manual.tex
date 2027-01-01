@@ -66,7 +66,7 @@
 \vspace{0.6cm}
 {\Large User manual\par}
 \vspace{0.4cm}
-{\large Version 0.6.0 (December 2026)\par}
+{\large Version 0.7.0 (January 2027)\par}
 \vspace{1.2cm}
 \includegraphics[width=0.94\textwidth]{cover.png}\par
 \vspace{0.3cm}
@@ -115,7 +115,9 @@ follow a complete worked example & the tutorials in \code{docs/tutorials} \\
 
 Text in \code{this type} is typed as it stands or is the name of a file; \menu{this
 type} is a menu, a button or a field of the window. Lengths are in \AA ngstr\"om
-(1\A\ = 0.1~nm) throughout, in the window, the recipes and the options.
+(1\A\ = 0.1~nm) throughout this manual. A number alone, in a recipe or an option, is
+in \AA; a length may also be written in nanometres (\code{3.5 nm}), and the window
+shows lengths in either unit (Section~\ref{sec:units}).
 
 \subsection{Terms used}
 
@@ -154,14 +156,22 @@ Seed & the number that fixes every random choice; the same seed gives the same f
 \subsection{What works in this version}
 
 Cellulose is the supported case from start to finish: crystals, surfaces, groups,
-force fields, files and pictures. Other polysaccharides are built as single molecules.
+force fields, files and pictures. Chitin has crystals as well (since version 0.7.0).
+Other polysaccharides are built as single molecules.
 
 \begin{itemize}
 \item \textbf{Cellulose crystals} of any size from published crystal structures:
   \Ialpha, \Ibeta, II and III$_\mathrm{I}$. Cross-sections bounded by chosen crystal
   faces, finite crystals, and crystals with infinite (periodic) chains. Slabs with a
   chosen crystal face as their surface, and any crystal turned so that a chosen face
-  looks along $z$, for simulations of a surface.
+  looks along $z$, for simulations of a surface. A cross-section can also be written
+  sheet by sheet, as the number of chains in each sheet, and fibrils of 18, 24 and 36
+  chains are ready-made (Section~\ref{sec:sections}).
+\item \textbf{Chitin crystals} (since version 0.7.0; Section~\ref{sec:chitin}):
+  $\alpha$-chitin and $\beta$-chitin from the deposited diffraction structures,
+  handled like the cellulose crystals.
+\item \textbf{Projects}: the window saves its form as a recipe file and opens the
+  project worked on last when it starts (Section~\ref{sec:projects}).
 \item \textbf{Single molecules} from a sequence: linear or branched oligo- and
   polysaccharides of glucose, galactose, mannose and xylose, N-acetylglucosamine and
   uronic acids (single chains of chitin, hyaluronan, pectin and alginate),
@@ -198,7 +208,7 @@ force fields, files and pictures. Other polysaccharides are built as single mole
 \subsection{What it does not do yet}
 
 \begin{itemize}
-\item Crystal structures other than cellulose (chitin, xylan, amylose and others).
+\item Crystal structures other than cellulose and chitin (xylan, amylose and others).
 \item Force fields other than CHARMM36 and GLYCAM06j-1.
 \item Parameter sweeps from the window (they run from the command line).
 \item Equilibration and production runs. The program writes the inputs and can start
@@ -1060,15 +1070,15 @@ each stage (Figure~\ref{fig:window}).
   \menu{Figure} and press \menu{Save image...} (Chapter~\ref{sec:figures}).
 \end{enumerate}
 
-\menu{File > Save recipe} stores the form as a recipe file that \code{polysacc run}
-accepts.
+\menu{File > Save project} stores the form as a recipe file that \code{polysacc run}
+accepts; see Section~\ref{sec:projects}.
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\textwidth]{window_modifications.png}
 \caption{The window: the form on the left (page 3, Modifications), the summary of the
 structure, and the 3D view, here coloured by modification with one sulfur atom picked
-(version 0.4.2 on Windows 11).}\label{fig:window}
+(version 0.7.0 on Windows 11).}\label{fig:window}
 \end{figure}
 
 \subsection{On the command line}
@@ -1178,6 +1188,9 @@ the chain axis (third index 0). Two pairs give a parallelogram, three a hexagon.
 example (110) and (1$\bar{1}$0) with 6 layers each give $6 \times 6 = 36$ chains, the
 diamond-shaped model of cellulose \Ibeta; with 4 layers each, 16 chains.
 
+\textbf{Cross-section sheet by sheet.} Give the number of chains in each sheet; see
+Section~\ref{sec:sections}.
+
 \textbf{Cross-section by unit cells.} A block of $n_a \times n_b$ unit cells, which can
 be made periodic along $a$ and $b$ for a bulk crystal or a slab.
 
@@ -1207,29 +1220,6 @@ the outward normal of the face points along $+z$ and the chains run along $x$. O
 faces are different choices: (110) and ($\bar{1}\bar{1}$0) put opposite sides of the
 crystal on top. Indices in proportion name the same face, so (200) is (100). The
 face must be a free face of the structure.
-
-\textbf{Sizes in \AA{} and named cross-sections.} A crystal is made of whole chains
-and whole residues, so its size is a count. Where a length is more convenient, give it
-in \AA{} and the program takes the smallest count that reaches it: the thickness
-between two faces (\code{thickness: 35} in place of \code{layers}; \code{--face 1 1 0
-35A}), the width and thickness of a slab (\code{span}, \code{thickness};
-\code{--slab 1 1 0 30A 20A}) and the length of the chains (\code{length: 100} in place
-of \code{dp} or \code{repeats}; \code{--length 100}). The log says what was asked for
-and what was built, for example \code{(1 1 0): 30 A asked for; 6 layers of 5.314 A,
-31.89 A}.
-
-A \emph{named cross-section} stands for the pairs of faces of a published model
-(\code{section:} in a recipe, \code{--section}, and the entries \menu{All faces of}
-in the menu \menu{Add faces} of the window). For cellulose \Ibeta{} there are two
-fibrils of 36 chains: \code{fibril\_36\_hexagonal}, eight sheets of 3, 4, 5, 6, 6, 5,
-4 and 3 chains between (100), (110) and (1$\bar{1}$0) faces (the model of Ding and
-Himmel as drawn by Gomes and Skaf, doi:10.1002/jcc.22959), and
-\code{fibril\_36\_diamond}, six layers of six chains between (110) and (1$\bar{1}$0)
-faces (Oehme and co-workers, doi:10.1104/pp.114.254664).
-\code{polysacc list "crystal cross-sections"} prints them with their sources. Fibrils
-of 18 and 24 chains are built by giving the faces: (100) 6, (110) 4, (1$\bar{1}$0) 5
-gives 18 chains in sheets of 2, 3, 4, 4, 3 and 2; (100) 6, (110) 5, (1$\bar{1}$0) 6
-gives 24 in sheets of 3, 4, 5, 5, 4 and 3.
 
 \textbf{Build a slab.} A slab continues without end along the surface and has the
 chosen face and its opposite as its only surfaces (\menu{Surface slab} on the
@@ -1266,6 +1256,170 @@ turned structure as before, so one face of a slab can carry groups and the other
 
 Make a slab at least twice the cut-off wide in $x$ and in $y$ (24\A\ and more for
 CHARMM36), or the simulation programs refuse the box.
+
+\subsection{Sizes as lengths}\label{sec:sizes}
+
+A crystal is made of whole chains
+and whole residues, so its size is a count. Where a length is more convenient, give it
+as a length and the program takes the smallest count that reaches it: the thickness
+between two faces (\code{thickness: 35} in place of \code{layers}; \code{--face 1 1 0
+35A}), the width and thickness of a slab (\code{span}, \code{thickness};
+\code{--slab 1 1 0 30A 20A}) and the length of the chains (\code{length: 100} in place
+of \code{dp} or \code{repeats}; \code{--length 100}). The log says what was asked for
+and what was built, for example \code{(1 1 0): 30 A asked for; 6 layers of 5.314 A,
+31.89 A}. In the window every count on the page \menu{Structure} has the size it
+stands for beside it (the column \menu{thickness} of the faces, the width and
+thickness of a slab, \menu{Length along the chains}); type a size there and the count
+becomes the smallest one that reaches it (Figure~\ref{fig:sizes}). The recipe keeps
+the count.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.7\textwidth]{structure_sizes.png}
+\caption{The page \menu{Structure} with the 36-chain hexagonal cross-section chosen from
+\menu{Ready-made cross-section...}. Each pair of faces shows the thickness of its layers,
+and the length of the chains is shown below the number of residues; a value typed into
+one of these fields sets the count beside it.}
+\label{fig:sizes}
+\end{figure}
+
+\subsection{\AA ngstr\"om or nanometres}\label{sec:units}
+
+Every length the program works with is in \AA. A number alone is in \AA, in a recipe
+and on the command line. A length may also be written with its unit and is converted
+when it is read:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Where & \AA & nanometres \\
+\midrule
+recipe & \code{padding: 12} or \code{padding: 12 A} & \code{padding: 1.2 nm} \\
+command line & \code{--padding 12} or \code{--padding 12A} & \code{--padding 1.2nm} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This holds for every length of a recipe (sizes, paddings, clearances, distances, box
+lengths, positions, the cut-off) and of the command line: \code{thickness: 3.5 nm},
+\code{--face 1 1 0 3.5nm}, \code{--length 10nm}, \code{--bundle 7 4.8nm}. A recipe
+that is saved, or written into a log, has numbers in \AA{} only, so a recipe in
+nanometres and the same one in \AA{} give the same files. The files written are in the
+units of their formats: a GROMACS \code{.gro} file in nanometres, a PDB file in \AA.
+
+In the window the unit is a setting: \menu{View > Lengths in} (\menu{Angstrom} or
+\menu{Nanometres}), or the same choice at the foot of \menu{Tools > Settings}, or
+\code{polysacc config --length-unit nm}. Every field for a length, the box in the
+summary, the position of a picked atom and the distances in the tab \menu{Layout}
+then show and take that unit. The recipe is not changed by it.
+
+\subsection{Cross-sections sheet by sheet, and ready-made ones}\label{sec:sections}
+
+Pairs of faces give parallelograms and hexagons. Any other arrangement, and those too,
+can be written \emph{sheet by sheet}: the number of chains in each layer of chains
+parallel to a crystal face, one layer after the other along the normal of that face.
+
+\begin{lstlisting}
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  sheets:
+    hkl: [1, 0, 0]              # the sheets are parallel to this face
+    chains: [3, 4, 4, 4, 3]     # 18 chains in five sheets
+    shift: [0, 0, 1, 0, 0]      # optional: the third sheet one chain further along
+  dp: 20
+\end{lstlisting}
+
+On the command line this is \code{--sheets 3 4 4 4 3}, with \code{--sheet-face H K L}
+for the face (1 0 0 if it is left out) and \code{--sheet-shift} for the shifts. In the
+window choose \menu{Chains in each sheet} on the page Structure and type the numbers;
+the window says how many chains and sheets that makes.
+
+Every sheet lies as near to the middle of the cross-section as the lattice allows.
+Where neighbouring sheets are offset by half the distance between two chains, as in
+cellulose \Ibeta, a sheet cannot always be centred; it then lies half a step to the
+side to which the other sheets lean. \code{shift} moves a sheet from there by whole
+chains (a positive number in the direction $c \times n$, with $c$ along the chains
+and $n$ the normal of the face; for sheets parallel to (100) towards $+b$). This works
+for every crystal and every face parallel to the chains. Look at the 3D view, or build
+with \code{--dry-run}, to see what you get.
+
+A \emph{ready-made cross-section} is one that the definition of the crystal names
+(\code{section:} in a recipe, \code{--section}, and in the window the list
+\menu{Ready-made cross-section...} on the page Structure, which fills in the faces or
+the sheets so that you can change them). Cellulose \Ibeta{} has five:
+
+\begin{tabularx}{\textwidth}{@{}P{3.9cm}P{4.6cm}L@{}}
+\toprule
+Name & Chains & From \\
+\midrule
+\code{fibril\_36\_hexagonal} & 36: sheets of 3, 4, 5, 6, 6, 5, 4, 3 between (100),
+  (110) and (1$\bar{1}$0) faces & the model of Ding and Himmel as drawn by Gomes and
+  Skaf, doi:10.1002/jcc.22959 \\
+\code{fibril\_36\_diamond} & 36: six layers of six between (110) and (1$\bar{1}$0)
+  faces & Oehme and co-workers, doi:10.1104/pp.114.254664 \\
+\code{fibril\_18\_hexagonal} & 18: sheets of 2, 3, 4, 4, 3, 2 & the ``234432
+  arrangement'' of Kubicki and co-workers, doi:10.1038/s41598-018-32211-w \\
+\code{fibril\_18\_34443} & 18: sheets of 3, 4, 4, 4, 3 & the ``34443 arrangement'' of
+  the same article, which it finds the most probable \\
+\code{fibril\_24\_hexagonal} & 24: sheets of 3, 4, 5, 5, 4, 3 & laid out in this
+  project; not from the literature \\
+\bottomrule
+\end{tabularx}
+
+Of the two 18-chain ones only the numbers of chains in each layer are taken from the
+article (its abstract); that the layers are the hydrogen-bonded sheets parallel to
+(100), and where each sheet lies, is this program's reading. None of the
+cross-sections is taken from another program. How many chains an elementary fibril
+has, and in which arrangement, is an open question; for any other model give the
+sheets yourself. \code{polysacc list "crystal cross-sections"} prints all of them with
+their sources.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.7\textwidth]{structure_sheets.png}
+\caption{Page Structure: a cross-section given as the chains in each sheet, here
+filled in from the list of ready-made cross-sections.}\label{fig:sheets}
+\end{figure}
+
+\subsection{Chitin crystals}\label{sec:chitin}
+
+\begin{tabularx}{\textwidth}{@{}P{3.2cm}P{3.3cm}L@{}}
+\toprule
+Id & Crystal & Source of the structure \\
+\midrule
+\code{chitin\_alpha} & $\alpha$-chitin; two antiparallel chains in the cell &
+  Sikorski, Hori, Wada, Biomacromolecules 2009, 10, 1100. doi:10.1021/bm801251e
+  (model refined at 300\,K) \\
+\code{chitin\_alpha\_O6B} & the same, O6 in its other position & as above \\
+\code{chitin\_beta} & $\beta$-chitin, anhydrous; one chain in the cell, all chains
+  parallel & Nishiyama, Noishiki, Wada, Macromolecules 2011, 44, 950.
+  doi:10.1021/ma102240r \\
+\bottomrule
+\end{tabularx}
+
+The chitin crystals are built from the coordinates deposited with the two articles
+and go through the same steps as the cellulose crystals: cross-sections by faces, by
+sheets or by unit cells, finite or infinite chains, slabs, functionalization, systems
+of several components, export and figures. The built crystals have the densities of
+the deposited structures (1.456 and 1.471\,g/cm$^3$), and their starter minimizations
+ran in GROMACS with CHARMM36 and in sander with GLYCAM06j-1. Four things to know:
+
+\begin{itemize}
+\item In $\alpha$-chitin the oxygen O6 was found in two positions, occupied about 60
+  to 40. \code{chitin\_alpha} has the more populated one in every residue,
+  \code{chitin\_alpha\_O6B} the other (where the authors placed it for a better
+  hydrogen bond). The article proposes that the two alternate between neighbouring
+  chains; a crystal with both is not offered.
+\item All hydrogens are the calculated positions of the deposited models, with the
+  short bonds of X-ray refinement (O--H 0.82\A). Minimize before anything else.
+\item With GLYCAM06 the files are written for AMBER. GROMACS and LAMMPS files are
+  refused for this force field, as for every structure with N-acetyl groups, because
+  its 1--4 scaling is mixed.
+\item The faces of the chitin crystals have no descriptions from the literature yet.
+  In $\alpha$-chitin the chains joined by hydrogen bonds between their acetamide
+  groups lie side by side along $a$, in sheets parallel to (010).
+\end{itemize}
 
 \subsection{Crystal faces described in the literature}\label{sec:faces}
 
@@ -2173,8 +2327,20 @@ says where the middle of the bundle goes. Each crystal is built and functionaliz
 its own, as copies are. A component with a bundle has no \code{copies} or
 \code{place}, and its crystal is not a slab and is not turned with \code{up}. On the
 command line: \code{--bundle COUNT SPACING}, \code{--bundle-pattern},
-\code{--antiparallel}. The window opens such a recipe as the pinned crystals it
-stands for.
+\code{--antiparallel}. In the window, select a crystal on the page \menu{System} and
+press \menu{Bundle...} (or \menu{Make a bundle of it...} in the menu of a right
+click): a dialog asks for the number, the distance from centre to centre, the pattern
+and whether every second crystal is turned over, and the crystal is replaced by that
+many pinned components, which can then be moved one by one
+(Figure~\ref{fig:bundledialog}). A recipe written with \code{bundle} opens as the same
+pinned crystals.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.5\textwidth]{dialog_bundle.png}
+\caption{The dialog \menu{Make a bundle}.}
+\label{fig:bundledialog}
+\end{figure}
 
 \paragraph{Regions} are ranges along $z$, the height of the box: two heights
 (\code{z: [20, 60]}), the space between two pinned components
@@ -2274,8 +2440,8 @@ components.}\label{fig:system}
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\textwidth]{window_layout.png}
-\caption{The tab Layout for a new system: a crystal, two surfaces added above it with
-gaps of 10~\AA{}, and a chain placed at random (broken line). A pinned component is
+\caption{The tab Layout for the system of tutorial 13: the two surfaces and, between
+them, the chains placed at random (broken line). A pinned component is
 moved by dragging its rectangle.}\label{fig:layout}
 \end{figure}
 
@@ -2310,8 +2476,11 @@ Page & What you set there \\
 1 Project & what is built: one structure, or a system of several components; name of
   the files, random seed, output directory \\
 2 Structure & crystal, chain, or polysaccharide from backbone and side chains
-  (Section~\ref{sec:polymer}); the allomorph; the cross-section by faces, unit cells
-  or slab; the length; infinite chains; the face that looks along $+z$; padding \\
+  (Section~\ref{sec:polymer}); the crystal; the cross-section by faces, by the chains
+  in each sheet (or a ready-made cross-section, Section~\ref{sec:sections}), unit
+  cells or slab; the length; infinite chains; the face that looks
+  along $+z$; padding. Each count has its size beside it, which can be typed instead
+  (Section~\ref{sec:units}) \\
 3 Modifications & the steps (group, amount, positions, location, faces, pattern), the
   counterion, the area of the surface charge density \\
 4 Force field and files & water (density, where it goes, what places it), the box
@@ -2382,6 +2551,33 @@ on their rectangles in the tab Layout), the modification steps, and the backbone
 and side chains of a polysaccharide. \menu{Edit > Undo} takes back the last change of
 the form and \menu{Edit > Redo} makes it again; opening or starting a recipe is where
 undo ends.
+
+\subsection{Projects: saving your work and going on later}\label{sec:projects}
+
+A \emph{project} is the whole form: the structure or the components of a system, the
+modifications, the water and ions, the force field and the programs. \menu{File > Save
+project} (Ctrl+S) writes it as a recipe file; \menu{Save project as} gives it another
+name. The title of the window shows the name of the file, and a star while there are
+changes that are not saved. Before such changes would be lost (on closing, on opening
+another project, on \menu{New}) the window asks whether to save them.
+
+To go on later:
+
+\begin{itemize}
+\item Start the window. Without a file it opens the project you worked on last.
+  \menu{Tools > Settings} has the switch for this.
+\item \menu{File > Open recent} lists the projects opened before, the newest first;
+  \menu{File > Open project} (Ctrl+O) opens any recipe file.
+\item \code{polysacc studio my\_project.yaml} opens a given one.
+\end{itemize}
+
+A project file is nothing but a recipe (Chapter~\ref{sec:recipe}): the file the
+window saves runs with \code{polysacc run}, and a recipe written by hand opens in the
+window. The built structure and the exported files are not part of it; they are made
+again from the recipe, the same each time, and \menu{File > Open the output folder}
+shows those of the last export. A figure is saved separately, as a figure file
+(\menu{Save figure...} on the tab \menu{Figure}). \menu{Edit > Undo} and \menu{Redo}
+take back and repeat the changes of one sitting; they are not kept in the file.
 
 \subsection{The live summary}
 
@@ -2859,6 +3055,10 @@ computer and not to a recipe:
   optional.
 \item \textbf{Installation}: the packages with their versions and everything above
   as one report.
+\item \textbf{Lengths in the window in}, below the pages: \AA{} or nanometres
+  (Section~\ref{sec:units}; also \menu{View > Lengths in}).
+\item \textbf{Open the project worked on last when the window starts}
+  (Section~\ref{sec:projects}; also \code{polysacc config --reopen-last no}).
 \end{itemize}
 
 The settings are kept in \code{.polysacc/settings.yaml} in your home directory, or in
@@ -2976,19 +3176,24 @@ Option & Meaning \\
 \endhead
 \multicolumn{2}{@{}l}{\textbf{build crystal CRYSTAL}} \\
 \code{--face H K L LAYERS} & a pair of opposite faces with LAYERS chain layers between
-  them; repeat for each pair. \code{35A} in place of LAYERS is a thickness in \AA \\
-\code{--section NAME} & a named cross-section, for example
-  \code{fibril\_36\_hexagonal} (Chapter~\ref{sec:build}) \\
-\code{--length X} & length of the chains in \AA, in place of \code{--dp} or
-  \code{--repeats} \\
+  them; repeat for each pair. \code{35A} or \code{3.5nm} in place of LAYERS is a
+  thickness \\
+\code{--sheets N N ...} & the cross-section as the number of chains in each sheet, for
+  example \code{--sheets 3 4 4 4 3}; \code{--sheet-face H K L} for the face the sheets
+  are parallel to, \code{--sheet-shift N N ...} to move sheets by whole chains
+  (Section~\ref{sec:sections}) \\
+\code{--section NAME} & a ready-made cross-section, for example
+  \code{fibril\_18\_34443} (Section~\ref{sec:sections}) \\
+\code{--length X} & length of the chains (\AA, or with its unit: \code{10nm}), in
+  place of \code{--dp} or \code{--repeats} \\
 \code{--bundle COUNT SPACING} & COUNT copies of the crystal side by side, SPACING \AA{}
   apart; \code{--bundle-pattern hexagonal}, \code{square} or \code{row};
   \code{--antiparallel} (Chapter~\ref{sec:system}) \\
 \code{--supercell NA NB} & a block of unit cells; \code{--periodic-a},
   \code{--periodic-b} make it periodic sideways \\
 \code{--slab H K L WIDTH LAYERS} & a slab with this face as its surface, looking
-  along $+z$ (Section~\ref{sec:slab}); WIDTH and LAYERS may be lengths in \AA,
-  written with an A \\
+  along $+z$ (Section~\ref{sec:slab}); WIDTH and LAYERS may be lengths,
+  written with their unit (\code{30A}, \code{3nm}) \\
 \code{--up H K L} & turn the crystal so that this face looks along $+z$ \\
 \code{--padding X} & empty space on each open side of the box in \AA \\
 \code{--coil DEGREES} & for \code{build chain}: a random coil; each linkage torsion is
@@ -3070,6 +3275,10 @@ Option & Meaning \\
 \code{--engine ENGINE COMMAND}, \code{--tool PROGRAM COMMAND} & the command of a
   simulation program or of Packmol \\
 \code{--find-engines} & store the programs found on the search path \\
+\code{--length-unit UNIT} & \code{angstrom} or \code{nm}: the unit in which the window
+  shows and takes lengths \\
+\code{--reopen-last yes|no} & whether the window opens the project worked on last when
+  it starts without a file \\
 \bottomrule
 \end{longtable}
 
@@ -3136,7 +3345,7 @@ Key & Meaning and default \\
 \midrule
 \multicolumn{2}{@{}l}{\textbf{structure}, with \code{type: crystal}} \\
 \code{crystal} & the allomorph, for example \code{cellulose\_Ibeta} \\
-\code{faces}, \code{supercell}, \code{slab}, \code{section} & the cross-section; give
+\code{faces}, \code{sheets}, \code{supercell}, \code{slab}, \code{section} & the cross-section; give
   exactly one (Chapter~\ref{sec:build}). A face has \code{layers} or a
   \code{thickness} in \AA; a slab has \code{width} or \code{span}, and \code{layers}
   or \code{thickness} \\
@@ -3323,7 +3532,10 @@ antiparallel chains displaced along the chain axis. Rebuild any such structure.
 
 \section{Where to read more}
 
-\textbf{Tutorials.} The directory \code{docs/tutorials} has sixteen worked examples,
+\textbf{Tutorials.} The directory \code{docs/tutorials} has nineteen worked examples
+(tutorial 17 builds a nanocrystal of $\alpha$-chitin, tutorial 18 an 18-chain fibril
+in water, and tutorial 19 one project that uses most of the program, in the window
+in two sittings; start there for an overview),
 each with a recipe that runs as it is, the same build step by step on the command
 line, and the same build in the window: a dry nanocrystal; a fibril of infinite
 chains in water; a sulfated nanocrystal with counterions; a sulfated (110) surface

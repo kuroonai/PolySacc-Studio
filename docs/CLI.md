@@ -60,7 +60,8 @@ The same recipe and seed always give the same files.
 | --- | --- |
 | `--supercell NA NB` | a block of NA x NB unit cells; with `--periodic-a`, `--periodic-b` periodic sideways |
 | `--face H K L LAYERS` | a pair of opposite faces with LAYERS chain layers between them; repeat for each pair. LAYERS written with an A (`35A`) is a thickness in angstrom |
-| `--section NAME` | a named cross-section of the crystal, for example `fibril_36_hexagonal` (see "Sizes in angstrom and named cross-sections") |
+| `--sheets N N ...` | the cross-section sheet by sheet: the number of chains in each layer of chains, for example `--sheets 3 4 4 4 3`. `--sheet-face H K L` names the face the sheets are parallel to (default 1 0 0); `--sheet-shift N N ...` moves each sheet by whole chains along itself (see "Cross-sections sheet by sheet and ready-made ones") |
+| `--section NAME` | a ready-made cross-section of the crystal, for example `fibril_18_34443` (see "Cross-sections sheet by sheet and ready-made ones") |
 | `--slab H K L WIDTH LAYERS` | a slab with the face (H K L) as its surface, looking along +z: WIDTH cells along the surface (periodic), LAYERS lattice planes thick (see below). Either may be a length in angstrom, written with an A |
 | `--up H K L` | turn the crystal so that this face looks along +z and the chains run along x (see below) |
 | `--dp N` | residues per chain (finite chains) |
@@ -69,17 +70,18 @@ The same recipe and seed always give the same files.
 | `--bundle COUNT SPACING` | COUNT copies of the crystal side by side, SPACING angstrom from centre to centre; `--bundle-pattern hexagonal`, `square` or `row`; `--antiparallel` turns every second one over (see [COMPOSER.md](COMPOSER.md), "Bundles") |
 | `--padding A` | empty space on each open side of the box, in angstrom (default 10) |
 
-#### Sizes in angstrom and named cross-sections
+#### Sizes as lengths and named cross-sections
 
 A crystal is made of whole chains and whole residues, so its size is a count.
-Where a length is more convenient, give it in angstrom and the program takes
-the smallest count that reaches it:
+Where a length is more convenient, give it with its unit, angstrom (`35A`) or
+nanometres (`3.5nm`), and the program takes the smallest count that reaches
+it:
 
 | Command line | Recipe | Rounded up to whole |
 | --- | --- | --- |
-| `--face 1 1 0 35A` | `{hkl: [1, 1, 0], thickness: 35}` | chain layers of that face |
+| `--face 1 1 0 35A` or `3.5nm` | `{hkl: [1, 1, 0], thickness: 35}` or `thickness: 3.5 nm` | chain layers of that face |
 | `--slab 1 1 0 30A 20A` | `slab: {hkl: [1, 1, 0], span: 30, thickness: 20}` | cells along the surface; lattice planes |
-| `--length 100` | `length: 100` | residues, or unit cells when `--repeats` would be used (infinite chains) |
+| `--length 100` or `10nm` | `length: 100` or `length: 10 nm` | residues, or unit cells when `--repeats` would be used (infinite chains) |
 
 The log says what was asked for and what was built, for example
 `(1 1 0): 30 A asked for; 6 layers of 5.314 A, 31.89 A`. The spacing of the
@@ -87,25 +89,84 @@ layers is measured on the chains of the crystal, so it holds for every
 crystal definition. A recipe written with lengths gives the same files as one
 written with the counts the log names.
 
-`--section NAME` (`section: NAME` in a recipe) stands for the pairs of faces
-of a published cross-section. `polysacc list "crystal cross-sections"` prints
-them with their sources:
+##### Angstrom or nanometres
 
-| Crystal | Name | Chains | Faces and layers | Source |
+Every length is in angstrom: a number alone, in a recipe or on the command
+line, is angstrom. A length may also be written with its unit, and is then
+converted when it is read:
+
+| Where | Angstrom | Nanometres |
+| --- | --- | --- |
+| recipe | `padding: 12` or `padding: 12 A` | `padding: 1.2 nm` |
+| command line | `--padding 12` or `--padding 12A` | `--padding 1.2nm` |
+
+This holds for every length of a recipe (sizes, paddings, clearances,
+distances, box lengths, positions, the cut-off) and of the command line. A
+recipe that is saved or written into a log has numbers in angstrom only, so a
+recipe in nanometres and the same one in angstrom give the same files. The
+files written are in the units of their formats (a GROMACS `.gro` file in
+nanometres, a PDB file in angstrom). In the window the unit that is shown is
+a setting: View > Lengths in, or `polysacc config --length-unit nm`.
+
+#### Cross-sections sheet by sheet and ready-made ones
+
+`--sheets` (`sheets:` in a recipe) gives any cross-section as the number of
+chains in each layer of chains parallel to a crystal face, one layer after the
+other along the normal of that face:
+
+```yaml
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  sheets:
+    hkl: [1, 0, 0]              # the sheets are parallel to this face
+    chains: [3, 4, 4, 4, 3]     # 18 chains in five sheets
+    shift: [0, 0, 1, 0, 0]      # optional: the third sheet one chain further along
+  dp: 20
+```
+
+```bash
+polysacc build crystal cellulose_Ibeta --sheets 3 4 4 4 3 --dp 20
+polysacc build crystal chitin_alpha --sheets 4 6 6 4 --sheet-face 0 1 0 --length 50
+```
+
+Every sheet lies as near to the middle of the cross-section as the lattice
+allows. Where neighbouring sheets are offset by half the distance between two
+chains, as in cellulose I-beta, a sheet cannot always be centred; it then
+lies half a step to the side to which the other sheets lean. `shift` moves a
+sheet from there by whole chains; a positive number moves it in the direction
+c x n (c along the chains, n the normal of the face; for sheets parallel to
+(1 0 0) that is towards +b). This works for every crystal and every face
+parallel to the chains. Build with `--dry-run`, or look at the 3D view, to
+see the result.
+
+`--section NAME` (`section: NAME` in a recipe) stands for a ready-made
+cross-section that the crystal definition names, written there as pairs of
+faces or as sheets. `polysacc list "crystal cross-sections"` prints them with
+their sources:
+
+| Crystal | Name | Chains | Written as | Source |
 | --- | --- | --- | --- | --- |
-| `cellulose_Ibeta` | `fibril_36_hexagonal` | 36, in sheets of 3, 4, 5, 6, 6, 5, 4 and 3 | (1 0 0) 8, (1 1 0) 6, (1 -1 0) 7 | Gomes and Skaf 2012, doi:10.1002/jcc.22959 (the model of Ding and Himmel) |
-| `cellulose_Ibeta` | `fibril_36_diamond` | 36, six layers of six | (1 1 0) 6, (1 -1 0) 6 | Oehme et al. 2015, doi:10.1104/pp.114.254664 |
+| `cellulose_Ibeta` | `fibril_36_hexagonal` | 36, in sheets of 3, 4, 5, 6, 6, 5, 4 and 3 | faces (1 0 0) 8, (1 1 0) 6, (1 -1 0) 7 | Gomes and Skaf 2012, doi:10.1002/jcc.22959 (the model of Ding and Himmel) |
+| `cellulose_Ibeta` | `fibril_36_diamond` | 36, six layers of six | faces (1 1 0) 6, (1 -1 0) 6 | Oehme et al. 2015, doi:10.1104/pp.114.254664 |
+| `cellulose_Ibeta` | `fibril_18_hexagonal` | 18, in sheets of 2, 3, 4, 4, 3 and 2 | sheets (1 0 0): 2 3 4 4 3 2 | the "234432 arrangement" of Kubicki et al. 2018, doi:10.1038/s41598-018-32211-w (abstract) |
+| `cellulose_Ibeta` | `fibril_18_34443` | 18, in sheets of 3, 4, 4, 4 and 3 | sheets (1 0 0): 3 4 4 4 3 | the "34443 arrangement" of the same article, which it finds the most probable |
+| `cellulose_Ibeta` | `fibril_24_hexagonal` | 24, in sheets of 3, 4, 5, 5, 4 and 3 | sheets (1 0 0): 3 4 5 5 4 3 | laid out in this project; no publication |
+
+Of the two 18-chain ones only the numbers of chains in each layer are taken
+from the article; that the layers are the sheets parallel to (1 0 0), and
+where each sheet lies, is this program's reading. How many chains an
+elementary fibril has, and in which arrangement, is an open question in the
+literature. For another arrangement give `sheets` or pairs of faces, or name
+it in a crystal file of your own.
+the pairs of faces, or name it in a crystal file of your own.
 
 ```
 polysacc build crystal cellulose_Ibeta --section fibril_36_hexagonal --length 100 -p fibril
 ```
 
 A cross-section is data of the crystal definition (`sections:`), so your own
-crystal file can name its own. Fibrils of 18 and 24 chains are built by giving
-the faces: (1 0 0) 6, (1 1 0) 4, (1 -1 0) 5 gives 18 chains in sheets of 2, 3,
-4, 4, 3 and 2; (1 0 0) 6, (1 1 0) 5, (1 -1 0) 6 gives 24 in sheets of 3, 4, 5,
-5, 4 and 3. They have no name here because no published figure of them has
-been checked against the build.
+crystal file can name its own.
 
 #### A surface along z
 
@@ -393,6 +454,8 @@ and stores where things are, so that recipes need not name a directory.
 | `--water-dir FORCEFIELD DIR` | directory of its water and ion files, where they are separate |
 | `--engine ENGINE COMMAND` | the command that starts a simulation program, for example `gromacs gmx` or `gromacs "wsl gmx"` |
 | `--find-engines` | store the programs found on the search path |
+| `--length-unit angstrom` or `nm` | the unit in which the window shows and takes lengths (also View > Lengths in) |
+| `--reopen-last yes` or `no` | whether the window opens the project worked on last when it starts without a file (default yes) |
 | `--tool PROGRAM COMMAND` | the command that starts another, optional program: `packmol packmol` |
 
 ```bash

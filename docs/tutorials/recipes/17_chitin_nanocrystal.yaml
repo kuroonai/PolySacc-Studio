@@ -1,0 +1,15 @@
+# Tutorial 17: a nanocrystal of alpha-chitin, its cross-section given sheet by sheet.
+kind: recipe
+name: chitin_nanocrystal
+structure:
+  type: crystal
+  crystal: chitin_alpha
+  sheets:                        # the cross-section: chains in each sheet
+    hkl: [0, 1, 0]               # the sheets are parallel to this face
+    chains: [4, 6, 6, 4]
+  length: 50                     # in angstrom, along the chains; rounded up to whole residues
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+structure_files: [pdb, gro]
+output: out/17_chitin_nanocrystal

@@ -1,0 +1,63 @@
+# Anhydrous beta-chitin, synchrotron X-ray fibre diffraction.
+# Cell, symmetry and atom sites as in the CIF file of the supporting information
+# (ma102240r_si_001.cif, data block betachitin) of Nishiyama, Noishiki, Wada, Macromolecules 2011,
+# 44, 950-957, doi:10.1021/ma102240r (downloaded by the owner of this repository on 2027-01-01).
+# The other items of that file are left out; the lines kept are unchanged.
+# The article gives a slightly different cell in its text (a = 4.820, b = 9.247, c = 10.390 A,
+# gamma = 97.21 degrees); the values here are those the coordinates were deposited with.
+data_betachitin
+_symmetry_space_group_name_H-M    'P 1 1 21'
+_cell_length_a                    4.8190(10)
+_cell_length_b                    9.239(2)
+_cell_length_c                    10.384(2)
+_cell_angle_alpha                 90.00
+_cell_angle_beta                  90.00
+_cell_angle_gamma                 97.16(5)
+_cell_volume                      458.72(16)
+_cell_formula_units_Z             2
+_exptl_crystal_density_diffrn     1.471
+loop_
+ _symmetry_equiv_pos_as_xyz
+ 'x, y, z'
+ '-x, -y, z+1/2'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_U_iso_or_equiv
+_atom_site_adp_type
+_atom_site_occupancy
+_atom_site_symmetry_multiplicity
+_atom_site_calc_flag
+_atom_site_refinement_flags
+_atom_site_disorder_assembly
+_atom_site_disorder_group
+C1 C -0.042(8) -0.036(4) 0.373(2) 0.062(4) Uani 1 1 d U . .
+H1 H 0.1569 -0.0469 0.3808 0.074 Uiso 1 1 calc R . .
+C2 C -0.152(8) -0.156(4) 0.2886(17) 0.063(3) Uani 1 1 d DU . .
+H2 H -0.3502 -0.1427 0.2826 0.076 Uiso 1 1 calc R . .
+C3 C -0.052(8) -0.124(3) 0.1531(16) 0.064(4) Uani 1 1 d DU . .
+H3 H 0.1446 -0.1406 0.1563 0.076 Uiso 1 1 calc R . .
+C4 C -0.036(8) 0.033(3) 0.112(3) 0.068(4) Uani 1 1 d DU . .
+H4 H -0.2222 0.0566 0.0894 0.081 Uiso 1 1 calc R . .
+C5 C 0.095(8) 0.138(4) 0.214(2) 0.062(4) Uani 1 1 d U . .
+H5 H 0.2922 0.1242 0.2222 0.074 Uiso 1 1 calc R . .
+C6 C 0.078(8) 0.293(4) 0.181(3) 0.065(4) Uani 1 1 d U . .
+H6A H 0.1536 0.3557 0.2502 0.078 Uiso 1 1 calc R . .
+H6B H 0.1845 0.3194 0.1032 0.078 Uiso 1 1 calc R . .
+C7 C -0.384(9) -0.391(4) 0.387(3) 0.073(5) Uani 1 1 d DU . .
+C8 C -0.330(8) -0.533(3) 0.443(3) 0.073(6) Uani 1 1 d DU . .
+H8A H -0.4713 -0.5642 0.5059 0.109 Uiso 1 1 calc R . .
+H8B H -0.1496 -0.5216 0.4842 0.109 Uiso 1 1 calc R . .
+H8C H -0.3331 -0.6045 0.3762 0.109 Uiso 1 1 calc R . .
+N1 N -0.167(7) -0.306(3) 0.327(2) 0.070(4) Uani 1 1 d U . .
+H1A H -0.0214 -0.3477 0.3112 0.084 Uiso 1 1 calc R . .
+O1 O -0.152(5) -0.062(2) 0.5035(17) 0.062(4) Uani 1 1 d U . .
+O3 O -0.168(6) -0.224(3) 0.0607(15) 0.072(5) Uani 1 1 d U . .
+H3A H -0.0970 -0.2035 -0.0097 0.109 Uiso 1 1 calc R . .
+O5 O -0.044(5) 0.100(3) 0.3369(14) 0.065(3) Uani 1 1 d U . .
+O6 O -0.209(6) 0.308(3) 0.1610(19) 0.076(5) Uani 1 1 d U . .
+H6 H -0.2331 0.3298 0.0858 0.114 Uiso 1 1 calc R . .
+O7 O -0.627(6) -0.341(3) 0.386(2) 0.078(5) Uani 1 1 d U . .

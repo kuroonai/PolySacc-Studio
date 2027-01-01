@@ -48,6 +48,38 @@ def test_the_hexagonal_fibril_has_the_rows_of_the_published_figure(registry):
     assert layer_profile(system, registry, IBETA, (1, 0, 0)) == [3, 4, 5, 6, 6, 5, 4, 3]
 
 
+@pytest.mark.parametrize(
+    ("name", "rows"),
+    [
+        ("fibril_18_hexagonal", [2, 3, 4, 4, 3, 2]),
+        ("fibril_18_34443", [3, 4, 4, 4, 3]),
+        ("fibril_24_hexagonal", [3, 4, 5, 5, 4, 3]),
+    ],
+)
+def test_the_smaller_fibrils_have_the_sheets_their_definition_states(registry, name, rows):
+    system = build_crystal(IBETA, section(IBETA, name, registry), dp=2)
+    assert system.n_chains == sum(rows)
+    assert layer_profile(system, registry, IBETA, (1, 0, 0)) == rows
+    entry = next(e for e in registry.crystal(IBETA).sections if e.id == name)
+    assert ", ".join(str(n) for n in rows[:-1]) in entry.layout
+    assert entry.sheets is not None and entry.sheets.chains == rows
+    source = entry.sources[0]
+    if name.startswith("fibril_18"):
+        # the numbers of chains are those of a published abstract, quoted in the note
+        assert source.doi == "10.1038/s41598-018-32211-w"
+        assert "".join(str(n) for n in rows) in source.note
+    else:  # laid out in this project, and the source says so
+        assert source.doi is None and "Not taken from the literature" in source.note
+
+
+def test_no_named_section_is_taken_from_another_program(registry):
+    for cdef in registry.crystals.values():
+        for entry in cdef.sections:
+            for source in entry.sources:
+                text = " ".join(str(v) for v in source.model_dump().values() if v)
+                assert "github.com" not in text and "Builder" not in text
+
+
 def test_a_section_that_is_not_defined_is_named_with_the_known_ones(registry):
     with pytest.raises(ValueError, match="fibril_36_diamond"):
         section(IBETA, "nothing", registry)
@@ -256,8 +288,21 @@ def test_a_region_may_name_a_crystal_of_a_bundle():
 
 def test_the_options_list_the_sections_for_a_form():
     sections = options()["crystals"][IBETA]["sections"]
-    assert {entry["id"] for entry in sections} == {"fibril_36_hexagonal", "fibril_36_diamond"}
-    assert sections[0]["faces"][0] == [1, 0, 0, 8]
+    assert {entry["id"] for entry in sections} == {
+        "fibril_36_hexagonal",
+        "fibril_36_diamond",
+        "fibril_18_hexagonal",
+        "fibril_18_34443",
+        "fibril_24_hexagonal",
+    }
+    assert sections[0]["faces"][0] == [1, 0, 0, 8] and sections[0]["sheets"] is None
+    by_id = {entry["id"]: entry for entry in sections}
+    assert by_id["fibril_18_34443"]["sheets"] == {
+        "hkl": [1, 0, 0],
+        "chains": [3, 4, 4, 4, 3],
+        "shift": [],
+    }
+    assert by_id["fibril_18_34443"]["faces"] == []
 
 
 def test_sizes_sections_and_bundles_on_the_command_line(tmp_path, capsys):
@@ -271,6 +316,19 @@ def test_sizes_sections_and_bundles_on_the_command_line(tmp_path, capsys):
     assert main([*common, "--section", "fibril_36_hexagonal", "--dp", "4", "--bundle", "7",
                  "60", "--antiparallel"]) == 0  # fmt: skip
     assert "bundle crystal: 7 crystals, hexagonal" in capsys.readouterr().out
+    # a size may be written in nanometres, and so may every length
+    assert main([*common, "--face", "1", "1", "0", "3nm", "--face", "1", "-1", "0", "4",
+                 "--length", "4nm", "--periodic-chain", "--padding", "1.2nm"]) == 0  # fmt: skip
+    out = capsys.readouterr().out
+    assert "6 layers of 5.314 A" in out and "4 cells of 10.380 A" in out
+    assert main([*common, "--section", "fibril_18_hexagonal", "--dp", "4", "--bundle", "4",
+                 "4.8nm", "--bundle-pattern", "square"]) == 0  # fmt: skip
+    assert "48 A from centre to centre" in capsys.readouterr().out
+    assert main([*common, "--face", "1", "1", "0", "3.5", "--dp", "4"]) != 0  # a count is whole
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        main([*common, "--face", "1", "1", "0", "4", "--dp", "4", "--padding", "1mm"])
+    assert "not a length" in capsys.readouterr().err
     assert main([*common, "--face", "1", "1", "0", "3x", "--dp", "4"]) != 0
     assert "35A" in capsys.readouterr().err
     assert main(["list", "crystal cross-sections"]) == 0

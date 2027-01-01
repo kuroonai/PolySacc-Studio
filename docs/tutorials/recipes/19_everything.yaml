@@ -1,0 +1,53 @@
+# Tutorial 19: most of the program in one project. Three oxidized 18-chain
+# fibrils of cellulose side by side, a small crystal of alpha-chitin and four
+# methylated chains, in salt water, for three simulation programs.
+kind: recipe
+name: composite
+seed: 19                         # decides the substituted sites, the coils and the places
+structure_files: [pdb, gro]
+components:
+- name: fibril
+  structure:
+    type: crystal
+    crystal: cellulose_Ibeta
+    section: fibril_18_34443     # a ready-made cross-section: sheets of 3, 4, 4, 4, 3 chains
+    length: 60                   # angstrom; rounded up to whole unit cells
+    periodic_chain: true         # infinite chains: bonded to their own images
+  functionalize:
+    steps:
+    - modification: carboxylate  # C6 oxidized to a carboxylate, as TEMPO oxidation does
+      surface_ds: 0.25           # groups per surface residue
+      positions: [O6]
+    min_distance: 1.5
+  bundle:                        # three of them in a row, 36 A from centre to centre
+    count: 3
+    spacing: 36
+    pattern: row
+- name: chitin
+  structure:
+    type: crystal
+    crystal: chitin_alpha
+    sheets: {hkl: [0, 1, 0], chains: [2, 3, 2]}   # any cross-section, sheet by sheet
+    length: 25                   # angstrom; finite chains; rounded up to whole residues
+  # no place given: it is put somewhere in the free space, turned at random
+- name: chains
+  structure:
+    type: chain
+    sequence: "{DGlcpb1-4}7DGlcpb1-OH"
+    coil: {spread: 40.0}         # every copy is another random coil
+  functionalize:
+    steps:
+    - modification: methyl
+      ds: 1.5                    # methyl groups per residue, over O2, O3 and O6
+  copies: 4
+box: {padding: 15}               # fitted to the fibrils, with this much around them
+solvate: {}
+ions:
+  neutralize: true               # sodium for the carboxylate groups
+  salt: {concentration: 0.1}     # and 0.1 mol/L sodium chloride
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+- {engine: namd}
+- {engine: lammps}
+output: out/19_everything

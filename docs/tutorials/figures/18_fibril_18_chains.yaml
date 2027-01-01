@@ -1,0 +1,22 @@
+# Tutorial 18: the 18-chain fibril in its box of water, down the chains and from the side.
+#   polysacc figure docs/tutorials/figures/18_fibril_18_chains.yaml
+kind: figure
+source: ../recipes/18_fibril_18_chains.yaml
+layers:
+- name: water
+  select: {kind: [solvent]}
+  style: lines
+  colour: '#9CC3E6'
+  opacity: 0.35
+- name: crystal
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  carbon: '#5E7C8A'
+panels:
+- {camera: {along: -z, zoom: 0.85}, letter: a, title: down the chains}
+- {camera: {along: x, up: z, zoom: 0.85}, letter: b, title: 'from the side: no chain ends'}
+columns: 2
+light: {preset: soft, outline: 0.4}
+annotations:
+  scale_bar: {length: 1.0, unit: nm}
+size: {width: 170.0, height: 90.0, dpi: 200.0}

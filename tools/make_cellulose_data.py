@@ -75,6 +75,11 @@ GOMES_2012 = {
     "doi": "10.1002/jcc.22959",
     "citation": "Gomes, Skaf, J. Comput. Chem. 2012, 33, 1338-1346",
 }
+KUBICKI_2018 = {
+    "doi": "10.1038/s41598-018-32211-w",
+    "citation": "Kubicki, Yang, Sawada, O'Neill, Oehme, Cosgrove, Sci. Rep. 2018, 8, 13983",
+    "license": "CC BY 4.0",
+}
 OEHME_2015 = {
     "doi": "10.1104/pp.114.254664",
     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4424011",
@@ -130,9 +135,15 @@ IBETA_FACES = [
         ],
     },
 ]
+SHEET_CHOICE = (
+    "taken here as the hydrogen-bonded sheets, parallel to (1 0 0) (Nishiyama et al. 2003, "
+    "doi:10.1021/ja037055w, p. 14305), and each sheet is put as near to the middle of the "
+    "cross-section as the lattice allows, which is this program's rule"
+)
 # Cross-sections described in the literature, by the pairs of faces that bound
-# them. The numbers of layers were found by building: they are the ones that
-# give the arrangement the source shows (tests/test_crystal_sections.py).
+# them (the numbers of layers were found by building: they are the ones that
+# give the arrangement the source shows, tests/test_sizes_sections.py) or by
+# the number of chains in each sheet.
 IBETA_SECTIONS = [
     {
         "id": "fibril_36_hexagonal",
@@ -164,6 +175,52 @@ IBETA_SECTIONS = [
                 **OEHME_2015,
                 "note": "Introduction: 'a diamond-like shape where two hydrophilic (110 and "
                 "1-10) faces are exposed' (citing Matthews et al. 2006), of the 36-chain model",
+            }
+        ],
+    },
+    {
+        "id": "fibril_18_hexagonal",
+        "name": "18-chain fibril, six sheets (2-3-4-4-3-2)",
+        "chains": 18,
+        "layout": "six sheets parallel to (1 0 0) with 2, 3, 4, 4, 3 and 2 chains",
+        "sheets": {"hkl": [1, 0, 0], "chains": [2, 3, 4, 4, 3, 2]},
+        "sources": [
+            {
+                **KUBICKI_2018,
+                "note": "Abstract: of three habits of the 18-chain microfibril, 'A habit "
+                "based on a 234432 arrangement is slightly less favored' than the 34443 one. "
+                "Only these numbers of chains are taken from the abstract; the layers are "
+                + SHEET_CHOICE,
+            }
+        ],
+    },
+    {
+        "id": "fibril_18_34443",
+        "name": "18-chain fibril, five sheets (3-4-4-4-3)",
+        "chains": 18,
+        "layout": "five sheets parallel to (1 0 0) with 3, 4, 4, 4 and 3 chains",
+        "sheets": {"hkl": [1, 0, 0], "chains": [3, 4, 4, 4, 3]},
+        "sources": [
+            {
+                **KUBICKI_2018,
+                "note": "Abstract: 'a microfibril based on 5 layers in a 34443 arrangement is "
+                "predicted to be the most probable'. Only these numbers of chains are taken "
+                "from the abstract; the layers are " + SHEET_CHOICE,
+            }
+        ],
+    },
+    {
+        "id": "fibril_24_hexagonal",
+        "name": "24-chain fibril, six sheets (3-4-5-5-4-3)",
+        "chains": 24,
+        "layout": "six sheets parallel to (1 0 0) with 3, 4, 5, 5, 4 and 3 chains",
+        "sheets": {"hkl": [1, 0, 0], "chains": [3, 4, 5, 5, 4, 3]},
+        "sources": [
+            {
+                "citation": "PolySacc Studio, designed 2027-01-01; no publication",
+                "note": "Not taken from the literature: the six-sheet 18-chain cross-section "
+                "with one more chain in every sheet. Other 24-chain arrangements are built "
+                "by giving the number of chains in each sheet (sheets) or pairs of faces",
             }
         ],
     },

@@ -36,6 +36,7 @@ from polysacc.recipe import (
     minimization_commands,
     minimize,
     open_figure,
+    parse_length,
     parse_recipe,
     parse_variation,
     polymer_lines,
@@ -98,7 +99,8 @@ def _parser() -> argparse.ArgumentParser:
         "--face for each pair of faces, as --slab (a surface for adsorption, periodic "
         "along the surface and turned towards z) or as --section (a cross-section that "
         "the crystal names), and the length as --dp, --repeats or --length. A size may be "
-        "given in angstrom where a count is expected: write it with an A, as in 35A.",
+        "given where a count is expected: write it with its unit, as in 35A or 3.5nm. "
+        "Every length of the command line is in angstrom, or has its unit: 1.2nm.",
     )
     crystal.add_argument("crystal", metavar="CRYSTAL", help="crystal id; see 'polysacc list'")
     shape = crystal.add_mutually_exclusive_group(required=True)
@@ -111,7 +113,7 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         metavar=("H", "K", "L", "LAYERS"),
         help="a pair of opposite faces (hkl) with LAYERS chain layers between them, or as "
-        "many as a thickness in angstrom takes (35A); repeat",
+        "many as a thickness takes (35A or 3.5nm); repeat",
     )
     shape.add_argument(
         "--slab",
@@ -119,13 +121,34 @@ def _parser() -> argparse.ArgumentParser:
         metavar=("H", "K", "L", "WIDTH", "LAYERS"),
         help="a slab with the face (hkl) as its surface, towards +z: WIDTH cells along "
         "the surface (periodic) and LAYERS lattice planes of the face thick; either may "
-        "be a size in angstrom (40A), which is rounded up",
+        "be a size (40A or 4nm), which is rounded up",
+    )
+    shape.add_argument(
+        "--sheets",
+        nargs="+",
+        metavar="N",
+        help="the number of chains in each sheet, one sheet after the other, such as "
+        "3 4 4 4 3; the sheets are parallel to the face of --sheet-face",
     )
     shape.add_argument(
         "--section",
         metavar="NAME",
         help="a cross-section that the definition of the crystal names, such as "
         "fibril_36_hexagonal; see 'polysacc list'",
+    )
+    crystal.add_argument(
+        "--sheet-face",
+        nargs=3,
+        metavar=("H", "K", "L"),
+        help="with --sheets: the face the sheets are parallel to (default 1 0 0)",
+    )
+    crystal.add_argument(
+        "--sheet-shift",
+        nargs="+",
+        metavar="N",
+        help="with --sheets: whole chains by which each sheet is moved along itself, "
+        "one number for each sheet (write negative numbers as --sheet-shift=-1,0,1 "
+        "or after the other numbers)",
     )
     crystal.add_argument(
         "--up",
@@ -140,7 +163,7 @@ def _parser() -> argparse.ArgumentParser:
     length.add_argument("--repeats", type=int, help="unit cells along the chain axis")
     length.add_argument(
         "--length",
-        type=float,
+        type=_length,
         metavar="A",
         help="length along the chains in angstrom, rounded up to whole residues (to whole "
         "cells with --periodic-chain)",
@@ -153,7 +176,7 @@ def _parser() -> argparse.ArgumentParser:
     crystal.add_argument("--periodic-a", action="store_true", help="periodic along a (supercell)")
     crystal.add_argument("--periodic-b", action="store_true", help="periodic along b (supercell)")
     crystal.add_argument(
-        "--padding", type=float, help="empty space on each open side of the box, angstrom"
+        "--padding", type=_length, help="empty space on each open side of the box, angstrom"
     )
     crystal.add_argument(
         "--bundle",
@@ -283,7 +306,7 @@ def _parser() -> argparse.ArgumentParser:
     func.add_argument("--counterion", metavar="ION", help="neutralize charged groups with this ion")
     func.add_argument("--no-counterions", action="store_true", help="place no counterions")
     func.add_argument(
-        "--min-distance", type=float, help="smallest allowed distance to a new group, angstrom"
+        "--min-distance", type=_length, help="smallest allowed distance to a new group, angstrom"
     )
     func.add_argument(
         "--charge-area",
@@ -313,14 +336,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     export.add_argument(
         "--cutoff",
-        type=float,
+        type=_length,
         metavar="ANGSTROM",
         help="non-bonded cut-off of the starter inputs (default: the usual one of the "
         "force field in each engine)",
     )
     export.add_argument(
         "--solvate",
-        type=float,
+        type=_length,
         nargs="?",
         const=12.0,
         metavar="PADDING",
@@ -342,7 +365,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     export.add_argument(
         "--solvent-thickness",
-        type=float,
+        type=_length,
         metavar="ANGSTROM",
         help="depth of the layer of solvent next to the structure; the rest of the box stays empty",
     )
@@ -354,7 +377,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     export.add_argument(
         "--cell",
-        type=float,
+        type=_length,
         nargs=3,
         metavar=("X", "Y", "Z"),
         help="lengths of the box in angstrom; 0 for a length that the structure sets "
@@ -367,7 +390,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     export.add_argument(
         "--gap",
-        type=float,
+        type=_length,
         metavar="ANGSTROM",
         help="with --position bottom or top: distance of the structure from that end "
         "of the box (default 0)",
@@ -457,6 +480,14 @@ def _parser() -> argparse.ArgumentParser:
         help="the command that starts another program, for example: packmol packmol",
     )  # fmt: skip
     config.add_argument(
+        "--length-unit", choices=("angstrom", "nm"),
+        help="the unit in which the window shows and takes lengths",
+    )  # fmt: skip
+    config.add_argument(
+        "--reopen-last", choices=("yes", "no"),
+        help="whether the window opens the project worked on last when it starts",
+    )  # fmt: skip
+    config.add_argument(
         "--find-engines", action="store_true",
         help="store the programs found on the search path",
     )  # fmt: skip
@@ -539,7 +570,7 @@ def _shape(sub: argparse.ArgumentParser) -> None:
     )
     sub.add_argument(
         "--coil-clearance",
-        type=float,
+        type=_length,
         metavar="A",
         help="smallest distance between heavy atoms of residues of a coil that are not "
         "linked, angstrom (default: 3.5)",
@@ -556,7 +587,7 @@ def _shape(sub: argparse.ArgumentParser) -> None:
     )
     sub.add_argument(
         "--torsion-clearance",
-        type=float,
+        type=_length,
         metavar="A",
         help="smallest distance between heavy atoms of residues that are not linked, in a "
         "torsion search, angstrom (default: 3.0)",
@@ -610,16 +641,29 @@ def _branch(text: str) -> dict[str, Any]:
     return branch
 
 
-def _sized(text: str, count: str, size: str, option: str) -> dict[str, Any]:
-    """A count, or a size in angstrom written with an A (35A), as a recipe key."""
+def _length(text: str) -> float:
+    """A length of the command line, in angstrom: a number, or a number with
+    its unit (35A, 3.5nm)."""
     try:
-        if text[-1:] in ("A", "a"):
-            return {size: float(text[:-1])}
+        return float(parse_length(text))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
+def _sized(text: str, count: str, size: str, option: str) -> dict[str, Any]:
+    """A count, or a size written with its unit (35A, 3.5nm), as a recipe key."""
+    try:
         return {count: int(text)}
     except ValueError:
+        pass
+    try:
+        if not text[-1:].isalpha():  # a number without a unit is a count
+            raise ValueError(text)
+        return {size: float(parse_length(text))}
+    except ValueError:
         raise ValueError(
-            f"{option}: {text!r} is neither a whole number ({count}) nor a size in angstrom "
-            "written with an A, such as 35A"
+            f"{option}: {text!r} is neither a whole number ({count}) nor a size written "
+            "with its unit, such as 35A or 3.5nm"
         ) from None
 
 
@@ -628,6 +672,14 @@ def _hkl(values: list[str], option: str) -> list[int]:
         return [int(value) for value in values]
     except ValueError:
         raise ValueError(f"{option}: the indices h k l are whole numbers") from None
+
+
+def _whole(values: list[str], option: str) -> list[int]:
+    """Whole numbers given one by one or with commas between them."""
+    try:
+        return [int(part) for value in values for part in value.split(",") if part.strip()]
+    except ValueError:
+        raise ValueError(f"{option}: whole numbers are needed") from None
 
 
 def _build(args: argparse.Namespace) -> Recipe:
@@ -648,6 +700,13 @@ def _build(args: argparse.Namespace) -> Recipe:
             }
         elif args.section is not None:
             structure["section"] = args.section
+        elif args.sheets is not None:
+            structure["sheets"] = {
+                "hkl": _hkl(args.sheet_face or ["1", "0", "0"], "--sheet-face"),
+                "chains": _whole(args.sheets, "--sheets"),
+            }
+            if args.sheet_shift is not None:
+                structure["sheets"]["shift"] = _whole(args.sheet_shift, "--sheet-shift")
         else:
             structure["faces"] = [
                 {
@@ -694,9 +753,11 @@ def _build(args: argparse.Namespace) -> Recipe:
     bundle = getattr(args, "bundle", None)
     if bundle is not None:
         try:
-            made = {"count": int(bundle[0]), "spacing": float(bundle[1])}
+            made = {"count": int(bundle[0]), "spacing": float(parse_length(bundle[1]))}
         except ValueError:
-            raise ValueError("--bundle takes a whole number and a distance in angstrom") from None
+            raise ValueError(
+                "--bundle takes a whole number and a distance (angstrom, or with its unit: 4.8nm)"
+            ) from None
         _set(made, "pattern", args.bundle_pattern)
         made["antiparallel"] = args.antiparallel
         data = {"components": [{"name": "crystal", "structure": structure, "bundle": made}]}
@@ -983,6 +1044,12 @@ def _config(args: argparse.Namespace) -> str:
         if key not in report["tools"]:
             raise RecipeError(f"there is no program {key!r}; known: {', '.join(report['tools'])}")
         settings.tools[key] = command
+        changed = True
+    if args.length_unit is not None and args.length_unit != settings.length_unit:
+        settings.length_unit = args.length_unit
+        changed = True
+    if args.reopen_last is not None and (args.reopen_last == "yes") != settings.reopen_last:
+        settings.reopen_last = args.reopen_last == "yes"
         changed = True
     if args.find_engines:
         for key in report["engines"]:

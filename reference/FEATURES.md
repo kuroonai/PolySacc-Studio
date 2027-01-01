@@ -77,13 +77,30 @@ added to a copy of the topology file (PSF), the GLYCAM06j-1 one from LEaP
 (PRMTOP; carboxylate only). The residue it uses for the protonated share, BGLD,
 has the atoms and charges of BGLCA0 of the CHARMM file (the carboxylate with
 charges of zero, no acid hydrogen); neither force-field file has a protonated
-uronic acid, so this share cannot be offered here. Counterions and water are not added by the program;
+uronic acid, so this share cannot be offered here. BGLCA0 is described in the
+CHARMM file as "with alchemical 0 partial charges on COO group": an end state
+for free-energy calculations in which the carboxylate is switched off, not a
+model of the acid. It has no acid hydrogen and no charges on C6 and its two
+oxygens, so the group cannot donate or accept a hydrogen bond through
+electrostatics; only the total charge of the crystal is that of a partly
+protonated one. Counterions and water are not added by the program;
 example scripts for VMD and LEaP do it. GROMACS files are made by the user
 with TopoTools in VMD.
 
 Of the gaps listed below, it covers 3 (for C6), 6 (for the carboxylate), 7 (for
 its two groups), 9 (chitin crystals) and 11, which the list, written on
 2026-12-16 without this tool, says nobody does.
+
+Taken over from it as ideas for features, not as code, data or layouts
+(2026-12-31 and 2027-01-01): that crystals can be bundled, that
+cross-sections can have names, and that sizes can be lengths. The
+cross-sections here are not its models: the 36-chain ones follow published
+figures, the 18-chain ones the numbers of chains per layer in the abstract of
+Kubicki et al. 2018 (doi:10.1038/s41598-018-32211-w), the 24-chain one was
+laid out here, and any other is given sheet by sheet by the user. Not taken
+over: the protonated share (see above). The chitin crystals (2027-01-01) are
+built from the deposited diffraction structures of Sikorski et al. 2009 and
+Nishiyama et al. 2011, not from its coordinate files, which are under GPL-3.
 
 ## Gaps that PolySacc Studio has to fill
 

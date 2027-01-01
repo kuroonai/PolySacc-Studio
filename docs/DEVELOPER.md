@@ -78,13 +78,17 @@ by hand. A linkage takes part in the automatic choice when its
 ## Adding a named cross-section of a crystal
 
 A cross-section is an entry under `sections:` of a crystal definition: an
-`id`, a `name`, the pairs of faces with their layers, the number of `chains`
-it holds, a `layout` in words and its `sources`. For the cellulose crystals
+`id`, a `name`, either the pairs of faces with their layers (`faces`) or the
+number of chains in each sheet (`sheets`: `hkl`, `chains`, optionally
+`shift`), the number of `chains` it holds, a `layout` in words and its
+`sources`. For the cellulose crystals
 the entry goes into `tools/make_cellulose_data.py` (`IBETA_SECTIONS`), not
-into the generated file. Add it only with a published figure or table that
-the build has been checked against; a test builds every section and compares
+into the generated file. Add it with a published figure, table or statement that
+the build has been checked against, or say in the source that it was laid
+out here (one entry is); never take one from the code or data of another
+program (a test looks for that); a test builds every section and compares
 its number of chains (`tests/test_sizes_sections.py`). Recipes name it with
-`section:`; `recipe/explicit.py` writes it out as faces before the build,
+`section:`; `recipe/explicit.py` writes it out as faces or sheets before the build,
 together with sizes in angstrom and bundles, so the builders themselves
 take counts only.
 

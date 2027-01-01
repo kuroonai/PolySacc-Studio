@@ -1,10 +1,12 @@
 # Tutorials
 
-Sixteen worked examples: nine for cellulose, from a dry nanocrystal to a
+Nineteen worked examples: nine for cellulose, from a dry nanocrystal to a
 charged surface under water, three for other polysaccharides written by
 the polymer generator, two for systems of several components in one box,
-one that draws figures of a model for a paper, and one for a bundle of
-fibrils sized in angstrom. Each has a recipe file in [recipes/](recipes/) that runs
+one that draws figures of a model for a paper, one for a bundle of
+fibrils sized in angstrom, one for a crystal of chitin, one for an 18-chain
+fibril from a ready-made cross-section, and one that uses most of the
+program in a single project (tutorial 19; start there for an overview). Each has a recipe file in [recipes/](recipes/) that runs
 as it is, the same build step by step on the command line, and the same build
 in the window.
 
@@ -26,6 +28,9 @@ in the window.
 | 14 | [Several chains in salt water](14_chains_in_salt_water.md) | CHARMM36 | `14_chains_in_salt_water.yaml` |
 | 15 | [Figures of a sulfated nanocrystal](15_figures.md) | CHARMM36 | `15_figures.yaml` |
 | 16 | [A bundle of seven fibrils in water](16_fibril_bundle.md) | CHARMM36 | `16_fibril_bundle.yaml` |
+| 17 | [A nanocrystal of alpha-chitin, its cross-section sheet by sheet](17_chitin_nanocrystal.md) | CHARMM36 | `17_chitin_nanocrystal.yaml` |
+| 18 | [An 18-chain fibril in water, lengths in nanometres](18_fibril_18_chains.md) | CHARMM36 | `18_fibril_18_chains.yaml` |
+| 19 | [One project with everything in it, saved and opened again](19_everything.md) | CHARMM36 | `19_everything.yaml` |
 
 Tutorial 4 is the most detailed. Read it first if you want a surface for
 adsorption studies.
@@ -69,7 +74,7 @@ polysacc minimize out/04_sulfated_110_slab          # optional: starter minimiza
 
 The files go to `out/<name>/` next to the recipe: the structure, one
 directory per simulation program, and a log with every number of the build,
-the warnings and the citations. In the window: File > Open recipe, then
+the warnings and the citations. In the window: File > Open project, then
 Build > Build and export (Ctrl+B), then Build > Run the minimization in.
 
 ## The box, periodic images and the cut-off

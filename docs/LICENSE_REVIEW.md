@@ -153,6 +153,8 @@ practice and what the force fields are for, and the log lists what to cite.
 | --- | --- | --- |
 | COD entries 4114383 (I-alpha), 4114994 (I-beta) | CC0 | in the repository; the source of the crystal definitions |
 | Cellulose II (Langan et al. 2001), III_I (Wada et al. 2004) | the papers are under publisher copyright; numbers in a table are facts | our own transcriptions of the coordinate tables, with the citation in each file |
+| alpha-chitin (Sikorski et al. 2009), beta-chitin (Nishiyama et al. 2011) | supporting information of the articles, "available free of charge" on the publisher's site; no open license; coordinates and cells are facts | the coordinate lines of `300Kmod.pdb` and the cell, symmetry and atom sites of the beta-chitin CIF, unchanged, with the citation in each file (`reference/structures/chitin/`); downloaded by the owner on 2027-01-01. The other items of the deposited files are not in the repository |
+| Kubicki et al. 2018 (18-chain arrangements) | CC BY 4.0 | two phrases of the abstract quoted and cited in `cellulose_Ibeta.yaml`; only the numbers of chains per layer are used |
 | The papers themselves (PDF) | publisher copyright | not to be distributed; kept outside git. **See open point 2** |
 | Oehme et al. 2015 (crystal faces) | free to read, not an open license | statements about which faces are hydrophilic, paraphrased and cited |
 | GLYCAM-Web | a notation for sequences | the condensed notation is read by our own parser; cited in `docs/BUILDER.md` |

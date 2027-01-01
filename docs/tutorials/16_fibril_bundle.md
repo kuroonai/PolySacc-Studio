@@ -109,7 +109,7 @@ polysacc export gromacs namd --forcefield charmm36 --solvate -p bundle
 
 ## Window
 
-File > Open recipe opens this recipe as what it stands for: seven pinned
+File > Open project opens this recipe as what it stands for: seven pinned
 crystals on the page **2 System**, each with its three pairs of faces and 3
 unit cells, which can then be moved on the tab Layout. To start in the
 window instead: on the page Structure, **Add faces** > **All faces of:

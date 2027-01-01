@@ -1,0 +1,16 @@
+# Tutorial 18: an 18-chain fibril of infinite chains in water, lengths in nanometres.
+kind: recipe
+name: fibril18
+seed: 1
+structure:
+  type: crystal
+  crystal: cellulose_Ibeta
+  section: fibril_18_34443       # a ready-made cross-section: sheets of 3, 4, 4, 4 and 3 chains
+  length: 40                     # in angstrom, along the chains; rounded up to whole unit cells
+  periodic_chain: true           # each chain is bonded to its own image
+  padding: 12                    # angstrom of space between the fibril and the sides of the box
+solvate: {density: 0.997}
+forcefield: {id: charmm36}
+export:
+- {engine: gromacs}
+output: out/18_fibril_18_chains

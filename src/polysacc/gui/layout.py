@@ -24,6 +24,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from polysacc.gui import units
+
 AXES = "xyz"
 # the colours of the 3D view's colouring by component, in the same order
 COLOURS = (
@@ -109,6 +111,10 @@ class Plan(QWidget):
         self._shift = (0.0, 0.0, 0.0)
         self.setMinimumSize(260, 220)
         self.setMouseTracking(True)
+        units.on_change(self._unit_changed)
+
+    def _unit_changed(self) -> None:
+        self.update()  # the lengths are written in the unit shown
 
     # --------------------------------------------------------------- the data
     def set_blocks(self, blocks: list[Block], box: tuple[float, float, float] | None) -> None:
@@ -269,7 +275,7 @@ class Plan(QWidget):
             painter.drawText(
                 QRectF(frame.left(), bottom + 4, frame.width(), 16),
                 Qt.AlignmentFlag.AlignCenter,
-                f"{AXES[h]}: {self.box[h]:.1f} A",
+                f"{AXES[h]}: {units.text(self.box[h], 1)}",
             )
             painter.save()
             painter.translate(left - 8, frame.center().y())
@@ -277,7 +283,7 @@ class Plan(QWidget):
             painter.drawText(
                 QRectF(-frame.height() / 2, -14, frame.height(), 14),
                 Qt.AlignmentFlag.AlignCenter,
-                f"{AXES[v]}: {self.box[v]:.1f} A",
+                f"{AXES[v]}: {units.text(self.box[v], 1)}",
             )
             painter.restore()
         blocks = self.shown()
@@ -317,7 +323,7 @@ class Plan(QWidget):
         low = max(first.low[other], second.low[other])
         high = min(first.high[other], second.high[other])
         middle = low + 0.82 * (high - low)
-        label = f"{gap.distance:.1f} A"
+        label = units.text(gap.distance, 1)
         painter.setPen(QPen(colour, 1.0, Qt.PenStyle.DotLine))
         if gap.wraps:
             label += " through the box boundary"

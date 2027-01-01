@@ -5,8 +5,8 @@ message: >-
   lists the ones that apply.
 title: "PolySacc Studio"
 type: software
-version: 0.6.0
-date-released: "2026-12-31"
+version: 0.7.0
+date-released: "2027-01-01"
 license: MIT
 repository-code: "https://github.com/kuroonai/PolySacc-Studio"
 abstract: >-
@@ -129,3 +129,44 @@ references:
     year: 2009
     doi: "10.1002/jcc.21224"
     notes: "Cite when the recipe uses 'packer: packmol'."
+  - type: article
+    title: "Revisit of α-Chitin Crystal Structure Using High Resolution X-ray Diffraction Data"
+    authors:
+      - {family-names: "Sikorski", given-names: "Pawel"}
+      - {family-names: "Hori", given-names: "Ritsuko"}
+      - {family-names: "Wada", given-names: "Masahisa"}
+    journal: "Biomacromolecules"
+    volume: 10
+    start: 1100
+    end: 1105
+    year: 2009
+    doi: "10.1021/bm801251e"
+    notes: "Cite when the crystal is chitin_alpha or chitin_alpha_O6B."
+  - type: article
+    title: "X-ray Structure of Anhydrous β-Chitin at 1 Å Resolution"
+    authors:
+      - {family-names: "Nishiyama", given-names: "Yoshiharu"}
+      - {family-names: "Noishiki", given-names: "Yasutomo"}
+      - {family-names: "Wada", given-names: "Masahisa"}
+    journal: "Macromolecules"
+    volume: 44
+    start: 950
+    end: 957
+    year: 2011
+    doi: "10.1021/ma102240r"
+    notes: "Cite when the crystal is chitin_beta."
+  - type: article
+    title: "The Shape of Native Plant Cellulose Microfibrils"
+    authors:
+      - {family-names: "Kubicki", given-names: "James D."}
+      - {family-names: "Yang", given-names: "Hui"}
+      - {family-names: "Sawada", given-names: "Daisuke"}
+      - {family-names: "O'Neill", given-names: "Hugh"}
+      - {family-names: "Oehme", given-names: "Daniel"}
+      - {family-names: "Cosgrove", given-names: "Daniel"}
+    journal: "Scientific Reports"
+    volume: 8
+    start: 13983
+    year: 2018
+    doi: "10.1038/s41598-018-32211-w"
+    notes: "Cite when the cross-section is fibril_18_hexagonal or fibril_18_34443."

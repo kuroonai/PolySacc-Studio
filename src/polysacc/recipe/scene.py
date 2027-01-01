@@ -185,6 +185,8 @@ def make_scene(recipe: Recipe, system: System, registry: Registry) -> Scene:
         listed = [face.hkl for face in structure.faces or ()] or [(1, 0, 0), (0, 1, 0)]
         if structure.slab is not None:
             listed = [structure.slab.hkl]
+        if structure.sheets is not None:
+            listed = [structure.sheets.hkl]
         for h, k, l in listed:  # noqa: E741
             for hkl in ((h, k, l), (-h, -k, -l)):
                 faces[hkl] = face_normal(system, hkl, registry)

@@ -1,0 +1,26 @@
+# Tutorial 19: the three fibrils, the chitin crystal and the chains in their box
+# of salt water, down the fibrils and from the side.
+#   polysacc figure docs/tutorials/figures/19_everything.yaml
+kind: figure
+source: ../recipes/19_everything.yaml
+layers:
+- name: water
+  select: {kind: [solvent]}
+  style: lines
+  colour: '#9CC3E6'
+  opacity: 0.25
+- name: molecules
+  select: {kind: [polymer], hydrogens: polar}
+  style: sticks
+  colour: component
+- name: ions
+  select: {kind: [ion]}
+  style: spheres
+panels:
+- {camera: {along: -z, zoom: 0.9}, letter: a, title: down the fibrils}
+- {camera: {along: y, up: z, zoom: 0.9}, letter: b, title: from the side}
+columns: 1
+light: {preset: soft, outline: 0.4}
+annotations:
+  scale_bar: {length: 2.0, unit: nm}
+size: {width: 170.0, height: 170.0, dpi: 200.0}

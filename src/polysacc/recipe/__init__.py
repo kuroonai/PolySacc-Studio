@@ -2,7 +2,13 @@
 
 from polysacc.core.cancel import Cancelled, stoppable
 from polysacc.recipe.engines import EngineRun, available, minimization_commands, minimize
-from polysacc.recipe.explicit import bundle_points, explicit_crystal, explicit_recipe
+from polysacc.recipe.explicit import (
+    bundle_components,
+    bundle_points,
+    count_for,
+    explicit_crystal,
+    explicit_recipe,
+)
 from polysacc.recipe.figure import (
     FORMATS,
     GEOMETRY_FORMATS,
@@ -40,6 +46,7 @@ from polysacc.recipe.run import (
     preview,
     preview_layout,
     run,
+    size_steps,
     turned_rotation,
     written_out,
 )
@@ -57,8 +64,17 @@ from polysacc.recipe.settings import (
     settings_path,
 )
 from polysacc.recipe.sweep import SweepResult, expand, parse_variation, sweep
+from polysacc.recipe.units import (
+    ANGSTROM_PER,
+    SYMBOL,
+    from_unit,
+    in_unit,
+    length_text,
+    parse_length,
+)
 
 __all__ = [
+    "ANGSTROM_PER",
     "ENGINES",
     "FORMATS",
     "GEOMETRY_FORMATS",
@@ -66,6 +82,7 @@ __all__ = [
     "PROGRAMS",
     "SCHEMES",
     "STYLES",
+    "SYMBOL",
     "Cancelled",
     "EngineRun",
     "Figure",
@@ -79,10 +96,12 @@ __all__ = [
     "Variation",
     "add_exposure",
     "available",
+    "bundle_components",
     "bundle_points",
     "catalog",
     "check",
     "component_recipe",
+    "count_for",
     "expand",
     "explicit_crystal",
     "explicit_recipe",
@@ -91,8 +110,11 @@ __all__ = [
     "format_figure",
     "format_installation",
     "format_recipe",
+    "from_unit",
     "generate_sequence",
+    "in_unit",
     "installation",
+    "length_text",
     "load_figure",
     "load_recipe",
     "load_settings",
@@ -104,6 +126,7 @@ __all__ = [
     "open_figure",
     "options",
     "parse_figure",
+    "parse_length",
     "parse_recipe",
     "parse_variation",
     "polymer_lines",
@@ -115,6 +138,7 @@ __all__ = [
     "save_recipe",
     "save_settings",
     "settings_path",
+    "size_steps",
     "stoppable",
     "sweep",
     "turned_rotation",

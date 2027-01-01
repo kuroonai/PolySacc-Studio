@@ -13,7 +13,7 @@ import platform
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -29,18 +29,22 @@ from polysacc.build import (
     Named,
     Packed,
     Pinned,
+    Sheets,
     Supercell,
     TorsionSearch,
     Unit,
     add_ions,
     build_crystal,
     build_glycan,
+    chain_repeat,
     format_sequence,
     free_slice,
+    layer_spacing,
     parse_sequence,
     place,
     place_in_cell,
     slab,
+    slab_lengths,
     slice_zones,
     solvate,
 )
@@ -460,13 +464,20 @@ def _build(recipe: Recipe, registry: Registry) -> System:
             }
         return add_end_group(built, registry)
     structure, _ = explicit_crystal(structure, registry)
-    cross_section: Supercell | Faces
+    cross_section: Supercell | Faces | Sheets
     if structure.supercell is not None:
         cell = structure.supercell
         cross_section = Supercell(cell.na, cell.nb, cell.periodic)
     elif structure.slab is not None:
         assert structure.slab.width is not None and structure.slab.layers is not None
         cross_section = slab(structure.slab.hkl, structure.slab.width, structure.slab.layers)
+    elif structure.sheets is not None:
+        cross_section = Sheets(
+            structure.sheets.hkl,
+            structure.sheets.chains,
+            structure.sheets.shift or (),
+            structure.center,
+        )
     else:
         assert structure.faces is not None
         pairs = []
@@ -672,6 +683,35 @@ def written_out(recipe: Recipe, base: Path | str = ".") -> Recipe:
     if not has_short_forms(recipe):
         return recipe
     return explicit_recipe(recipe, _registry(recipe, Path(base)))[0]
+
+
+@lru_cache(maxsize=512)
+def size_steps(
+    crystal: str,
+    hkl: tuple[int, int, int] | None = None,
+    definitions: tuple[str, ...] = (),
+    base: Path | str = ".",
+) -> dict[str, Any]:
+    """The lengths, in angstrom, that turn a size of a crystal into a count,
+    as plain data for a form: ``repeat`` (one unit cell along the chains) and
+    ``residues`` (of one chain in it); and for a face ``hkl``: ``layer`` (from
+    one layer of chains to the next), ``along`` (one cell of a slab along its
+    surface) and ``plane`` (between two lattice planes of a slab). A value is
+    ``None`` where the crystal or the face has none."""
+    registry = Registry.default()
+    for directory in definitions:
+        registry.add_directory(_resolve(Path(base), directory))
+    steps: dict[str, Any] = dict.fromkeys(("repeat", "residues", "layer", "along", "plane"))
+    if crystal not in registry.crystals:
+        return steps
+    steps["repeat"], steps["residues"] = chain_repeat(crystal, registry)
+    if hkl is not None:
+        try:
+            steps["layer"] = layer_spacing(crystal, hkl, registry)
+            steps["along"], steps["plane"] = slab_lengths(crystal, hkl, registry)
+        except ValueError:
+            pass  # not a face parallel to the chains
+    return steps
 
 
 def preview_layout(recipe: Recipe, base: Path | str = ".") -> Result:
@@ -1378,7 +1418,11 @@ def options(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
                     "chains": entry.chains,
                     "layout": entry.layout,
                     "faces": [[*face.hkl, face.layers] for face in entry.faces],
+                    "sheets": None
+                    if entry.sheets is None
+                    else entry.sheets.model_dump(mode="json"),
                     "center": list(entry.center),
+                    "sources": [source.doi or source.citation or "" for source in entry.sources],
                 }
                 for entry in crystal.sections
             ],
@@ -1478,7 +1522,7 @@ def catalog(definitions: tuple[str, ...] = (), base: Path | str = ".") -> dict[s
         f"{crystal.id} {entry.id}: {entry.name}, {entry.chains} chains"
         + (f" ({entry.layout})" if entry.layout else "")
         + " ["
-        + "; ".join(source.doi or source.url or "" for source in entry.sources)
+        + "; ".join(source.doi or source.url or "designed here" for source in entry.sources)
         + "]"
         for crystal in registry.crystals.values()
         for entry in crystal.sections

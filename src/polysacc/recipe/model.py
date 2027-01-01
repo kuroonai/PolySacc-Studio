@@ -12,14 +12,24 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 
 from polysacc.defs.models import BackboneUnit, BranchDef
+from polysacc.recipe.units import parse_length
 
 Hkl = tuple[int, int, int]
 Engine = Literal["gromacs", "charmm", "namd", "amber", "lammps"]
 StructureFormat = Literal["pdb", "gro", "cif", "xyz"]
 Name = Annotated[str, Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")]
+# a length in angstrom; a recipe may write it with its unit ("3.5 nm", "35 A")
+Length = Annotated[float, BeforeValidator(parse_length)]
 
 
 class RecipeError(ValueError):
@@ -49,7 +59,7 @@ class FaceSpec(_Model):
 
     hkl: Hkl
     layers: int | None = Field(default=None, ge=1)
-    thickness: float | None = Field(default=None, gt=0.0)
+    thickness: Length | None = Field(default=None, gt=0.0)
 
     @model_validator(mode="after")
     def _one(self) -> FaceSpec:
@@ -66,9 +76,9 @@ class SlabSpec(_Model):
 
     hkl: Hkl
     width: int | None = Field(default=None, ge=1)
-    span: float | None = Field(default=None, gt=0.0)
+    span: Length | None = Field(default=None, gt=0.0)
     layers: int | None = Field(default=None, ge=1)
-    thickness: float | None = Field(default=None, gt=0.0)
+    thickness: Length | None = Field(default=None, gt=0.0)
 
     @model_validator(mode="after")
     def _one(self) -> SlabSpec:
@@ -77,8 +87,31 @@ class SlabSpec(_Model):
         return self
 
 
+class SheetsSpec(_Model):
+    """A cross-section sheet by sheet: ``chains`` is the number of chains in
+    each layer of chains parallel to the face ``hkl``, one layer after the
+    other along the normal of the face. Each sheet lies as near to the middle
+    as the lattice allows; ``shift`` moves a sheet from there by whole chains
+    (one number for each sheet)."""
+
+    hkl: Hkl
+    chains: tuple[int, ...] = Field(min_length=1)
+    shift: tuple[int, ...] | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> SheetsSpec:
+        if any(count < 1 for count in self.chains):
+            raise ValueError("every sheet needs at least one chain")
+        if self.shift is not None and len(self.shift) != len(self.chains):
+            raise ValueError(
+                f"shift needs one number for each sheet ({len(self.chains)}), not {len(self.shift)}"
+            )
+        return self
+
+
 class CrystalSpec(_Model):
-    """A crystal: give ``supercell``, ``faces``, ``slab`` or ``section`` (a
+    """A crystal: give ``supercell``, ``faces``, ``slab``, ``sheets`` (so many
+    chains in each sheet) or ``section`` (a
     cross-section that the definition of the crystal names), and ``dp``,
     ``repeats`` or ``length`` (angstrom along the chains, rounded up to whole
     residues, or to whole cells for infinite chains). ``up`` names the crystal
@@ -90,21 +123,28 @@ class CrystalSpec(_Model):
     supercell: SupercellSpec | None = None
     faces: tuple[FaceSpec, ...] | None = Field(default=None, min_length=1)
     slab: SlabSpec | None = None
+    sheets: SheetsSpec | None = None
     section: Name | None = None
     up: Hkl | None = None
-    center: tuple[float, float] = (0.0, 0.0)
+    center: tuple[Length, Length] = (0.0, 0.0)
     dp: int | None = Field(default=None, ge=1)
     repeats: int | None = Field(default=None, ge=1)
-    length: float | None = Field(default=None, gt=0.0)
+    length: Length | None = Field(default=None, gt=0.0)
     periodic_chain: bool = False
-    padding: float = Field(default=10.0, ge=0.0)
+    padding: Length = Field(default=10.0, ge=0.0)
 
     @model_validator(mode="after")
     def _consistent(self) -> CrystalSpec:
-        given = (self.supercell, self.faces, self.slab, self.section)
+        given = (self.supercell, self.faces, self.slab, self.sheets, self.section)
         if sum(item is not None for item in given) != 1:
-            raise ValueError("a crystal needs exactly one of: supercell, faces, slab, section")
-        for hkl in (self.up, self.slab.hkl if self.slab else None):
+            raise ValueError(
+                "a crystal needs exactly one of: supercell, faces, slab, sheets, section"
+            )
+        for hkl in (
+            self.up,
+            self.slab.hkl if self.slab else None,
+            self.sheets.hkl if self.sheets else None,
+        ):
             if hkl is not None and (hkl[2] != 0 or not any(hkl)):
                 raise ValueError(
                     f"face {list(hkl)}: a face parallel to the chain axis is needed (l = 0)"
@@ -125,7 +165,7 @@ class CoilSpec(_Model):
     is that of the recipe."""
 
     spread: float = Field(gt=0.0, le=180.0)
-    clearance: float = Field(default=3.5, gt=0.0)
+    clearance: Length = Field(default=3.5, gt=0.0)
 
 
 class TorsionSearchSpec(_Model):
@@ -135,7 +175,7 @@ class TorsionSearchSpec(_Model):
     ``clearance`` angstrom apart. Nothing is random."""
 
     step: float = Field(default=30.0, gt=0.0, le=180.0)
-    clearance: float = Field(default=3.0, gt=0.0)
+    clearance: Length = Field(default=3.0, gt=0.0)
 
 
 class ChainSpec(_Model):
@@ -211,8 +251,8 @@ class StepSpec(_Model):
     pattern: Literal["random", "uniform", "blockwise"] = "random"
     block_length: int = Field(default=4, ge=1)
     min_exposure: float | None = None
-    face_depth: float | None = None
-    face_inset: float | None = None
+    face_depth: Length | None = None
+    face_inset: Length | None = None
 
     @model_validator(mode="after")
     def _one_target(self) -> StepSpec:
@@ -228,14 +268,14 @@ class CounterionSpec(_Model):
     """Neutralize charged groups with this ion, placed next to them."""
 
     ion: str
-    distance: float = Field(default=5.0, gt=0.0)
-    clearance: float = Field(default=2.5, gt=0.0)
+    distance: Length = Field(default=5.0, gt=0.0)
+    clearance: Length = Field(default=2.5, gt=0.0)
 
 
 class FunctionalizeSpec(_Model):
     steps: tuple[StepSpec, ...] = ()
     counterions: CounterionSpec | None = None
-    min_distance: float = Field(default=1.5, gt=0.0)
+    min_distance: Length = Field(default=1.5, gt=0.0)
     # the area the surface charge density is given for: the solvent-accessible
     # area of the atoms, or the area of the smooth outer shape
     charge_area: Literal["accessible", "outer"] = "accessible"
@@ -248,11 +288,11 @@ class CellSpec(_Model):
     its padding. ``position`` puts the structure in the middle of the box
     along z, or ``gap`` angstrom from its bottom or its top."""
 
-    x: float | None = Field(default=None, gt=0.0)
-    y: float | None = Field(default=None, gt=0.0)
-    z: float | None = Field(default=None, gt=0.0)
+    x: Length | None = Field(default=None, gt=0.0)
+    y: Length | None = Field(default=None, gt=0.0)
+    z: Length | None = Field(default=None, gt=0.0)
     position: Literal["center", "bottom", "top"] = "center"
-    gap: float = Field(default=0.0, ge=0.0)
+    gap: Length = Field(default=0.0, ge=0.0)
 
 
 class RegionSpec(_Model):
@@ -263,7 +303,7 @@ class RegionSpec(_Model):
     second lies lower), or the space above or below one pinned component up
     to the next one."""
 
-    z: tuple[float, float] | None = None
+    z: tuple[Length, Length] | None = None
     between: tuple[Name, Name] | None = None
     above: Name | None = None
     below: Name | None = None
@@ -293,7 +333,7 @@ class PinnedSpec(_Model):
     periodic, and puts it at the middle of the box otherwise. ``rotation`` is
     three angles in degrees, about x, then y, then z."""
 
-    position: tuple[float | None, float | None, float | None] = (None, None, None)
+    position: tuple[Length | None, Length | None, Length | None] = (None, None, None)
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
@@ -325,10 +365,10 @@ class BundleSpec(_Model):
     needed only when the recipe gives these lengths of the box."""
 
     count: int = Field(ge=2)
-    spacing: float = Field(gt=0.0)
+    spacing: Length = Field(gt=0.0)
     pattern: Literal["hexagonal", "square", "row"] = "hexagonal"
     antiparallel: bool = False
-    center: tuple[float, float] | None = None
+    center: tuple[Length, Length] | None = None
 
 
 class ComponentSpec(_Model):
@@ -378,10 +418,10 @@ class BoxSpec(_Model):
     is taken from the pinned components: what they span along that direction
     plus ``padding`` (angstrom) on each side."""
 
-    x: float | None = Field(default=None, gt=0.0)
-    y: float | None = Field(default=None, gt=0.0)
-    z: float | None = Field(default=None, gt=0.0)
-    padding: float = Field(default=10.0, ge=0.0)
+    x: Length | None = Field(default=None, gt=0.0)
+    y: Length | None = Field(default=None, gt=0.0)
+    z: Length | None = Field(default=None, gt=0.0)
+    padding: Length = Field(default=10.0, ge=0.0)
 
 
 class PlacementSpec(_Model):
@@ -391,7 +431,7 @@ class PlacementSpec(_Model):
     ``attempts`` random places. ``packer: packmol`` hands the placing to the
     program Packmol."""
 
-    tolerance: float = Field(default=2.0, ge=0.0, le=10.0)
+    tolerance: Length = Field(default=2.0, ge=0.0, le=10.0)
     attempts: int = Field(default=1000, ge=1)
     packer: Literal["builtin", "packmol"] = "builtin"
 
@@ -421,7 +461,7 @@ class IonsSpec(_Model):
     salt: SaltSpec | None = None
     cation: str = "sodium"
     anion: str = "chloride"
-    distance: float = Field(default=4.0, gt=0.0)
+    distance: Length = Field(default=4.0, gt=0.0)
 
 
 class SolvateSpec(_Model):
@@ -436,11 +476,11 @@ class SolvateSpec(_Model):
     to a region, in place of ``region`` and ``thickness``."""
 
     solvent: str | None = None
-    padding: float = Field(default=12.0, gt=0.0)
+    padding: Length = Field(default=12.0, gt=0.0)
     density: float = Field(default=0.997, gt=0.0, le=2.0)
-    clearance: float = Field(default=2.4, gt=0.0)
+    clearance: Length = Field(default=2.4, gt=0.0)
     region: Literal["all", "above", "below"] = "all"
-    thickness: float | None = Field(default=None, gt=0.0)
+    thickness: Length | None = Field(default=None, gt=0.0)
     within: RegionSpec | None = None
     packer: Literal["lattice", "packmol"] = "lattice"
 
@@ -461,7 +501,7 @@ class ExportSpec(_Model):
     of the force field in the starter input files."""
 
     engine: Engine
-    cutoff: float | None = Field(default=None, gt=0.0)
+    cutoff: Length | None = Field(default=None, gt=0.0)
     allow_incomplete: bool = False
     allow_periodic_bonds: bool = False
 

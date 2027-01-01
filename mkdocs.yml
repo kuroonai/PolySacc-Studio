@@ -67,6 +67,9 @@ nav:
       - 14 Chains in salt water: tutorials/14_chains_in_salt_water.md
       - 15 Figures for a paper: tutorials/15_figures.md
       - 16 Bundle of fibrils: tutorials/16_fibril_bundle.md
+      - 17 Chitin nanocrystal: tutorials/17_chitin_nanocrystal.md
+      - 18 Fibril of 18 chains: tutorials/18_fibril_18_chains.md
+      - 19 Everything in one project: tutorials/19_everything.md
   - Reference:
       - Command line: reference/CLI.md
       - The window: reference/GUI.md

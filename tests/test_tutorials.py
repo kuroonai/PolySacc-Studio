@@ -14,7 +14,7 @@ RECIPES = sorted((Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
 
 def test_there_is_a_recipe_for_every_tutorial():
     pages = sorted(p.name[:2] for p in RECIPES[0].parents[1].glob("[0-9][0-9]_*.md"))
-    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 16
+    assert pages == sorted(p.name[:2] for p in RECIPES) and len(RECIPES) == 19
 
 
 @pytest.mark.parametrize("path", RECIPES, ids=lambda p: p.stem)
@@ -90,4 +90,42 @@ def test_the_bundle_of_fibrils_builds_what_its_page_says():
     assert [c["name"] for c in result.components] == [f"fibril_{n}" for n in range(1, 8)]
     assert system.provenance["solvent"]["molecules"] == 15799
     assert "smallest distance between two bodies: 4.67 A" in result.log
+    assert result.formal_charge == 0 and result.warnings == []
+
+
+def test_the_chitin_nanocrystal_builds_what_its_page_says():
+    """Tutorial 17, without the force field."""
+    recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("17")))
+    result = preview(recipe.model_copy(update={"forcefield": None, "export": ()}))
+    system = result.system
+    assert (system.n_atoms, system.n_residues, system.n_chains) == (5460, 200, 20)
+    assert "10 residues of 5.167 A" in result.log
+    assert result.formal_charge == 0 and result.warnings == []
+
+
+def test_the_fibril_of_18_chains_builds_what_its_page_says():
+    """Tutorial 18, without the force field."""
+    recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("18")))
+    result = preview(recipe.model_copy(update={"forcefield": None, "export": ()}))
+    system = result.system
+    assert (system.n_atoms, system.n_residues) == (11553, 2987)
+    assert [round(float(v), 2) for v in system.box.parameters[:3]] == [44.6, 59.17, 41.52]
+    assert system.provenance["solvent"]["molecules"] == 2843
+    assert "sheets (1 0 0) with 3, 4, 4, 4, 3" in result.log
+    assert result.formal_charge == 0 and result.warnings == []
+
+
+def test_the_project_with_everything_builds_what_its_page_says():
+    """Tutorial 19, without the force field."""
+    recipe = load_recipe(next(p for p in RECIPES if p.stem.startswith("19")))
+    result = preview(recipe.model_copy(update={"forcefield": None, "export": ()}))
+    system = result.system
+    assert (system.n_atoms, system.n_residues) == (53740, 13665)
+    assert [round(float(v), 2) for v in system.box.parameters[:3]] == [122.73, 66.73, 62.28]
+    names = [c["name"] for c in result.components]
+    assert names == ["fibril_1", "fibril_2", "fibril_3", "chitin", "chains"]
+    assert [c["formal_charge"] for c in result.components] == [-35, -35, -35, 0, 0]
+    assert system.provenance["solvent"]["molecules"] == 12950 - 128 - 23  # ions took places
+    ions = result.system.provenance["ions"]
+    assert (ions["cations"], ions["anions"], ions["salt_units"]) == (128, 23, 23)
     assert result.formal_charge == 0 and result.warnings == []

@@ -238,7 +238,7 @@ def test_the_figure_files_of_the_tutorial_draw(path):
     """Each names the recipe of the tutorial and selects atoms in every layer."""
     from polysacc.draw.export import compose
 
-    assert len(FIGURES) == 18  # one for each tutorial but the batch, four of tutorial 15
+    assert len(FIGURES) == 21  # one for each tutorial but the batch, four of tutorial 15
     drawn = load_figure(path)
     assert drawn.source.startswith(f"../recipes/{path.stem[:2]}_")
     assert (path.parent / drawn.source).is_file()

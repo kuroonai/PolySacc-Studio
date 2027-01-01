@@ -6,7 +6,7 @@ structure and parameter files for GROMACS, CHARMM, AMBER, and LAMMPS.
 
 ## Current phase
 
-**Version 0.6.0 was tagged on 2026-12-31 (0.5.0 and 0.5.1 on 2026-12-27; 0.4.2 on 2026-12-26; 0.3.1, 0.4.0 and 0.4.1 on 2026-12-23, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
+**Version 0.7.0 was tagged on 2027-01-01 (0.6.0 on 2026-12-31; 0.5.0 and 0.5.1 on 2026-12-27; 0.4.2 on 2026-12-26; 0.3.1, 0.4.0 and 0.4.1 on 2026-12-23, 0.1.0 to 0.3.0 on 2026-12-21); Phase 9 is approved, Phase 10 is
 open only for macOS** (see the end of this section). Phase 6
 (additional polysaccharides) was resumed on 2026-12-17, after
 Phase 8 (GUI) was approved that day for cellulose: `polysacc studio` with the
@@ -28,7 +28,7 @@ and TIP3P water are read from AmberTools 26 files (`water_directory`), added
 in Phase 5.
 On 2026-12-19 the user asked to start the later phases while Phase 6 stays
 open (other polysaccharides are parked; the work is on cellulose): from
-Phase 10 the tutorials (`docs/tutorials/`, now sixteen worked examples; at first eight with
+Phase 10 the tutorials (`docs/tutorials/`, now nineteen worked examples; at first eight with
 recipes; a ninth, a coiled chain, was added on 2026-12-19 with the random-coil
 option for chains, `structure.coil`), from Phase 9 the first profiling (`docs/PERFORMANCE.md`,
 `tools/profile_builds.py`), and later that day the license review
@@ -134,9 +134,24 @@ cross-sections of a crystal (`section`; `sections:` in the crystal definition, e
 with its source), and bundles of crystals (`bundle` on a component). All three are
 short forms that `recipe/explicit.py` writes out into counts, pairs of faces and
 pinned components before anything is built; tutorial 16 (a bundle of fibrils).
-Chosen by the user the same day and
-not started: crystals of chitin (this reverses "crystals stay cellulose-only" for
-chitin; it waits for the papers with the crystal structures).
+Version 0.7.0 (2027-01-01, at the user's request): lengths in angstrom or nanometres
+(`recipe/units.py`: a length of a recipe or of the command line may carry its unit; the
+window shows and takes the unit of the setting `length_unit`, `gui/units.py`; everything
+inside stays in angstrom); window controls for the short forms (a size beside every
+count on the page Structure, "Bundle..." on the page System); cross-sections sheet by
+sheet (`sheets`: the number of chains in each sheet, `build.Sheets`, for any crystal);
+ready-made cross-sections `fibril_18_hexagonal`, `fibril_18_34443` (numbers of chains per
+layer from the abstract of Kubicki et al. 2018) and `fibril_24_hexagonal` (laid out
+here, and says so). By the user's wish of 2027-01-01 nothing is taken from
+Nanopolysaccharide Builder or any other program: no layouts, data or code (a test looks
+at the sources of the sections). Crystals of chitin (`chitin_alpha`, `chitin_alpha_O6B`,
+`chitin_beta`; `tools/make_chitin_data.py` from the deposited structures in
+`reference/structures/chitin/`, which the user downloaded; this reverses "crystals stay
+cellulose-only" for chitin). Projects in the window (File > Save project; the window
+opens the last project at start, setting `reopen_last`). Tutorials 17 (chitin), 18
+(18-chain fibril) and 19 (most of the program in one project). The protonated carboxyl
+of Nanopolysaccharide Builder is not offered (`reference/FEATURES.md`: it is the
+alchemical residue BGLCA0).
 Update this section whenever a phase is approved and completed.
 
 Approved stack: Python 3.11+, NumPy, SciPy, PyYAML, pydantic. Development
@@ -223,7 +238,8 @@ pyproject.toml, requirements*.txt, .github/workflows/ci.yml, release.yml
 
 The residue, linkage and crystal files under `src/polysacc/data/` are
 generated: the cellulose ones by `tools/make_cellulose_data.py` from the CIF
-files in `reference/structures/cellulose/`, the other monosaccharides and the
+files in `reference/structures/cellulose/`, the chitin crystals by
+`tools/make_chitin_data.py` from `reference/structures/chitin/`, the other monosaccharides and the
 `l1n_*` linkages by `tools/make_carbohydrate_data.py` from the CHARMM36
 topology file; change the tool, not the files.
 The files under `data/modifications/`, `data/ions/`, `data/solvents/` and

@@ -53,6 +53,7 @@ from PySide6.QtWidgets import (
 )
 
 from polysacc import __version__
+from polysacc.gui import units
 from polysacc.gui.composer import ComposerPanel
 from polysacc.gui.layout import Block, LayoutView
 from polysacc.gui.panels import (
@@ -86,7 +87,7 @@ from polysacc.recipe import (
     written_out,
 )
 
-RECIPE_FILTER = "Recipe files (*.yaml *.yml);;All files (*)"
+RECIPE_FILTER = "Projects: recipe files (*.yaml *.yml);;All files (*)"
 ERRORS = (ValueError, OSError, NotImplementedError)
 PREVIEW_DELAY = 500  # milliseconds without a change before the live display is rebuilt
 
@@ -410,7 +411,7 @@ class MainWindow(QMainWindow):
         central_column.addWidget(splitter, 1)
         self.setCentralWidget(central)
         self.resize(1400, 900)
-        splitter.setSizes([540, 860])
+        splitter.setSizes([620, 780])
         self._folded: tuple[bool, bool] | None = None
         self.set_form_visible(True)
         self.set_summary_visible(True)
@@ -422,6 +423,7 @@ class MainWindow(QMainWindow):
             self.settings, problem = Settings(), str(error)
         # a settings file that could not be read is not written over by this window
         self._settings_unread = problem is not None
+        units.set_unit(self.settings.length_unit)
         self.actions_by_name: dict[str, QAction] = {}
         self._menus()
         self._apply_settings()
@@ -534,13 +536,13 @@ class MainWindow(QMainWindow):
     def _menus(self) -> None:
         bar = self.menuBar()
         file = bar.addMenu("&File")
-        new = self._action(file, "new", "&New", self._new, "Ctrl+N", "Start a new recipe")
-        open_ = self._action(file, "open", "&Open recipe...", self._open, "Ctrl+O",
-                             "Open a recipe file")  # fmt: skip
+        new = self._action(file, "new", "&New", self._new, "Ctrl+N", "Start a new project")
+        open_ = self._action(file, "open", "&Open project...", self._open, "Ctrl+O",
+                             "Open a project: a recipe file, as 'polysacc run' takes")  # fmt: skip
         self.recent_menu = file.addMenu("Open &recent")
-        save = self._action(file, "save", "&Save recipe", self._save, "Ctrl+S",
-                            "Save the recipe")  # fmt: skip
-        self._action(file, "save_as", "Save recipe &as...", self._save_as, "Ctrl+Shift+S")
+        save = self._action(file, "save", "&Save project", self._save, "Ctrl+S",
+                            "Save the project as a recipe file, to go on later")  # fmt: skip
+        self._action(file, "save_as", "Save project &as...", self._save_as, "Ctrl+Shift+S")
         file.addSeparator()
         self._action(file, "folder", "Open the output &folder", self.open_output_folder, "",
                      "Show the files of the last export")  # fmt: skip
@@ -580,6 +582,20 @@ class MainWindow(QMainWindow):
             view, "maximize_view", "&Largest 3D view", self.maximize_view, "F11",
             "Fold the form and the summary away; again to bring them back",
         )  # fmt: skip
+        lengths = view.addMenu("Lengths &in")
+        self.unit_actions: dict[str, QAction] = {}
+        unit_group = QActionGroup(self)
+        for key, label in (("angstrom", "&Angstrom (A)"), ("nm", "&Nanometres (nm)")):
+            action = QAction(label, self, checkable=True)
+            action.setChecked(key == self.settings.length_unit)
+            action.setStatusTip(
+                "The unit in which the window shows and takes lengths; the files stay as they are"
+            )
+            action.triggered.connect(lambda _checked=False, key=key: self.set_length_unit(key))
+            unit_group.addAction(action)
+            lengths.addAction(action)
+            self.unit_actions[key] = action
+            self.actions_by_name[f"lengths_{key}"] = action
         view.addSeparator()
         self._action(view, "show_view", "&3D view", lambda: self.tabs.setCurrentIndex(0), "F3")
         self._action(view, "show_log", "&Log", lambda: self.tabs.setCurrentWidget(self.log), "F4")
@@ -697,7 +713,7 @@ class MainWindow(QMainWindow):
         self.recent_menu.setEnabled(bool(self.settings.recent))
 
     def _open_recent(self, text: str, _checked: bool = False) -> None:
-        if not self._may_discard("opening another recipe"):
+        if not self._may_discard("opening another project"):
             return
         if not self.open_recipe(Path(text)) and not Path(text).is_file():
             # a file that is gone leaves the list
@@ -713,7 +729,26 @@ class MainWindow(QMainWindow):
             pass  # the list of recent files is a convenience
         self._recent()
 
+    def set_length_unit(self, unit: str) -> None:
+        """Show and take lengths in angstrom or in nanometres (``nm``) from
+        now on; kept in the settings. Nothing that is built or written changes."""
+        if unit != self.settings.length_unit:
+            self.settings = self.settings.model_copy(update={"length_unit": unit})
+            if not self._settings_unread:
+                try:
+                    save_settings(self.settings)
+                except OSError as error:
+                    self._failed(f"the settings could not be saved: {error}")
+        self._apply_unit()
+
+    def _apply_unit(self) -> None:
+        # the form is not changed by this: every field holds angstrom
+        units.set_unit(self.settings.length_unit)
+        for key, action in self.unit_actions.items():
+            action.setChecked(key == self.settings.length_unit)
+
     def _apply_settings(self) -> None:
+        self._apply_unit()
         self.export.set_places(installation(self.settings)["forcefields"])
         self._recent()
 
@@ -1460,7 +1495,7 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "PolySacc Studio",
-            f"The recipe has changes that are not saved. Save them before {before}?",
+            f"The project has changes that are not saved. Save them before {before}?",
             buttons.Save | buttons.Discard | buttons.Cancel,
             buttons.Save,
         )
@@ -1470,7 +1505,7 @@ class MainWindow(QMainWindow):
         return bool(answer == buttons.Discard)
 
     def _new(self) -> None:
-        if self._may_discard("starting a new recipe"):
+        if self._may_discard("starting a new project"):
             self.new_recipe()
 
     def new_recipe(self) -> None:
@@ -1495,6 +1530,14 @@ class MainWindow(QMainWindow):
         self.layout_view.set_blocks([], None)
         self._set_modified(False)
         self._history_start()
+
+    def reopen_last(self) -> bool:
+        """Open the project worked on last, when the settings ask for it and
+        its file is still there: what a start without a file does."""
+        if not self.settings.reopen_last or not self.settings.recent:
+            return False
+        last = Path(self.settings.recent[0])
+        return last.is_file() and self.open_recipe(last)
 
     def open_recipe(self, path: Path) -> bool:
         try:
@@ -1556,10 +1599,10 @@ class MainWindow(QMainWindow):
         return True
 
     def _open(self) -> None:
-        if not self._may_discard("opening another recipe"):
+        if not self._may_discard("opening another project"):
             return
         chosen, _ = QFileDialog.getOpenFileName(
-            self, "Open a recipe", str(self._base()), RECIPE_FILTER
+            self, "Open a project (recipe file)", str(self._base()), RECIPE_FILTER
         )
         if chosen:
             self.open_recipe(Path(chosen))
@@ -1572,7 +1615,7 @@ class MainWindow(QMainWindow):
 
     def _save_as(self) -> None:
         start = str(self.path or self._base() / "recipe.yaml")
-        chosen, _ = QFileDialog.getSaveFileName(self, "Save the recipe", start, RECIPE_FILTER)
+        chosen, _ = QFileDialog.getSaveFileName(self, "Save the project", start, RECIPE_FILTER)
         if chosen:
             self.save_recipe(Path(chosen))
 

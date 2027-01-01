@@ -10,6 +10,8 @@ from typing import Any
 
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -204,6 +206,22 @@ class SettingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addWidget(self.tabs, 1)
+        self.length_unit = QComboBox()
+        self.length_unit.addItem("angstrom (A)", "angstrom")
+        self.length_unit.addItem("nanometres (nm)", "nm")
+        self.length_unit.setCurrentIndex(max(self.length_unit.findData(settings.length_unit), 0))
+        self.length_unit.setToolTip(
+            "The unit in which the window shows and takes lengths. Recipe files and the "
+            "files written stay in angstrom (GROMACS files in nanometres, as GROMACS has them)."
+        )
+        unit_row = QHBoxLayout()
+        unit_row.addWidget(QLabel("Lengths in the window in"))
+        unit_row.addWidget(self.length_unit)
+        unit_row.addStretch(1)
+        layout.addLayout(unit_row)
+        self.reopen_last = QCheckBox("Open the project worked on last when the window starts")
+        self.reopen_last.setChecked(settings.reopen_last)
+        layout.addWidget(self.reopen_last)
         layout.addWidget(QLabel(f"Kept in {settings_path()}"))
         layout.addWidget(buttons)
 
@@ -229,5 +247,11 @@ class SettingsDialog(QDialog):
         engines = {key: text for key, field in self.programs.items() if (text := field.text())}
         tools = {key: text for key, edit in self.tools.items() if (text := edit.text().strip())}
         return self._settings.model_copy(
-            update={"forcefields": forcefields, "engines": engines, "tools": tools}
+            update={
+                "forcefields": forcefields,
+                "engines": engines,
+                "tools": tools,
+                "length_unit": self.length_unit.currentData(),
+                "reopen_last": self.reopen_last.isChecked(),
+            }
         )

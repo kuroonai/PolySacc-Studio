@@ -5,6 +5,7 @@ from polysacc.build.chain import build_chain
 from polysacc.build.crystal import (
     Face,
     Faces,
+    Sheets,
     Supercell,
     build_crystal,
     chain_repeat,
@@ -56,6 +57,7 @@ __all__ = [
     "PlacementError",
     "Polymer",
     "PolymerError",
+    "Sheets",
     "Supercell",
     "TorsionSearch",
     "TorsionSearchError",

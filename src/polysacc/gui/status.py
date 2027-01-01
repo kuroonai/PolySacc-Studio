@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
+from polysacc.gui import units
+
 ROWS = (
     ("size", "Size"),
     ("box", "Box"),
@@ -38,7 +40,8 @@ def describe(summary: dict[str, Any]) -> dict[str, str]:
     text["box"] = (
         "none"
         if box is None
-        else f"{box[0]:.2f} x {box[1]:.2f} x {box[2]:.2f} A, "
+        else " x ".join(units.text(length).split()[0] for length in box[:3])
+        + f" {units.symbol()}, "
         f"angles {box[3]:.1f} {box[4]:.1f} {box[5]:.1f}"
     )
     if summary["substituents"]:
@@ -125,6 +128,7 @@ class StatusPanel(QGroupBox):
     def __init__(self) -> None:
         super().__init__("Structure as set up")
         self.summary: dict[str, Any] = {}
+        units.on_change(self._unit_changed)
         self.state = QLabel("not built yet")
         self.live = QCheckBox("Update while editing")
         self.live.setChecked(True)
@@ -173,6 +177,10 @@ class StatusPanel(QGroupBox):
         self.warnings.setStyleSheet(WARNING_STYLE if summary["warnings"] else "")
         self.state.setStyleSheet("")
         self.state.setText("up to date")
+
+    def _unit_changed(self) -> None:
+        if self.summary:
+            self.values["box"].setText(describe(self.summary)["box"])
 
     def show_pending(self) -> None:
         self.state.setStyleSheet("")

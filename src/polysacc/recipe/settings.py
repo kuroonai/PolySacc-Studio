@@ -26,6 +26,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from polysacc.recipe.model import RecipeError
+from polysacc.recipe.units import LengthUnit
 
 SETTINGS_VARIABLE = "POLYSACC_SETTINGS"
 RECENT_LIMIT = 10
@@ -63,6 +64,10 @@ class Settings(_Model):
     # other programs, such as "packmol" -> the command that starts it
     tools: dict[str, str] = Field(default_factory=dict)
     recent: list[str] = Field(default_factory=list)
+    # the unit in which the window shows and takes lengths; files are in angstrom
+    length_unit: LengthUnit = "angstrom"
+    # whether the window opens the project worked on last when it starts
+    reopen_last: bool = True
 
     def directory(self, forcefield_id: str) -> Path | None:
         entry = self.forcefields.get(forcefield_id)

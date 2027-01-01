@@ -431,19 +431,51 @@ class SectionFace(_Model):
     layers: int = Field(ge=1)
 
 
+class SectionSheets(_Model):
+    """A named cross-section given sheet by sheet: the number of chains in
+    each layer of chains parallel to the face ``hkl``, and optionally the
+    whole chains by which each sheet is moved along itself."""
+
+    hkl: tuple[int, int, int]
+    chains: list[int] = Field(min_length=1)
+    shift: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> SectionSheets:
+        if any(count < 1 for count in self.chains):
+            raise ValueError("every sheet needs at least one chain")
+        if self.shift and len(self.shift) != len(self.chains):
+            raise ValueError("shift needs one number for each sheet")
+        return self
+
+
 class CrystalSection(_Model):
-    """A cross-section that the literature describes, under a name: the pairs
-    of faces that bound it, as a recipe would list them. ``chains`` is the
-    number of chains it holds and ``layout`` says how they are arranged; a
-    test builds the section and counts."""
+    """A cross-section under a name, as a recipe would give it: the pairs of
+    faces that bound it (``faces``) or the number of chains in each sheet
+    (``sheets``). ``chains`` is the number of chains it holds and ``layout``
+    says how they are arranged; a test builds the section and counts."""
 
     id: Identifier
     name: str
     chains: int = Field(ge=1)
     layout: str | None = None
-    faces: list[SectionFace] = Field(min_length=2)
+    faces: list[SectionFace] = Field(default_factory=list)
+    sheets: SectionSheets | None = None
     center: tuple[float, float] = (0.0, 0.0)
     sources: list[Source] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _one_form(self) -> CrystalSection:
+        if (self.sheets is None) == (not self.faces):
+            raise ValueError(f"section {self.id}: give faces or sheets, one of them")
+        if self.faces and len(self.faces) < 2:
+            raise ValueError(f"section {self.id}: a cross-section needs at least two faces")
+        if self.sheets is not None and sum(self.sheets.chains) != self.chains:
+            raise ValueError(
+                f"section {self.id}: the sheets hold {sum(self.sheets.chains)} chains, "
+                f"not {self.chains}"
+            )
+        return self
 
 
 class CrystalDef(_Model):

@@ -112,6 +112,24 @@ class Faces:
 
 
 @dataclass(frozen=True)
+class Sheets:
+    """A cross-section given sheet by sheet: the number of chains in each of
+    the layers of chains parallel to the face ``hkl``, one layer after the
+    other in the direction of the normal of that face.
+
+    Every sheet is as near to the middle of the cross-section as the lattice
+    allows. ``shift`` moves a sheet from there by whole chains, one number for
+    each sheet; a positive number moves it in the direction c x n (c along the
+    chains, n the normal of the face). ``center`` is as for :class:`Faces`.
+    """
+
+    hkl: tuple[int, int, int]
+    chains: tuple[int, ...]
+    shift: tuple[int, ...] = ()
+    center: tuple[float, float] = (0.0, 0.0)
+
+
+@dataclass(frozen=True)
 class _CellChain:
     """One chain of the unit cell: its residues in order and their cell shifts."""
 
@@ -269,6 +287,104 @@ def _select_by_faces(
             raise ValueError("the chosen faces do not enclose a finite cross-section")
 
 
+def _rows_of_sheets(
+    rows: list[NDArray[np.int64]],
+    place: Array,
+    target: float,
+    counts: tuple[int, ...],
+    shifts: tuple[int, ...],
+    keys: list[tuple[int, int, int]],
+) -> list[tuple[int, int, int]] | None:
+    """The chains of each sheet: ``count`` neighbours in the row, as near to
+    ``target`` as the row allows. Where two choices are equally near (a row
+    whose chains lie half a step off the middle), the one on the side to
+    which the other sheets lean is taken, else the first. None when the block
+    of chains searched is too small."""
+    ordered, starts, ties = [], [], []
+    for members, count in zip(rows, counts):
+        members = members[np.argsort(place[members], kind="stable")]
+        if count > len(members) - 2:
+            return None
+        means = np.array(
+            [place[members[s : s + count]].mean() for s in range(len(members) - count + 1)]
+        )
+        off = np.round(np.abs(means - target), 6)
+        start = int(np.argmin(off))
+        ordered.append((members, means))
+        starts.append(start)
+        ties.append(start + 1 < len(off) and off[start + 1] == off[start])
+    settled = [
+        means[start] - target for (_, means), start, tie in zip(ordered, starts, ties) if not tie
+    ]
+    lean = float(np.mean(settled)) if settled else 0.0
+    chosen: list[tuple[int, int, int]] = []
+    for (members, _), start, tie, count, move in zip(ordered, starts, ties, counts, shifts):
+        start += move + (1 if tie and lean > 1e-6 else 0)
+        if start < 1 or start + count > len(members) - 1:
+            return None
+        chosen += [keys[m] for m in members[start : start + count]]
+    return chosen
+
+
+def _select_by_sheets(
+    section: Sheets, chains: list[_CellChain], matrix: Array
+) -> list[tuple[int, int, int]]:
+    """Chains (cell i, cell j, chain k) of a cross-section given sheet by sheet."""
+    _primitive(section.hkl)
+    counts = section.chains
+    shifts = section.shift or (0,) * len(counts)
+    if not counts:
+        raise ValueError("a cross-section of sheets needs at least one sheet")
+    if any(count < 1 for count in counts):
+        raise ValueError("every sheet needs at least one chain")
+    if len(shifts) != len(counts):
+        raise ValueError(
+            f"shift needs one number for each sheet ({len(counts)}), not {len(shifts)}"
+        )
+    c_hat = unit(matrix[2])
+    normal = unit(np.array(section.hkl, dtype=float) @ reciprocal(matrix))
+    along = unit(np.cross(c_hat, normal))
+
+    def perpendicular(v: Array) -> Array:
+        return np.asarray(v - np.dot(v, c_hat) * c_hat, dtype=float)
+
+    middle = perpendicular(
+        chains[0].center + section.center[0] * matrix[0] + section.center[1] * matrix[1]
+    )
+    reach = 2 * (max(len(counts), max(counts)) + max(abs(move) for move in shifts)) + 4
+    while reach <= 512:
+        keys = [
+            (i, j, k)
+            for i in range(-reach, reach + 1)
+            for j in range(-reach, reach + 1)
+            for k in range(len(chains))
+        ]
+        centers = np.array(
+            [perpendicular(chains[k].center + i * matrix[0] + j * matrix[1]) for i, j, k in keys]
+        )
+        height = centers @ normal
+        levels = np.unique(np.round(height / LEVEL_TOLERANCE).astype(np.int64)) * LEVEL_TOLERANCE
+        layer = np.searchsorted(levels, height + LEVEL_TOLERANCE / 2) - 1
+        n = len(counts)
+        chosen: list[tuple[int, int, int]] | None = None
+        if n <= len(levels) - 2:
+            means = np.array([levels[s : s + n].mean() for s in range(len(levels) - n + 1)])
+            first = int(np.argmin(np.round(np.abs(means - float(middle @ normal)), 6)))
+            if 0 < first and first + n < len(levels):
+                chosen = _rows_of_sheets(
+                    [np.nonzero(layer == first + row)[0] for row in range(n)],
+                    centers @ along,
+                    float(middle @ along),
+                    counts,
+                    shifts,
+                    keys,
+                )
+        if chosen and all(abs(i) < reach and abs(j) < reach for i, j, _ in chosen):
+            return sorted(chosen)
+        reach *= 2
+    raise ValueError("the sheets do not fit a finite cross-section")
+
+
 def _cell_chains(crystal: str, registry: Registry | None) -> tuple[list[_CellChain], Array]:
     """The chains of the unit cell of a crystal, and its cell matrix."""
     registry = registry or Registry.default()
@@ -321,12 +437,15 @@ def slab_lengths(
     return float(np.linalg.norm(along)), float(1.0 / np.linalg.norm(plane))
 
 
-def section(crystal: str, name: str, registry: Registry | None = None) -> Faces:
+def section(crystal: str, name: str, registry: Registry | None = None) -> Faces | Sheets:
     """The cross-section that the definition of the crystal gives under ``name``."""
     registry = registry or Registry.default()
     cdef = registry.crystal(crystal)
     for entry in cdef.sections:
         if entry.id == name:
+            if entry.sheets is not None:
+                sheets = entry.sheets
+                return Sheets(sheets.hkl, tuple(sheets.chains), tuple(sheets.shift), entry.center)
             return Faces(tuple(Face(face.hkl, face.layers) for face in entry.faces), entry.center)
     known = ", ".join(entry.id for entry in cdef.sections) or "none"
     raise ValueError(f"crystal {cdef.id} has no cross-section named {name!r}; it has: {known}")
@@ -415,7 +534,7 @@ def _face_up(
 
 def build_crystal(
     crystal: str,
-    cross_section: Supercell | Faces,
+    cross_section: Supercell | Faces | Sheets,
     *,
     dp: int | None = None,
     repeats: int | None = None,
@@ -431,8 +550,9 @@ def build_crystal(
     crystal
         Id of a crystal definition.
     cross_section
-        :class:`Supercell` (a block of unit cells) or :class:`Faces` (chains
-        enclosed by crystal faces).
+        :class:`Supercell` (a block of unit cells), :class:`Faces` (chains
+        enclosed by crystal faces) or :class:`Sheets` (so many chains in each
+        sheet).
     dp
         Residues per chain, for finite chains.
     repeats
@@ -500,6 +620,9 @@ def build_crystal(
             for j in range(cross_section.nb)
             for k in range(len(chains))
         ]
+    elif isinstance(cross_section, Sheets):
+        lateral_periodic = (False, False)
+        selected = _select_by_sheets(cross_section, chains, matrix)
     else:
         lateral_periodic = (False, False)
         selected = _select_by_faces(cross_section, chains, matrix)

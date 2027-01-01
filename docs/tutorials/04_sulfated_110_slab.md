@@ -159,7 +159,7 @@ then holds the recipe above. Use `polysacc functionalize --help` and
    substitution, the charge density of the sulfated face and any warning. The
    3D view shows the slab with the axes; press F5 if the view is not updated
    while editing.
-5. File > Save recipe as, then Build > **Build and export** (Ctrl+B). To run
+5. File > Save project as, then Build > **Build and export** (Ctrl+B). To run
    the starter minimization: Build > Run the minimization in.
 
 A recipe saved from the window and the recipe above give the same files.

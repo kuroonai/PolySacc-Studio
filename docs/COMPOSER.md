@@ -123,7 +123,9 @@ slab or be turned with `up`.
 
 On the command line: `polysacc build crystal cellulose_Ibeta --section
 fibril_36_hexagonal --length 40 --periodic-chain --bundle 7 48`, with
-`--bundle-pattern` and `--antiparallel`.
+`--bundle-pattern` and `--antiparallel`. In the window: select a crystal on the
+page System and press "Bundle..."; the crystals it makes are pinned components
+that can then be moved one by one.
 
 ## Placing
 
@@ -343,9 +345,11 @@ the first component. (With **One structure** there is no page System.)
   view gives each component its own colour.
 
 The recipe the window saves is the one the command line runs. A recipe that
-was written by hand with a bundle, a named cross-section or sizes in angstrom
+was written by hand with a bundle, a named cross-section or sizes as lengths
 is opened as what these stand for: the pinned crystals, the faces and the
-counts, which the window then shows and saves.
+counts, which the window then shows and saves. The window makes the same
+things itself: "Bundle..." on this page, and on the page Structure the named
+cross-sections and a size beside every count.
 
 ## Limits of this version
 

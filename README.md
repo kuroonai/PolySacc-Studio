@@ -6,14 +6,15 @@ Polysaccharide structure and simulation-input builder. It builds
 polysaccharide structures, functionalizes them chemically, and writes complete,
 ready-to-run input files for GROMACS, CHARMM, NAMD, AMBER, and LAMMPS.
 
-**Status: version 0.6.0 (2026-12-31).** It is validated
+**Status: version 0.7.0 (2027-01-01).** It is validated
 for cellulose: crystals, nanocrystals, surfaces, fibrils and chains. Other
 polysaccharides can be built as single chains from a sequence; they are not
 validated, and there are no crystal packings for them yet. `CHANGELOG.md`
 lists what each version holds. What works:
 
 - cellulose Iα, Iβ, II and III_I crystals of any size, from published crystal
-  structures
+  structures; since 0.7.0 also α-chitin and β-chitin (`chitin_alpha`,
+  `chitin_alpha_O6B`, `chitin_beta`; tutorial 17)
 - cross-sections bounded by chosen crystal faces, for example (110), (1-10),
   (100), (010)
 - finite crystals and crystals with infinite (periodic) chains
@@ -24,6 +25,15 @@ lists what each version holds. What works:
   bundles of crystals side by side, hexagonal, square or in a row, parallel
   or antiparallel (`--bundle 7 48`; `docs/CLI.md`, `docs/COMPOSER.md`,
   tutorial 16)
+- since 0.7.0: any cross-section sheet by sheet (`--sheets 3 4 4 4 3`: the
+  number of chains in each sheet); ready-made 18- and 24-chain fibrils next
+  to the 36-chain ones (`--section fibril_18_34443`; tutorial 18); lengths in
+  angstrom or nanometres, written (`thickness: 3.5 nm`, `--length 10nm`) and
+  shown in the window (View > Lengths in); window controls for sizes,
+  ready-made cross-sections and bundles
+- projects: the window saves its form as a recipe file (File > Save project)
+  and opens the project worked on last when it starts, so work is picked up
+  where it was left; the same file runs with `polysacc run`
 - surface slabs: any face parallel to the chains as the surface, periodic
   along it and at right angles to z; or any crystal turned so that a chosen
   face looks along +z (`--slab`, `--up`; see `docs/CLI.md`)
@@ -100,10 +110,11 @@ groups, and its files carry no license), a GPU path (a build of 418,000 atoms
 takes under a minute on one core; `docs/PERFORMANCE.md`), and signed
 installers.
 
-Start with the tutorials in `docs/tutorials/`: sixteen worked examples with
-recipes, command lines and the steps in the window, among them a sulfated
-(110) surface under water, the figures of a nanocrystal for a paper and a
-bundle of seven fibrils in water.
+Start with the tutorials in `docs/tutorials/`: nineteen worked examples with
+recipes, pictures, command lines and the steps in the window, among them a
+sulfated (110) surface under water, the figures of a nanocrystal for a paper,
+a bundle of seven fibrils in water, a nanocrystal of chitin, and one project
+that uses most of the program at once (tutorial 19).
 
 Website with the instructions, tutorials and screenshots:
 <https://kuroonai.github.io/PolySacc-Studio/> (built from `website/` and

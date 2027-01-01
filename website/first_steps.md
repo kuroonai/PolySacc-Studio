@@ -32,7 +32,14 @@ A size can be a length: `--face 1 1 0 35A` is a thickness of 35 Å and
 residues. `--section fibril_36_hexagonal` names a published cross-section,
 and `--bundle 7 48` repeats the crystal seven times, 48 Å apart
 ([tutorial 16](tutorials/16_fibril_bundle.md)). These need version 0.6.0
-or later.
+or later. From 0.7.0 a length can also be written in nanometres
+(`--face 1 1 0 3.5nm`, `--length 10nm`, `thickness: 3.5 nm` in a recipe), the
+window shows lengths in the unit chosen under View > Lengths in,
+`--sheets 3 4 4 4 3` gives any cross-section as the number of chains in each
+sheet, `--section fibril_18_34443` and others name ready-made smaller
+fibrils ([tutorial 18](tutorials/18_fibril_18_chains.md)), and
+`chitin_alpha` and `chitin_beta` are crystals of chitin
+([tutorial 17](tutorials/17_chitin_nanocrystal.md)).
 
 Each command updates `my_cnc/recipe.yaml` and runs it. The directory then
 holds the structure, one directory for each simulation program with topology,
@@ -112,8 +119,14 @@ written. File > Save writes the same recipe file the command line reads.
 4. **Build > Build and export** (Ctrl+B), then **Build > Run the
    minimization** if a program is linked.
 
-The [tutorials](tutorials/index.md) go through sixteen examples step by step,
-each on the command line and in the window.
+**File > Save project** stores the form as a recipe file; the window opens
+the project worked on last when it starts again, and the same file runs with
+`polysacc run`.
+
+The [tutorials](tutorials/index.md) go through nineteen examples step by step,
+each on the command line and in the window;
+[tutorial 19](tutorials/19_everything.md) uses most of the program in one
+project.
 
 ## A picture of the model
 

@@ -3,7 +3,64 @@
 All notable changes to PolySacc Studio. Versions follow
 [semantic versioning](https://semver.org/); dates are year-month-day.
 
-## Unreleased
+## 0.7.0 (2027-01-01)
+
+- Crystals of chitin: `chitin_alpha` (Sikorski, Hori, Wada, Biomacromolecules
+  2009, 10, 1100; two antiparallel chains in the cell), `chitin_alpha_O6B`
+  (the same with O6 in the less populated of its two positions) and
+  `chitin_beta` (Nishiyama, Noishiki, Wada, Macromolecules 2011, 44, 950;
+  parallel chains), from the coordinates deposited with the articles
+  (`tools/make_chitin_data.py`). They are built, cut, turned, functionalized
+  and exported through the same code as the cellulose crystals; the built
+  crystals have the densities of the deposited files (1.456 and 1.471 g/cm3)
+  and were minimized in GROMACS with CHARMM36 and in sander with GLYCAM06j-1.
+  With GLYCAM06 they are written for AMBER only, as every structure with
+  N-acetyl groups. All their hydrogens are the calculated positions of the
+  deposited models. A crystal of alpha-chitin with both positions of O6 is
+  not offered. Tutorial 17.
+- Cross-sections sheet by sheet: `sheets` (`--sheets 3 4 4 4 3`,
+  `--sheet-face`, `--sheet-shift`; "Chains in each sheet" on the page
+  Structure) gives the number of chains in each layer of chains parallel to
+  a face, for any crystal; each sheet lies about the middle and can be moved
+  by whole chains. Any arrangement can be built this way.
+- Ready-made cross-sections of cellulose I-beta: next to the two 36-chain
+  ones, `fibril_18_hexagonal` (sheets of 2, 3, 4, 4, 3, 2) and
+  `fibril_18_34443` (3, 4, 4, 4, 3), whose numbers of chains per layer are
+  those of Kubicki et al., Sci. Rep. 2018, 8, 13983, and `fibril_24_hexagonal`
+  (3, 4, 5, 5, 4, 3), which was laid out in this project and says so. None is
+  taken from another program. In the window they are the list "Ready-made
+  cross-section...". Tutorial 18.
+- Projects in the window: File > Save project, Save project as and Open
+  project (the former "recipe" entries; a project is a recipe file, as
+  before), and the window opens the project worked on last when it starts
+  without a file. Tools > Settings and `polysacc config --reopen-last no`
+  switch that off.
+- Tutorial 19: one project that uses most of the program (a bundle of
+  oxidized fibrils, a chitin crystal and methylated chains in salt water, for
+  GROMACS, NAMD, CHARMM and LAMMPS, with a figure), built in the window in
+  two sittings. Its starter minimizations ran in GROMACS, NAMD and LAMMPS.
+- Nanometres or angstrom. The window shows and takes every length in the
+  unit chosen under View > Lengths in (also Tools > Settings, and
+  `polysacc config --length-unit nm`); the choice is kept in the settings.
+  A length in a recipe may be written with its unit (`thickness: 3.5 nm`,
+  `padding: 12 A`; a number alone is angstrom, as before), and so may every
+  length of the command line (`--face 1 1 0 3.5nm`, `--length 10nm`,
+  `--padding 1.2nm`, `--bundle 7 4.8nm`). Nothing that is built or written
+  changes: a recipe holds angstrom, and the files are in the units of their
+  formats.
+- The window has controls for the short forms of 0.6.0. On the page
+  Structure every count shows the size it stands for (the thickness between
+  two faces, the width and thickness of a slab, the length along the
+  chains); a size typed there sets the count to the smallest one that
+  reaches it. On the
+  page System, "Bundle..." (also in the menu of a right click) puts several
+  of the selected crystal side by side as pinned components.
+- The window opens with a wider form (the pages Structure and Force field
+  and files no longer need a sideways scroll bar at the first size), and the
+  note on the cut-off has its own line.
+- The screenshots of the manual and the website were taken again with this
+  version. `CITATION.cff` lists the two chitin structures and the article
+  behind the 18-chain cross-sections.
 
 ## 0.6.0 (2026-12-31)
 

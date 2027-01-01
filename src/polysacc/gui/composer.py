@@ -23,7 +23,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDoubleSpinBox,
+    QDialog,
+    QDialogButtonBox,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -39,6 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from polysacc.gui.panels import Number
+from polysacc.recipe import bundle_components
 
 # what a dragged kind of component carries, as text
 MIME_PREFIX = "polysacc-component:"
@@ -65,7 +68,7 @@ def dragged_kind(data: QMimeData) -> str | None:
     return kind if kind in KINDS else None
 
 
-def _number(low: float, high: float, value: float, step: float = 1.0) -> QDoubleSpinBox:
+def _number(low: float, high: float, value: float, step: float = 1.0) -> Number:
     box = Number(2)
     box.setRange(low, high)
     box.setSingleStep(step)
@@ -147,7 +150,7 @@ class RegionEditor(QWidget):
         self.low = _number(0.0, 100000.0, 0.0)
         self.high = _number(0.0, 100000.0, 20.0)
         for height in (self.low, self.high):
-            height.setSuffix(" A")
+            height.as_length()
         self.first.setToolTip("A pinned component")
         self.second.setToolTip("A pinned component; the space goes up from the first to this one")
         layout = QVBoxLayout(self)
@@ -239,6 +242,51 @@ class RegionEditor(QWidget):
         self._kind_changed()
 
 
+class BundleDialog(QDialog):
+    """How many crystals a bundle has, how far apart and in which pattern."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Make a bundle")
+        self.count = QSpinBox()
+        self.count.setRange(2, 999)
+        self.count.setValue(7)
+        self.spacing = _number(1.0, 100000.0, 40.0)
+        self.spacing.as_length()
+        self.spacing.setToolTip("From the centre of one crystal to the centre of the next")
+        self.pattern = QComboBox()
+        self.pattern.addItem("Hexagonal (seven: one with a ring of six)", "hexagonal")
+        self.pattern.addItem("Square (four: two by two)", "square")
+        self.pattern.addItem("Row along x", "row")
+        self.antiparallel = QCheckBox("every second crystal turned over (antiparallel)")
+        note = QLabel(
+            "The selected crystal is replaced by this many pinned components with its "
+            "structure and groups, named name_1, name_2 and so on. They can be moved one "
+            "by one afterwards; crystals that overlap are marked in the tab Layout."
+        )
+        note.setWordWrap(True)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form = QFormLayout(self)
+        form.addRow("Crystals", self.count)
+        form.addRow("Centre to centre", self.spacing)
+        form.addRow("Pattern", self.pattern)
+        form.addRow("", self.antiparallel)
+        form.addRow(note)
+        form.addRow(buttons)
+
+    def data(self) -> dict[str, Any]:
+        return {
+            "count": self.count.value(),
+            "spacing": self.spacing.value(),
+            "pattern": self.pattern.currentData(),
+            "antiparallel": self.antiparallel.isChecked(),
+        }
+
+
 class ComposerPanel(QGroupBox):
     """The components of a system and how they are put together."""
 
@@ -265,6 +313,11 @@ class ComposerPanel(QGroupBox):
         self.kinds = Palette()
         self.list = ComponentList()
         self.duplicate_button = QPushButton("Duplicate")
+        self.bundle_button = QPushButton("Bundle...")
+        self.bundle_button.setToolTip(
+            "Several of the selected crystal side by side with their chains along z, as "
+            "pinned components: a number, a distance from centre to centre and a pattern"
+        )
         self.remove_button = QPushButton("Remove")
         self.up_button = QPushButton("Up")
         self.down_button = QPushButton("Down")
@@ -291,12 +344,12 @@ class ComposerPanel(QGroupBox):
             "for every copy, so the copies differ"
         )
         self.region = RegionEditor()
-        self.position: dict[str, QDoubleSpinBox] = {}
+        self.position: dict[str, Number] = {}
         self.position_set: dict[str, QCheckBox] = {}
-        self.rotation: dict[str, QDoubleSpinBox] = {}
+        self.rotation: dict[str, Number] = {}
         for axis in "xyz":
             self.position[axis] = _number(-100000.0, 100000.0, 0.0)
-            self.position[axis].setSuffix(" A")
+            self.position[axis].as_length()
             self.position_set[axis] = QCheckBox(axis)
             self.position_set[axis].setToolTip(
                 "Off: where the component was built, in a direction in which it is "
@@ -325,11 +378,11 @@ class ComposerPanel(QGroupBox):
         form.addRow(self.design_note)
         self._form = form
 
-        self.box: dict[str, QDoubleSpinBox] = {}
+        self.box: dict[str, Number] = {}
         self.box_set: dict[str, QCheckBox] = {}
         for axis in "xyz":
             self.box[axis] = _number(1.0, 100000.0, 60.0, 5.0)
-            self.box[axis].setSuffix(" A")
+            self.box[axis].as_length()
             self.box_set[axis] = QCheckBox(axis)
             self.box_set[axis].setChecked(True)
             self.box_set[axis].setToolTip(
@@ -338,13 +391,13 @@ class ComposerPanel(QGroupBox):
                 "the box is fitted to the pinned components, with the padding below"
             )
         self.padding = _number(0.0, 1000.0, 10.0, 1.0)
-        self.padding.setSuffix(" A")
+        self.padding.as_length()
         self.padding.setToolTip(
             "Free space on each side of the pinned components along a direction whose "
             "box length is not set: the box is what they span there plus twice this"
         )
         self.tolerance = _number(0.1, 10.0, 2.0, 0.1)
-        self.tolerance.setSuffix(" A")
+        self.tolerance.as_length()
         self.tolerance.setToolTip(
             "No two atoms of different components are closer than this (2.0 A is the "
             "value the Packmol documentation gives as usual)"
@@ -408,6 +461,7 @@ class ComposerPanel(QGroupBox):
             _line(
                 self.design_button,
                 self.duplicate_button,
+                self.bundle_button,
                 self.remove_button,
                 self.up_button,
                 self.down_button,
@@ -440,6 +494,7 @@ class ComposerPanel(QGroupBox):
             shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
             shortcut.activated.connect(slot)
         self.duplicate_button.clicked.connect(self.duplicate)
+        self.bundle_button.clicked.connect(lambda: self.bundle())
         self.remove_button.clicked.connect(self.remove)
         self.up_button.clicked.connect(self.move_up)
         self.down_button.clicked.connect(self.move_down)
@@ -582,6 +637,9 @@ class ComposerPanel(QGroupBox):
             menu.addAction("Rename", self.rename)
             menu.addAction("Design this component...", self.design.emit)
             menu.addAction("Duplicate", self.duplicate)
+            menu.addAction("Make a bundle of it...", self.bundle).setEnabled(
+                self.bundle_problem() is None
+            )
             menu.addAction("Move up", self.move_up).setEnabled(row > 0)
             menu.addAction("Move down", self.move_down).setEnabled(row < len(self.components) - 1)
             menu.addAction("Remove", self.remove).setEnabled(len(self.components) > 1)
@@ -612,6 +670,72 @@ class ComposerPanel(QGroupBox):
         self.changed.emit()
         self.copied.emit(source)
         self.rename()
+
+    def bundle_problem(self) -> str | None:
+        """Why the selected component cannot be made into a bundle, or ``None``."""
+        row = self.current()
+        if row < 0:
+            return "select a component"
+        component = self.components[row]
+        structure = component["structure"]
+        if structure["type"] != "crystal" or structure.get("slab") or structure.get("up"):
+            return (
+                "a bundle is made of crystals with their chains along z: not of a chain, a "
+                "surface slab or a crystal with a face turned towards z"
+            )
+        if (component.get("place") or {}).get("pinned") is None:
+            return "a bundle is made of a pinned component"
+        return None
+
+    def bundle(self, bundle: dict[str, Any] | None = None) -> None:
+        """Put several of the selected crystal side by side in its place, as
+        pinned components (``bundle``: the keys of a recipe's ``bundle``;
+        without it a dialog asks for them)."""
+        problem = self.bundle_problem()
+        if problem is not None:
+            QMessageBox.information(self, "Bundle", problem[0].upper() + problem[1:] + ".")
+            return
+        if bundle is None:
+            dialog = BundleDialog(self)
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            bundle = dialog.data()
+        row = self.current()
+        component = self.components[row]
+        position = component["place"]["pinned"].get("position") or [None, None, None]
+        # the middle of the bundle: where the crystal is; else the middle of a box
+        # length that is set (in a fitted direction only the distances count)
+        centre = [
+            position[index]
+            if position[index] is not None
+            else self.box[axis].value() / 2.0
+            if self.box_set[axis].isChecked()
+            else 0.0
+            for index, axis in enumerate("xy")
+        ]
+        bundle = {**bundle, "center": centre}
+        others = [c["name"] for index, c in enumerate(self.components) if index != row]
+        try:
+            made = bundle_components(component, bundle, others)
+        except ValueError as error:
+            QMessageBox.warning(self, "Bundle", str(error))
+            return
+        gone = component["name"]
+        for other in self.components:  # a region that named it is the whole box again
+            region = (other.get("place") or {}).get("region") or {}
+            if any(gone == v or (isinstance(v, list) and gone in v) for v in region.values()):
+                other["place"] = {}
+        self.solvent_region.renamed(gone, None)
+        self.components[row : row + 1] = made
+        self._loading = True
+        self.list.clear()
+        for entry in self.components:
+            self.list.addItem(self._label(entry))
+        self._loading = False
+        self.list.setCurrentRow(row)
+        self._row_changed(row)
+        self._refresh()
+        self.changed.emit()
 
     def remove(self) -> None:
         row = self.current()

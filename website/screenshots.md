@@ -10,6 +10,11 @@ summary on the right.
 A crystal with the faces that bound its cross-section, or a molecule from a
 sequence.
 
+![Page Structure: chains in each sheet](img/structure_sheets.png){ width="60%" }
+
+A cross-section may also be given sheet by sheet, or picked from the list of
+ready-made cross-sections, which fills in the sheets or the faces.
+
 ## Modifications
 
 ![Page Modifications](img/window_modifications.png)

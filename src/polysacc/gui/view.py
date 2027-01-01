@@ -29,6 +29,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from polysacc.gui import units
+
 STYLES = ("Ball and stick", "Sticks", "Lines", "Spheres")
 COLOURINGS = ("Element", "Chain", "Modification", "Partial charge", "Component")
 MODES = ("Atom", "Residue", "Chain", "Crystal face", "Measure")
@@ -372,7 +374,11 @@ def describe_atom(info: dict[str, Any]) -> str:
         f"Residue {info['residue_name']} {info['residue_number']}, chain {info['chain']} "
         f"(chain index {info['chain_index']}), {info['residue_kind']}, "
         f"{info['residue_atoms']} atoms",
-        f"Position  x {x:.3f}  y {y:.3f}  z {z:.3f} A",
+        "Position  "
+        + "  ".join(
+            f"{axis} {units.text(value, 3).split()[0]}" for axis, value in zip("xyz", (x, y, z))
+        )
+        + f" {units.symbol()}",
     ]
     if info["type"] is None:
         lines.append("Atom type and charge: assign a force field to see them")

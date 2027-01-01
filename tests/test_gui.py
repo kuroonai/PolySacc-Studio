@@ -236,6 +236,39 @@ def test_open_and_save(window, tmp_path):
     assert "name" in window.error and not (tmp_path / "bad.yaml").exists()
 
 
+def test_a_project_is_saved_and_opened_again_at_the_next_start(window, application, tmp_path):
+    """File > Save project writes a recipe file; a window started later without
+    a file opens the project worked on last, unless the settings say not to."""
+    assert window.actions_by_name["save"].text() == "&Save project"
+    assert window.actions_by_name["open"].text() == "&Open project..."
+    assert not window.reopen_last()  # nothing was worked on yet
+    window.set_recipe(parse_recipe(FULL))
+    window.seed.setValue(7)
+    assert window.save_recipe(tmp_path / "project.yaml")
+    later = MainWindow()
+    try:
+        assert later.reopen_last()
+        assert later.path == (tmp_path / "project.yaml").resolve()
+        assert later.recipe() == parse_recipe({**FULL, "seed": 7})
+        assert "project.yaml" in later.windowTitle() and "*" not in later.windowTitle()
+        # the settings dialog has the switch, and without it nothing is opened
+        from polysacc.gui.settings import SettingsDialog
+
+        dialog = SettingsDialog(later._options, later.settings, later)
+        assert dialog.reopen_last.isChecked()
+        dialog.reopen_last.setChecked(False)
+        assert dialog.settings().reopen_last is False
+        later.settings = dialog.settings()
+        assert not later.reopen_last()
+        # a project whose file is gone is not opened either
+        later.settings.reopen_last = True
+        (tmp_path / "project.yaml").unlink()
+        assert not later.reopen_last()
+    finally:
+        later._modified = False
+        later.close()
+
+
 def test_export_from_the_form_equals_the_command_line(window, application, tmp_path):
     window.set_recipe(parse_recipe(SULFATED))
     window.output.set_text(str(tmp_path / "gui"))
@@ -956,7 +989,7 @@ def test_the_window_keeps_every_tutorial_recipe_as_it_is(window):
     """A tutorial recipe opened in the window and saved again is the same recipe."""
     folder = Path(__file__).resolve().parents[1] / "docs/tutorials/recipes"
     recipes = sorted(folder.glob("*.yaml"))
-    assert len(recipes) == 16
+    assert len(recipes) == 19
     for path in recipes:
         # the window shows a recipe with its short forms written out (tutorial 16)
         recipe = written_out(load_recipe(path), path.parent)
@@ -1414,6 +1447,7 @@ def test_components_are_named_by_the_user(window, application):
         "Rename",
         "Design this component...",
         "Duplicate",
+        "Make a bundle of it...",
         "Move up",
         "Move down",
         "Remove",
@@ -1897,3 +1931,125 @@ def test_named_cross_sections_and_short_forms_in_the_window(window, tmp_path):
     path.write_text(yaml.safe_dump({"kind": "recipe", "components": [bundle]}), encoding="utf-8")
     assert window.open_recipe(path)
     assert [c.name for c in window.recipe().components] == ["fibril_1", "fibril_2", "fibril_3"]
+
+
+def test_sizes_next_to_the_counts_and_the_unit_of_the_window(window):
+    """Every count of a crystal shows the size it stands for; a size typed there
+    sets the count; and the window shows lengths in angstrom or nanometres while
+    the recipe stays the same."""
+    from polysacc.gui import units
+
+    def typed(box, text):
+        box.lineEdit().setText(text)
+        box.interpretText()
+        box.editingFinished.emit()
+
+    panel = window.structure
+    try:
+        thickness = panel.faces.cellWidget(0, 4)
+        assert thickness.text() == "21.26 A" and panel.length.text() == "51.90 A"
+        typed(thickness, "35")
+        assert window.recipe().structure.faces[0].layers == 7  # 7 layers of 5.314 A
+        assert thickness.text() == "37.20 A"
+        typed(panel.length, "100")
+        assert window.recipe().structure.dp == 20 and panel.length.text() == "103.80 A"
+        before = window.recipe()
+
+        window.actions_by_name["lengths_nm"].trigger()
+        assert units.unit() == "nm" and window.settings.length_unit == "nm"
+        assert thickness.text() == "3.720 nm" and panel.padding.text() == "1.000 nm"
+        assert window.recipe() == before  # nothing of the recipe changed
+        typed(panel.padding, "1.5")
+        assert window.recipe().structure.padding == 15.0
+        typed(panel.length, "5 nm")
+        assert window.recipe().structure.dp == 10
+        panel.by_repeats.setChecked(True)
+        typed(panel.length, "4")
+        assert window.recipe().structure.repeats == 4 and panel.length.text() == "4.152 nm"
+        panel.by_slab.setChecked(True)
+        typed(panel.slab_span, "3")
+        typed(panel.slab_thickness, "2")
+        slab = window.recipe().structure.slab
+        assert (slab.width, slab.layers) == (3, 4)
+        assert panel.slab_span.text() == "3.580 nm" and panel.slab_thickness.text() == "2.126 nm"
+        # a face that is not parallel to the chains has no size
+        panel.by_faces.setChecked(True)
+        panel.faces.cellWidget(0, 2).setValue(1)
+        assert not thickness.isEnabled()
+        panel.faces.cellWidget(0, 2).setValue(0)
+        assert thickness.isEnabled()
+
+        # the named cross-sections are a list next to the faces
+        names = [panel.named.itemText(i) for i in range(panel.named.count())]
+        assert names[0] == "Ready-made cross-section..."
+        panel.named.activated.emit(names.index("36-chain fibril, hexagonal (36 chains)"))
+        assert [f.layers for f in window.recipe().structure.faces] == [8, 6, 7]
+        assert panel.named.currentIndex() == 0
+        # one that is given sheet by sheet fills in the sheets, which can be changed
+        panel.named.activated.emit(
+            names.index("18-chain fibril, five sheets (3-4-4-4-3) (18 chains)")
+        )
+        assert panel.by_sheets.isChecked() and panel.sheet_chains.text() == "3 4 4 4 3"
+        assert panel.sheet_total.text() == "18 chains in 5 sheets"
+        sheets = window.recipe().structure.sheets
+        assert (sheets.hkl, sheets.chains, sheets.shift) == ((1, 0, 0), (3, 4, 4, 4, 3), None)
+        panel.sheet_chains.setText("2, 3, 2")
+        panel.sheet_shift.setText("0 1 0")
+        sheets = window.recipe().structure.sheets
+        assert (sheets.chains, sheets.shift) == ((2, 3, 2), (0, 1, 0))
+        # and a recipe with sheets is shown as it is
+        again = window.recipe()
+        panel.by_faces.setChecked(True)
+        window.set_recipe(again)
+        assert panel.by_sheets.isChecked() and panel.sheet_shift.text() == "0 1 0"
+        assert window.recipe() == again
+        panel.by_faces.setChecked(True)
+
+        # the settings keep the unit, and the dialog offers it
+        from polysacc.gui.settings import SettingsDialog
+        from polysacc.recipe import load_settings
+
+        assert load_settings().length_unit == "nm"
+        dialog = SettingsDialog(window._options, window.settings, window)
+        assert dialog.length_unit.currentData() == "nm"
+        dialog.length_unit.setCurrentIndex(0)
+        assert dialog.settings().length_unit == "angstrom"
+        window.actions_by_name["lengths_angstrom"].trigger()
+        assert thickness.text().endswith(" A") and window.unit_actions["angstrom"].isChecked()
+    finally:
+        units.set_unit("angstrom")
+
+
+def test_a_bundle_is_made_in_the_window(window):
+    """ "Bundle..." puts several of the selected crystal side by side as pinned
+    components, as a recipe with ``bundle`` does."""
+    composer = window.composer
+    composer.setChecked(True)
+    assert composer.bundle_problem() is None
+    first = composer.names()[0]
+    composer.bundle({"count": 4, "spacing": 60.0, "pattern": "square", "antiparallel": True})
+    assert composer.names() == [f"{first}_{n}" for n in range(1, 5)]
+    components = window.recipe().components
+    places = [c.place.pinned for c in components]
+    # around the middle of the box, whose lengths along x and y are set
+    middle = (composer.box["x"].value() / 2.0, composer.box["y"].value() / 2.0)
+    assert [p.position[:2] for p in places] == [
+        (middle[0] + x, middle[1] + y) for x, y in ((-30, -30), (30, -30), (-30, 30), (30, 30))
+    ]
+    assert [p.rotation[0] for p in places] == [0.0, 180.0, 180.0, 0.0]
+    assert len({c.structure for c in components}) == 1
+    # a chain cannot be bundled, and the menu says so by its state
+    composer.add("chain")
+    assert composer.bundle_problem() is not None
+    entries = {a.text(): a for a in composer.menu(composer.current()).actions()}
+    assert not entries["Make a bundle of it..."].isEnabled()
+    # the dialog gives the keys of a recipe
+    from polysacc.gui.composer import BundleDialog
+
+    dialog = BundleDialog(window)
+    assert dialog.data() == {
+        "count": 7,
+        "spacing": 40.0,
+        "pattern": "hexagonal",
+        "antiparallel": False,
+    }

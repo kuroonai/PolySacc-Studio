@@ -117,9 +117,12 @@ Not attempted or not obtainable automatically. Nothing was worked around.
 Tools:
 
 - Nanopolysaccharide Builder: Wan et al., J. Chem. Inf. Model. 2025, 65, 11915,
-  https://doi.org/10.1021/acs.jcim.5c01204: not open access; only the abstract
-  was read (2026-12-31). The program is described here from its repository and
-  manual.
+  https://doi.org/10.1021/acs.jcim.5c01204: not open access; the abstract was
+  read on 2026-12-31 and the article on 2027-01-01 from a copy the user
+  provided (kept with the paper, not in the repository). The article gives the
+  ratio of charged to protonated carboxyl groups from the pH and a pKa of 3.25
+  and does not say how the protonated group is represented; that is known from
+  the repository (residue BGLD, see `FEATURES.md`).
 
 Force-field papers:
 
@@ -139,23 +142,47 @@ Crystal faces (surfaces of crystal models):
   (the hexagonal 36-chain model): not obtained.
 - Matthews et al., Carbohydr. Res. 2006, 341, 138-152 (PMID 16297893; DOI to be
   confirmed; the diamond-shaped 36-chain model): not obtained.
-- Fibrils of 18 and 24 chains (named cross-sections, asked for on 2026-12-31):
-  no figure of such a model has been checked against the build, so these
-  cross-sections have no name in `cellulose_Ibeta.yaml`; the layer counts that
-  give them are in `docs/CLI.md`. A source that shows the arrangement of the
-  chains is needed (for example Fernandes et al., PNAS 2011, 108, E1195, or a
-  later paper on the 18-chain fibril); none was read.
+- Kubicki, Yang, Sawada, O'Neill, Oehme & Cosgrove, Sci. Rep. 2018, 8, 13983,
+  https://doi.org/10.1038/s41598-018-32211-w (CC BY 4.0): the abstract was
+  read on 2027-01-01 through the Crossref record of the DOI (the journal's
+  site refuses automated reading); not stored. Source of the numbers of
+  chains per layer of the two ready-made 18-chain cross-sections
+  (`fibril_18_hexagonal`: "234432"; `fibril_18_34443`: "34443", which the
+  abstract calls the most probable). The full text and its figures were not
+  read: that the layers are the sheets parallel to (1 0 0) and where each
+  sheet lies is this program's reading, and the definitions say so.
+- `fibril_24_hexagonal` (3, 4, 5, 5, 4, 3) was laid out in this project at the
+  user's instruction of 2027-01-01 and says so. No cross-section is taken
+  from Nanopolysaccharide Builder or any other program (the user's wish of
+  2027-01-01; an earlier definition that cited that program's rows was
+  replaced the same day, before any release).
 - No statement about the surfaces of cellulose II or III_I was found in the
   collected papers; these crystals have no described faces.
 
-Chitin crystals (chosen by the user on 2026-12-31; nothing built yet). The
-coordinates of the chains are needed from the papers or their supporting
-information; none was downloaded:
+Chitin crystals (chosen by the user on 2026-12-31; built on 2027-01-01 from
+the supporting information, which the user downloaded that day after the
+publisher's site had refused an automated download, HTTP 403, not worked
+around). The articles are kept with the paper, not in the repository.
 
-- alpha-chitin: Sikorski, Hori & Wada, Biomacromolecules 2009, 10, 1100-1105,
-  https://doi.org/10.1021/bm801251e: not open access.
-- beta-chitin, anhydrous: Nishiyama, Noishiki & Wada, Macromolecules 2011, 44,
-  950-957, https://doi.org/10.1021/ma102240r: not open access.
+| Project | Type | URL | License | Local path | Status |
+| --- | --- | --- | --- | --- | --- |
+| alpha-chitin, Sikorski, Hori & Wada, Biomacromolecules 2009, 10, 1100-1105 | structure (supporting information: `300Kmod.pdb`, `300K.cif`) | https://doi.org/10.1021/bm801251e | supporting information, free of charge, no open license; coordinates are facts | `reference/structures/chitin/Sikorski2009_alpha_chitin_300K.pdb` (the coordinate lines of `300Kmod.pdb`, unchanged, under a header with the source; cell and symmetry of `300K.cif`) | downloaded (by the user) |
+| beta-chitin, anhydrous, Nishiyama, Noishiki & Wada, Macromolecules 2011, 44, 950-957 | structure (supporting information: CIF) | https://doi.org/10.1021/ma102240r | as above | `reference/structures/chitin/Nishiyama2011_beta_chitin.cif` (cell, symmetry and atom sites of the deposited file, unchanged) | downloaded (by the user) |
+
+- alpha-chitin: orthorhombic, P2(1)2(1)2(1), two antiparallel chains. The
+  deposited cell at 300 K is a = 4.750, b = 18.890, c = 10.333 A (the article
+  prints 4.749, 18.89, 10.33). O6 is in two positions (0.61 and 0.39);
+  `chitin_alpha` has the more populated one, `chitin_alpha_O6B` the other, in
+  the position the authors modified. `100K.cif`, `100Kmod.pdb` and the tables
+  of reflections were not used.
+- beta-chitin: monoclinic, P2(1), one chain. The deposited cell is a = 4.819,
+  b = 9.239, c = 10.384 A, gamma = 97.16 degrees, volume 458.72 A^3; the text
+  of the article gives 4.820, 9.247, 10.390 A and 97.21 degrees. The deposited
+  one is used, because the coordinates belong to it.
+- Generated by `tools/make_chitin_data.py`; the built crystals reproduce the
+  densities of the deposited files (1.456 and 1.471 g/cm3;
+  `tests/test_chitin.py`) and were minimized in GROMACS (CHARMM36) and sander
+  (GLYCAM06j-1) on 2027-01-01.
 - beta-chitin dihydrate: Sawada et al., PLoS ONE 2012, 7, e39376,
   https://doi.org/10.1371/journal.pone.0039376: open access; not yet fetched
   (only wanted if the hydrate is to be built).

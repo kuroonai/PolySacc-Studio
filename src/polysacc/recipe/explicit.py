@@ -9,7 +9,10 @@ lattice (``polysacc.build``); nothing is decided here.
 
 from __future__ import annotations
 
+import copy
 import math
+from collections.abc import Iterable
+from typing import Any
 
 from polysacc.build import chain_repeat, layer_spacing, slab_lengths
 from polysacc.defs.loader import Registry
@@ -22,14 +25,19 @@ from polysacc.recipe.model import (
     PlaceSpec,
     Recipe,
     RecipeError,
+    SheetsSpec,
 )
 
 # a size that is a whole number of steps to within this is not rounded up further
 WHOLE = 1e-6
 
 
-def _count(size: float, step: float) -> int:
+def count_for(size: float, step: float) -> int:
+    """The smallest whole number of steps that reaches a size (at least one)."""
     return max(1, math.ceil(size / step - WHOLE))
+
+
+_count = count_for
 
 
 def _face(hkl: tuple[int, int, int]) -> str:
@@ -56,13 +64,26 @@ def explicit_crystal(structure: CrystalSpec, registry: Registry) -> tuple[Crysta
                 )
             entry = found[0]
             update["section"] = None
-            update["faces"] = tuple(FaceSpec(hkl=f.hkl, layers=f.layers) for f in entry.faces)
             update["center"] = entry.center
+            if entry.sheets is not None:
+                update["sheets"] = SheetsSpec(
+                    hkl=entry.sheets.hkl,
+                    chains=tuple(entry.sheets.chains),
+                    shift=tuple(entry.sheets.shift) or None,
+                )
+                written = f"sheets {_face(entry.sheets.hkl)} with " + ", ".join(
+                    str(count) for count in entry.sheets.chains
+                )
+            else:
+                update["faces"] = tuple(FaceSpec(hkl=f.hkl, layers=f.layers) for f in entry.faces)
+                written = "faces " + ", ".join(
+                    f"{_face(f.hkl)} {f.layers} layers" for f in entry.faces
+                )
             lines.append(
                 f"cross-section {entry.id}: {entry.name}, {entry.chains} chains"
                 + (f" ({entry.layout})" if entry.layout else "")
-                + "; faces "
-                + ", ".join(f"{_face(f.hkl)} {f.layers} layers" for f in entry.faces)
+                + "; "
+                + written
             )
         if structure.faces is not None and any(f.thickness is not None for f in structure.faces):
             faces = []
@@ -177,6 +198,37 @@ def _bundle(component: ComponentSpec) -> tuple[list[ComponentSpec], str]:
         + f"; components {made[0].name} to {made[-1].name}"
     )
     return made, line
+
+
+def bundle_components(
+    component: dict[str, Any], bundle: dict[str, Any], taken: Iterable[str] = ()
+) -> list[dict[str, Any]]:
+    """A component of a recipe, as plain data, made into the pinned
+    components of a bundle of it (``bundle``: the keys of a recipe's
+    ``bundle``): what a form shows after "make a bundle". The names are
+    ``name_1``, ``name_2`` and so on; ``taken`` are names of other components,
+    which are not used again."""
+    stem = str(component["name"])
+    used = set(taken)
+    spec = BundleSpec.model_validate(bundle)
+    number = 1
+    while any(f"{stem}_{i + 1}" in used for i in range(spec.count)):
+        number += 1
+        stem = f"{component['name']}{number}"
+    plain = {
+        key: value for key, value in component.items() if key not in ("bundle", "place", "copies")
+    }
+    entry = ComponentSpec.model_validate({**plain, "name": stem, "bundle": bundle})
+    made, _ = _bundle(entry)
+    return [
+        {
+            **copy.deepcopy(plain),
+            "name": one.name,
+            "copies": 1,
+            "place": one.place.model_dump(mode="json", exclude_none=False, include={"pinned"}),
+        }
+        for one in made
+    ]
 
 
 def _short(structure: object) -> bool:

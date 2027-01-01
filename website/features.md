@@ -8,7 +8,7 @@ in one document.
 
 | Stage | What you get |
 | --- | --- |
-| [Build](#structures) | cellulose crystals, fibrils, surfaces and bulk crystals; chains and branched polysaccharides from a sequence; whole polysaccharides from a description |
+| [Build](#structures) | cellulose and chitin crystals, fibrils, surfaces and bulk crystals; chains and branched polysaccharides from a sequence; whole polysaccharides from a description |
 | [Functionalize](#chemical-groups) | sulfate, carboxylate, phosphate, amine, acetyl and methyl groups at chosen positions, faces and amounts, with counterions |
 | [Compose](#systems-of-several-components) | several structures in one box, with water in a chosen region, salt and neutralizing ions |
 | [Parameterize](#force-fields) | CHARMM36 carbohydrates or GLYCAM06j-1, read from the original files; nothing guessed |
@@ -23,9 +23,17 @@ cellulose Iα, Iβ, II and III_I. The cross-section is set by the crystal faces
 you name and the number of chain layers between them, or by unit cells.
 Sizes can also be given in ångström (a thickness between two faces, the width
 of a slab, the length of the chains); the program takes the smallest whole
-number of layers or residues that reaches them and says what it built. The
-36-chain fibrils with hexagonal and with diamond cross-section have names
-(`section: fibril_36_hexagonal`), each with its source.
+number of layers or residues that reaches them and says what it built. Any
+cross-section can also be written sheet by sheet, as the number of chains in
+each sheet (`sheets: {hkl: [1, 0, 0], chains: [3, 4, 4, 4, 3]}`), and fibrils
+of 18, 24 and 36 chains are ready-made (`section: fibril_18_34443`): the
+36-chain ones follow published figures, the two 18-chain ones the numbers of
+chains per layer of Kubicki et al. 2018, and the 24-chain one was laid out in
+this project; each definition says which
+([tutorial 18](tutorials/18_fibril_18_chains.md)). Lengths can be written and
+shown in ångström or nanometres (`thickness: 3.5 nm`; View > Lengths in, in
+the window); the window shows the size beside every count and takes a size
+typed there.
 
 | Model | What it is | Use it for |
 | --- | --- | --- |
@@ -41,9 +49,26 @@ one turned over: the fibrils of a fibre, or crystallites next to each other.
 
 ![Seven fibrils of 36 chains in water, seen down the chains](tutorials/figures/16_fibril_bundle.png){ width="60%" }
 
+**Chitin crystals.** α-chitin (two antiparallel chains in the cell; Sikorski
+et al. 2009) and β-chitin (parallel chains; Nishiyama et al. 2011), from the
+deposited structures, built, cut, functionalized and exported like the
+cellulose crystals. α-chitin comes with either of the two positions found for
+its O6.
+[Tutorial 17: a nanocrystal of α-chitin](tutorials/17_chitin_nanocrystal.md)
+
+![A nanocrystal of alpha-chitin down its chains and from the side](tutorials/figures/17_chitin_nanocrystal.png){ width="70%" }
+
 Any crystal can be turned so that a chosen face looks along z. Unit-cell
 dimensions and densities of the built crystals are tested against the
 published values.
+
+**Everything at once.**
+[Tutorial 19](tutorials/19_everything.md) builds one project with most of
+the above and of what follows: oxidized fibrils in a bundle, a chitin
+crystal and methylated chains in salt water, for three programs, saved in
+the window and opened again.
+
+![Three fibrils, a chitin crystal and four chains in salt water](tutorials/figures/19_everything.png){ width="70%" }
 
 **Molecules from a sequence.** A chain is written as a sequence such as
 `DManpa1-6[DManpa1-3]DManpb1-4DGlcpb1-OH`: linear or branched, of any length,

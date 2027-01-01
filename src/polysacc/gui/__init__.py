@@ -22,7 +22,8 @@ LOAD_HINT = (
 
 
 def launch(recipe: Path | str | None = None, argv: Sequence[str] = ()) -> int:
-    """Open the main window, with a recipe file if one is given; returns the
+    """Open the main window, with a recipe file if one is given, else with the
+    project worked on last (a setting); returns the
     exit status. Raises ``RuntimeError`` when the optional packages are missing."""
     try:
         from PySide6.QtWidgets import QApplication
@@ -43,6 +44,8 @@ def launch(recipe: Path | str | None = None, argv: Sequence[str] = ()) -> int:
     window = MainWindow()
     if recipe is not None:
         window.open_recipe(Path(recipe))
+    else:
+        window.reopen_last()
     window.show()
     return int(application.exec())
 

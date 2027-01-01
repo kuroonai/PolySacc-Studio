@@ -122,6 +122,7 @@ parameters within one force-field family.
 | Structure | CHARMM36 |
 |---|---|
 | Cellulose Iα, Iβ, II, III_I (residue `BGLC`, linkage patch `14bb`) | yes |
+| α-chitin, β-chitin (residue `BGLCNA`, linkage patch `14bb`) | yes |
 | Sulfate at O2, O3, O6 (`2BSUF`, `3BSUF`, `6TSUF`) | yes |
 | Methyl ether at O2, O3, O6 (`2BOME`, `3BOME`, `6TOME`) | yes |
 | Acetyl ester at O2, O3, O6 (`2BAC`, `3BAC`, `6TAC`) | yes |

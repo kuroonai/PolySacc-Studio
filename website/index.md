@@ -14,8 +14,10 @@ hide:
 Cellulose Iα, Iβ, II and III_I, built from the diffraction structures:
 nanocrystals bounded by the faces you choose, fibrils of infinite chains,
 surface slabs and bulk crystals, sized in layers and residues or in ångström.
-Published 36-chain cross-sections have names, and one line repeats a fibril
-as a bundle. Unit cells and densities are tested against the published
+α- and β-chitin are built the same way. Any cross-section can be written as
+the number of chains in each sheet, fibrils of 18, 24 and 36 chains are
+ready-made, one line repeats a fibril as a bundle, and lengths are written
+and shown in ångström or nanometres. Unit cells and densities are tested against the published
 values.
 
 Chains of any length come from a sequence such as
@@ -170,13 +172,13 @@ is a small text file, so it is drawn again, the same, when the model changes.
 
 | | |
 |---|---|
-| Structures | cellulose Iα, Iβ, II, III_I as nanocrystal, fibril, slab, bulk or bundle of fibrils; chains and branched molecules of 27 residues; 13 named polysaccharides |
+| Structures | cellulose Iα, Iβ, II, III_I and α- and β-chitin as nanocrystal, fibril, slab, bulk or bundle of fibrils; chains and branched molecules of 27 residues; 13 named polysaccharides |
 | Groups | sulfate, carboxylate, phosphate (three protonation states), amine, acetyl, methyl; by position, face, surface, chain end or site |
 | Systems | several components in one box, water in a region, salt, neutralizing ions |
 | Force fields | CHARMM36 carbohydrates, GLYCAM06j-1 |
 | Programs | GROMACS, CHARMM, NAMD, AMBER, LAMMPS, each with minimization, NVT and NPT inputs |
 | Figures | PNG, JPEG, TIFF, PDF, SVG, EPS; movie; glTF and OBJ |
-| Ways to work | the window, the command line, recipe files, batch runs |
+| Ways to work | the window (projects are saved and opened again), the command line, recipe files, batch runs |
 
 [The full list, with what each part does](features.md)
 
@@ -187,7 +189,7 @@ is a small text file, so it is drawn again, the same, when the model changes.
 | [Features](features.md) | everything the program does, stage by stage |
 | [Install](install.md) | installers for Windows and Linux, or from source |
 | [First steps](first_steps.md) | the force-field files, a first build on the command line and in the window |
-| [Tutorials](tutorials/index.md) | sixteen worked examples with recipes |
+| [Tutorials](tutorials/index.md) | nineteen worked examples with recipes and pictures |
 | [Figures](reference/FIGURES.md) | pictures of a model for papers and talks |
 | [Screenshots](screenshots.md) | the window, page by page |
 | [Manual (PDF)](manual/polysacc_manual.pdf) | everything in one document |
